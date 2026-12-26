@@ -217,11 +217,13 @@ auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi:
 }
 
 // Portals and arriving players do not move later. arrival.cpp gives them their place at the start.
-auto ArrivalStatus(const poi::Poi& what, const poi::Settings& settings) -> std::string {
+auto ArrivalStatus(const poi::Poi& what, const poi::Settings& settings, std::optional<poi::Offset> player) -> std::string {
 	const bool portal = what.kind == poi::Kind::Portal;
 	if (!arrival::Works()) return "This does not work in this version of the game.";
-	if (!settings.custom) return portal ? "Portals open at the usual place." : "You arrive at the usual place.";
-	return portal ? "The next town portal opens here." : "You are here the next time that you come to town.";
+	std::string text = !settings.custom ? (portal ? "Portals open at the usual place." : "You arrive at the usual place.")
+	                                    : (portal ? "The next town portal opens here." : "You arrive here next time.");
+	if (player) text += " (You: X " + std::to_string(player->x) + ", Y " + std::to_string(player->y) + ")";
+	return text;
 }
 
 // Every event on the game thread starts with this.
@@ -275,21 +277,31 @@ void __cdecl OnFrame(const D2RL::PluginContext* context, const D2RL::Threads::Ho
 	bool missing = false;
 	for (size_t i = 0; i < State.size(); ++i) missing = missing || (poi::Pois[i].kind == poi::Kind::Npc && Settings[i].custom && State[i].unit == D2RL::InvalidUnitHandle && State[i].loads < MaxLoads);
 	if (!missing && event->frame % EveryFrames != 0) return;
-	std::array<std::string, poi::Pois.size()> status;
+	std::array<std::string, poi::Pois.size()>                 status;
+	std::array<std::optional<poi::Offset>, poi::Towns.size()>  player;
 	std::array<std::optional<std::vector<Seen>>, poi::Towns.size()> towns; // one search for all that are in the same town
 	for (size_t i = 0; i < poi::Pois.size(); ++i) {
-		const auto& what = poi::Pois[i];
-		if (what.kind != poi::Kind::Npc) {
-			status[i] = ArrivalStatus(what, Settings[i]);
-			continue;
+		const auto& what  = poi::Pois[i];
+		const auto  act   = static_cast<size_t>(what.act - 1);
+		auto&       units = towns[act];
+		if (!units) {
+			units            = UnitsIn(context, LevelOf(what));
+			const auto stash = FindUnit(*units, D2RL::Lifecycle::UnitType::Object, StashClass);
+			const auto hero  = std::ranges::find_if(*units, [](const Seen& seen) { return seen.identity.type == D2RL::Lifecycle::UnitType::Player; });
+			if (stash && hero != units->end()) {
+				player[act] = poi::Offset {
+					std::clamp(hero->at.x - stash->at.x, -poi::MaxOffset, poi::MaxOffset),
+					std::clamp(hero->at.y - stash->at.y, -poi::MaxOffset, poi::MaxOffset),
+				};
+			}
 		}
-		auto& units = towns[static_cast<size_t>(what.act - 1)];
-		if (!units) units = UnitsIn(context, LevelOf(what));
-		status[i] = Follow(context, what, Settings[i], State[i], *units);
+		if (what.kind == poi::Kind::Npc) status[i] = Follow(context, what, Settings[i], State[i], *units);
+		else status[i] = ArrivalStatus(what, Settings[i], player[act]);
 	}
 	const std::scoped_lock guard(Lock);
-	if (Shared.status == status) return;
+	if (Shared.status == status && Shared.player == player) return;
 	Shared.status = std::move(status);
+	Shared.player = player;
 	app::Dirty    = true;
 }
 

@@ -39,17 +39,21 @@ constexpr float   SliderScale = 0.8F;
 struct Block {
 	// `row` counts the things of the same act.
 	Block(size_t poiIndex, int row)
-	    : index(poiIndex), page(row / PageRows), number(std::to_string(poiIndex)), place("Block" + number, { Inner, BlocksY + row % PageRows * BlockHeight, InnerWidth, BlockHeight }), custom("Custom" + number, 0, 58), wander("Wander" + number, WanderX, 58),
+	    : index(poiIndex), page(row / PageRows), number(std::to_string(poiIndex)), place("Block" + number, { Inner, BlocksY + row % PageRows * BlockHeight, InnerWidth, BlockHeight }),
+	      here("Here" + number, "Here", { HereX, 0, HereScale }, ui::SmallButton), custom("Custom" + number, 0, 58), wander("Wander" + number, WanderX, 58),
 	      x("X" + number, { SliderX, 136, SliderScale }, { -poi::MaxOffset, poi::MaxOffset }, [](int value) { return "X:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the right on the screen."),
 	      y("Y" + number, { SliderX, 196, SliderScale }, { -poi::MaxOffset, poi::MaxOffset }, [](int value) { return "Y:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the left on the screen."), status("Status" + number) {}
 
-	static constexpr int SliderX = InnerWidth - 495; // the scaled width of the track
-	static constexpr int WanderX = 510;
+	static constexpr int   SliderX   = InnerWidth - 495; // the scaled width of the track
+	static constexpr int   WanderX   = 510;
+	static constexpr float HereScale = 0.6F;
+	static constexpr int   HereX     = InnerWidth - 220; // SmallButton width at HereScale
 
 	auto Json() const -> std::string {
 		constexpr int            TextX = 85;
 		std::vector<std::string> parts {
-		    ui::TextBox("Name" + number, { 0, 0, InnerWidth, 56 }, poi::Pois[index].name, { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
+		    ui::TextBox("Name" + number, { 0, 0, HereX - 16, 56 }, poi::Pois[index].name, { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
+		    here.Json(),
 		    custom.Json(),
 		    ui::TextBox("CustomText" + number, { TextX, 58, WanderX - TextX, 66 }, "Use my position"),
 		    x.Json(),
@@ -69,6 +73,7 @@ struct Block {
 	int           page;
 	std::string   number;
 	ui::Placeable place;
+	ui::Button    here;
 	ui::Checkbox  custom;
 	ui::Checkbox  wander;
 	ui::Slider    x;
@@ -137,6 +142,7 @@ void Refresh() {
 		if (!shown) continue;
 		empty                = false;
 		const auto& settings = now.settings[block.index];
+		block.here.SetEnabled(Gui, now.player[static_cast<size_t>(ShownAct - 1)].has_value());
 		block.custom.Set(Gui, settings.custom);
 		if (block.CanWander()) block.wander.Set(Gui, settings.wander);
 		block.x.Set(Gui, settings.x);
@@ -158,6 +164,7 @@ void Bind(ui::WidgetHandle panel) {
 	Empty.Bind(Gui, panel);
 	for (auto& block : Blocks) {
 		block.place.Bind(Gui, panel);
+		block.here.Bind(Gui, panel);
 		block.custom.Bind(Gui, panel);
 		if (block.CanWander()) block.wander.Bind(Gui, panel);
 		block.x.Bind(Gui, panel);
@@ -190,10 +197,17 @@ void OnFrame() {
 // Returns false if the command is not from a setting.
 auto OnSetting(std::string_view command) -> bool {
 	for (const auto& block : Blocks) {
-		auto settings = mover::Read().settings[block.index];
+		const auto now      = mover::Read();
+		auto       settings = now.settings[block.index];
 		if (command == "Custom" + block.number) settings.custom = !settings.custom;
 		else if (command == "Wander" + block.number) settings.wander = !settings.wander;
-		else if (block.x.OnCommand(command, settings.x) || block.y.OnCommand(command, settings.y)) settings.custom = true;
+		else if (command == "Here" + block.number) {
+			const auto player = now.player[static_cast<size_t>(poi::Pois[block.index].act - 1)];
+			if (!player) return true;
+			settings.custom = true;
+			settings.x      = player->x;
+			settings.y      = player->y;
+		} else if (block.x.OnCommand(command, settings.x) || block.y.OnCommand(command, settings.y)) settings.custom = true;
 		else continue;
 		mover::Change(block.index, settings);
 		Unsaved = true;

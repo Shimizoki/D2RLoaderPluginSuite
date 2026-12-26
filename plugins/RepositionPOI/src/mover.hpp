@@ -6,13 +6,15 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <string>
 
 namespace mover {
 
 struct Snapshot {
 	poi::AllSettings                          settings;
-	std::array<std::string, poi::Pois.size()> status; // for the player
+	std::array<std::string, poi::Pois.size()>             status; // for the player
+	std::array<std::optional<poi::Offset>, poi::Towns.size()> player; // where the player stands in each town, from the stash
 };
 
 // Call this once at load. Returns false if D2RLoader refused a callback.
