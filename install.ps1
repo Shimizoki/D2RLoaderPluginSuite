@@ -1,13 +1,14 @@
 # Installs a built plugin into a mod. Saved settings are not touched.
 #   .\install.ps1 TZTweaks
-#   .\install.ps1 TZTweaks -Mod Test
+#   .\install.ps1 RepositionPOI -Mod Test
 param(
-	[Parameter(Mandatory)][ValidateSet('TZTweaks')][string]$Plugin,
+	[Parameter(Mandatory)][ValidateSet('TZTweaks', 'RepositionPOI')][string]$Plugin,
 	[string]$Mod = 'Test'
 )
 $ErrorActionPreference = 'Stop'
 $dll = @{
-	TZTweaks = 'd2rl-shimizoki-tz-tweaks.dll'
+	TZTweaks      = 'd2rl-shimizoki-tz-tweaks.dll'
+	RepositionPOI = 'd2rl-shimizoki-reposition-poi.dll'
 }[$Plugin]
 $from = Join-Path $PSScriptRoot "build\plugins\$Plugin\Release\$dll"
 $to = "C:\Program Files (x86)\Diablo II Resurrected\mods\$Mod\d2rloader\plugins"
