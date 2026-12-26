@@ -33,6 +33,9 @@ public:
 	void Update(const Ui& ui);
 	void Closed(const Ui& ui);
 
+	// True while the list is open. It covers the 600 units below the dropdown.
+	auto IsOpen(const Ui& ui) const -> bool;
+
 	// True if the mouse is on the open list. Buttons below the list would take the mouse wheel from it.
 	auto MouseOnList(const Ui& ui, const Mouse& mouse) const -> bool;
 

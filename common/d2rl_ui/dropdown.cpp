@@ -49,6 +49,8 @@ void Dropdown::Update(const Ui& ui) {
 
 void Dropdown::Closed(const Ui& ui) { scrollbar_.Restore(ui); }
 
+auto Dropdown::IsOpen(const Ui& ui) const -> bool { return OpenList(ui) != NoItem; }
+
 auto Dropdown::MouseOnList(const Ui& ui, const Mouse& mouse) const -> bool {
 	D2RL::Widgets::ScreenRect box {};
 	if (OpenList(ui) == NoItem || ui.widgets->getWidgetScreenRect(ui.context, widget_, &box) != Ok || box.width <= 0) return false;
