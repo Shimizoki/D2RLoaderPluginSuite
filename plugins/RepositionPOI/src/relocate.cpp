@@ -53,6 +53,47 @@ constexpr uint8_t GetRoomCode[] {
 	0x38, 0x48, 0x8B, 0x00, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3,
 };
 
+// The game uses these three to get a unit from a room that has no player: find the loaded room, or load it, then make its
+// monsters and objects. The addresses are from the code below, in D2R 3.4.95032.
+constexpr uint64_t FindRoomRva = 0x2EF720; // room(act, x, y)
+constexpr uint64_t LoadRoomRva = 0x2F0810; // room(kind of game, act, x, y), but in tiles, as the call at 0x41031F shows
+constexpr uint64_t FillRoomRva = 0x4042A0; // (game, room). Does nothing if the room has everything
+using FindRoomFn               = D2RL::Native::ActiveRoom*(__fastcall*)(void*, int, int);
+using LoadRoomFn               = D2RL::Native::ActiveRoom*(__fastcall*)(uint8_t, void*, int, int);
+using FillRoomFn               = void(__fastcall*)(D2RL::Native::Game*, D2RL::Native::ActiveRoom*);
+
+constexpr int SubtilesPerTile = 5;
+
+// Fields of the game that this code reads.
+constexpr size_t GameKindOffset = 0x106;
+constexpr size_t ActsOffset     = 0x190; // a pointer to the acts
+constexpr size_t ActCountOffset = 0x198;
+
+// The code of the game that calls the three functions. It has their addresses and the offsets above.
+constexpr uint64_t LoadCallerRva = 0x4900FE;
+constexpr uint8_t  LoadCallerCode[] {
+	0x48, 0x8B, 0x0E, 0x45, 0x8B, 0xC7, 0x48, 0x8B, 0x44, 0x24, 0x50, 0x41, 0x8B, 0xD6, 0x48, 0x8B, 0x0C, 0xC1, 0xE8, 0x0B,
+	0xF6, 0xE5, 0xFF, 0x48, 0x85, 0xC0, 0x75, 0x57, 0x48, 0x89, 0x6C, 0x24, 0x50, 0x48, 0x3B, 0x6E, 0x08, 0x72, 0x1E, 0x48,
+	0x8D, 0x44, 0x24, 0x50, 0x48, 0x89, 0x74, 0x24, 0x28, 0x48, 0x8D, 0x4C, 0x24, 0x20, 0x48, 0x89, 0x44, 0x24, 0x20, 0xE8,
+	0x92, 0x39, 0xF7, 0xFF, 0x84, 0xC0, 0x74, 0x01, 0xCC, 0x48, 0x8B, 0x0E, 0x45, 0x8B, 0xCF, 0x48, 0x8B, 0x44, 0x24, 0x50,
+	0x45, 0x8B, 0xC6, 0x48, 0x8B, 0x14, 0xC1, 0x0F, 0xB6, 0x8B, 0x06, 0x01, 0x00, 0x00, 0xE8, 0xAF, 0x06, 0xE6, 0xFF, 0x48,
+	0x85, 0xC0, 0x74, 0x0B, 0x48, 0x8B, 0xD0, 0x48, 0x8B, 0xCB, 0xE8, 0x2F, 0x41, 0xF7, 0xFF,
+};
+constexpr uint64_t ActsUseRva = 0x4900C0;
+constexpr uint8_t  ActsUseCode[] {
+	0x48, 0x8D, 0xB3, 0x90, 0x01, 0x00, 0x00,
+};
+constexpr uint8_t FillRoomCode[] {
+	0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xDA, 0x48, 0x8B, 0xF9,
+};
+
+struct LoadRequest {
+	int         act;
+	int         x;
+	int         y;
+	const char* problem = "no access to the game";
+};
+
 struct Request {
 	const D2RL::UnitService*  units;
 	D2RL::UnitHandle          unit;
@@ -74,6 +115,26 @@ void __cdecl OnUnit(const D2RL::PluginContext* context, D2RL::Native::Game* game
 	request.result = At<RelocateFn>(context, RelocateRva)(game, unit, request.room, request.x, request.y, 0, 0);
 }
 
+void __cdecl OnLoad(const D2RL::PluginContext* context, D2RL::Native::Game* game, D2RL::Native::Unit*, void* data) noexcept {
+	auto& request = *static_cast<LoadRequest*>(data);
+	if (game == nullptr) return; // the copy of the client
+	const auto* bytes = reinterpret_cast<const uint8_t*>(game);
+	auto* const* acts = *reinterpret_cast<void* const* const*>(bytes + ActsOffset);
+	const auto  count = *reinterpret_cast<const uint64_t*>(bytes + ActCountOffset);
+	const auto  index = static_cast<uint64_t>(request.act - 1);
+	if (acts == nullptr || index >= count || acts[index] == nullptr) {
+		request.problem = "the act is not loaded";
+		return;
+	}
+	auto* room = At<FindRoomFn>(context, FindRoomRva)(acts[index], request.x, request.y);
+	if (room == nullptr) {
+		(void)At<LoadRoomFn>(context, LoadRoomRva)(bytes[GameKindOffset], acts[index], request.x / SubtilesPerTile, request.y / SubtilesPerTile);
+		room = At<FindRoomFn>(context, FindRoomRva)(acts[index], request.x, request.y); // so it is the right one for sure
+	}
+	request.problem = room != nullptr ? "" : "no room at the place";
+	if (room != nullptr) At<FillRoomFn>(context, FillRoomRva)(game, room);
+}
+
 // The room is only valid during this call, so the move happens in it.
 void __cdecl OnAnchor(const D2RL::PluginContext* context, D2RL::Native::Game* game, D2RL::Native::Unit* anchor, void* data) noexcept {
 	auto& request = *static_cast<Request*>(data);
@@ -86,6 +147,17 @@ void __cdecl OnAnchor(const D2RL::PluginContext* context, D2RL::Native::Game* ga
 
 auto Matches(const D2RL::PluginContext* context) -> bool {
 	return context->CheckExpectedBytes(RelocateRva, RelocateCode, sizeof(RelocateCode)) && context->CheckExpectedBytes(GetRoomRva + HookSize, GetRoomCode + HookSize, sizeof(GetRoomCode) - HookSize);
+}
+
+auto CanLoad(const D2RL::PluginContext* context) -> bool {
+	return context->CheckExpectedBytes(LoadCallerRva, LoadCallerCode, sizeof(LoadCallerCode)) && context->CheckExpectedBytes(ActsUseRva, ActsUseCode, sizeof(ActsUseCode))
+	    && context->CheckExpectedBytes(FillRoomRva + HookSize, FillRoomCode + HookSize, sizeof(FillRoomCode) - HookSize);
+}
+
+auto Load(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2RL::UnitHandle unit, int act, int x, int y) -> std::string {
+	LoadRequest request { act, x, y };
+	const auto  result = units->withNativeUnit(context, unit, OnLoad, &request);
+	return result == D2RL::Units::Result::Success ? request.problem : "result " + std::to_string(static_cast<uint32_t>(result));
 }
 
 auto Move(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2RL::UnitHandle unit, D2RL::UnitHandle anchor, int x, int y) -> std::string {

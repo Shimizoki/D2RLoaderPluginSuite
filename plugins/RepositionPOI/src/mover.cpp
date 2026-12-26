@@ -25,6 +25,7 @@ constexpr auto     Found        = D2RL::Units::Result::Success;
 constexpr uint32_t StashClass   = 267; // "Bank" in objects.txt
 constexpr uint32_t EveryFrames  = 5; // the game has 25 frames per second
 constexpr int      MaxTries     = 3;
+constexpr int      MaxLoads     = 3;
 constexpr int      CloseEnough  = 10; // the game takes the nearest free place, so it can be a bit off
 constexpr int      Stray        = 14; // farther from its place than this, the unit goes back
 constexpr int      StandStray   = 3;  // the same without Wander
@@ -46,6 +47,7 @@ std::mutex Lock; // for these two. No calls to the SDK while it is held
 Snapshot   Shared { .settings = poi::Defaults(), .status = {} };
 
 bool CanMove = false; // set at load
+bool CanLoad = false;
 
 // The rest is only for the host game thread. The frame callback and the monster AI both run there.
 
@@ -60,6 +62,7 @@ struct Tracked {
 	bool                 moved      = false;
 	bool                 playerNear = false;
 	int                  tries      = 0;
+	int                  loads      = 0; // tries to load the place where the game makes the unit
 	uint32_t             thinks     = 0; // calls of the AI in this game
 	uint32_t             refusals   = 0; // ... in which the game did not accept the pause
 	uint32_t             frames     = 0; // since the unit was seen first
@@ -137,9 +140,20 @@ void Place(const D2RL::PluginContext* context, const std::string& name, Tracked&
 // Moves the unit if it is not where it must be, and returns the text for the player.
 auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi::Settings& settings, Tracked& state) -> std::string {
 	const std::string name  = what.name;
-	const auto        units = UnitsIn(context, poi::Towns[static_cast<size_t>(what.act - 1)].level);
+	const auto        level = poi::Towns[static_cast<size_t>(what.act - 1)].level;
+	auto              units = UnitsIn(context, level);
 	const auto*       self  = FindUnit(units, D2RL::Lifecycle::UnitType::Monster, what.monster);
 	const auto*       stash = FindUnit(units, D2RL::Lifecycle::UnitType::Object, StashClass);
+
+	// The game makes an NPC when a player comes close to its old place. Do not wait for that.
+	if (self == nullptr && stash != nullptr && settings.custom && CanMove && CanLoad && state.loads < MaxLoads) {
+		++state.loads;
+		const auto problem = relocate::Load(context, app::Units, HandleOf(context, *stash), what.act, stash->at.x + what.homeX, stash->at.y + what.homeY);
+		units              = UnitsIn(context, level);
+		self               = FindUnit(units, D2RL::Lifecycle::UnitType::Monster, what.monster);
+		stash              = FindUnit(units, D2RL::Lifecycle::UnitType::Object, StashClass);
+		context->LogInfo(("Loaded the old place of " + name + ", which is " + (self != nullptr ? "there" : "not there") + (problem.empty() ? "." : ": " + problem + ".")).c_str());
+	}
 	const auto        unit  = self != nullptr ? HandleOf(context, *self) : D2RL::InvalidUnitHandle;
 	if (unit != state.unit) {
 		state.unit = unit;
@@ -147,6 +161,7 @@ auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi:
 		state.placed.reset();
 		if (unit != D2RL::InvalidUnitHandle) context->LogInfo((name + " found " + std::to_string(GetTickCount64() - GameStart) + " ms after the first frame of the game.").c_str());
 	}
+	if (unit != D2RL::InvalidUnitHandle) state.loads = 0;
 	if (unit == D2RL::InvalidUnitHandle) return name + " is not here. Go to the town of this act.";
 
 	state.identity = self->identity;
@@ -302,6 +317,8 @@ void Load(const D2RL::PluginContext* context) {
 auto Register(const D2RL::PluginContext* context) -> bool {
 	Load(context);
 	CanMove = relocate::Matches(context);
+	CanLoad = relocate::CanLoad(context);
+	if (!CanLoad) context->LogWarn("The code that loads a part of a town is different in this version of the game. NPCs come to their new place when a player is close to the old one.");
 	if (!CanMove) context->LogError("The code that moves units is different in this version of the game. Reposition POI does not move anything.");
 
 	const D2RL::Threads::HostFrameCallbackRegistration frame {
