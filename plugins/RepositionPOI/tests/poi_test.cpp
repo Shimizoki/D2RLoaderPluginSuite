@@ -32,7 +32,8 @@ int main() {
 	for (const auto& what : poi::Pois) {
 		CHECK(what.act >= 1 && what.act <= static_cast<int>(poi::Towns.size()));
 		int same = 0;
-		for (const auto& other : poi::Pois) same += std::string(what.key) == other.key || (what.act == other.act && what.monster == other.monster);
+		for (const auto& other : poi::Pois) same += std::string(what.key) == other.key || (what.act == other.act && what.kind == other.kind && what.monster == other.monster);
+		if (what.kind != poi::Kind::Npc) CHECK(what.homes[0] == what.homes[3]); // the stash is found with this distance
 		CHECK(same == 1); // a key is a section of the file, so two must not share one
 	}
 

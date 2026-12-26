@@ -1,5 +1,6 @@
 #include "mover.hpp"
 
+#include "arrival.hpp"
 #include "relocate.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -215,6 +216,14 @@ auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi:
 	return text;
 }
 
+// Portals and arriving players do not move later. arrival.cpp gives them their place at the start.
+auto ArrivalStatus(const poi::Poi& what, const poi::Settings& settings) -> std::string {
+	const bool portal = what.kind == poi::Kind::Portal;
+	if (!arrival::Works()) return "This does not work in this version of the game.";
+	if (!settings.custom) return portal ? "Portals open at the usual place." : "You arrive at the usual place.";
+	return portal ? "The next town portal opens here." : "You are here the next time that you come to town.";
+}
+
 // Every event on the game thread starts with this.
 void Update(const D2RL::PluginContext* context, uint64_t generation) {
 	if (generation != Generation) {
@@ -232,6 +241,7 @@ void __cdecl OnSpawned(const D2RL::PluginContext* context, const D2RL::Encounter
 	for (size_t i = 0; i < poi::Pois.size(); ++i) {
 		const auto& what  = poi::Pois[i];
 		const auto  level = LevelOf(what);
+		if (what.kind != poi::Kind::Npc) continue;
 		if (event->classId != what.monster || event->levelId != static_cast<int32_t>(level)) continue;
 		D2RL::Units::SessionInfo session { .structSize = sizeof(D2RL::Units::SessionInfo) };
 		if (app::Units->getSessionInfo(context, &session) != Found) return;
@@ -263,13 +273,17 @@ void __cdecl OnFrame(const D2RL::PluginContext* context, const D2RL::Threads::Ho
 	// Until everything is there, look in every frame. The game updates the clients after this, so an NPC does not show at
 	// its old place first. One that is still missing after that, like Cain before his rescue, does not need this.
 	bool missing = false;
-	for (size_t i = 0; i < State.size(); ++i) missing = missing || (Settings[i].custom && State[i].unit == D2RL::InvalidUnitHandle && State[i].loads < MaxLoads);
+	for (size_t i = 0; i < State.size(); ++i) missing = missing || (poi::Pois[i].kind == poi::Kind::Npc && Settings[i].custom && State[i].unit == D2RL::InvalidUnitHandle && State[i].loads < MaxLoads);
 	if (!missing && event->frame % EveryFrames != 0) return;
 	std::array<std::string, poi::Pois.size()> status;
 	std::array<std::optional<std::vector<Seen>>, poi::Towns.size()> towns; // one search for all that are in the same town
 	for (size_t i = 0; i < poi::Pois.size(); ++i) {
-		const auto& what  = poi::Pois[i];
-		auto&       units = towns[static_cast<size_t>(what.act - 1)];
+		const auto& what = poi::Pois[i];
+		if (what.kind != poi::Kind::Npc) {
+			status[i] = ArrivalStatus(what, Settings[i]);
+			continue;
+		}
+		auto& units = towns[static_cast<size_t>(what.act - 1)];
 		if (!units) units = UnitsIn(context, LevelOf(what));
 		status[i] = Follow(context, what, Settings[i], State[i], *units);
 	}

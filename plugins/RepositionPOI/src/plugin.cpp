@@ -1,9 +1,11 @@
 // The entry point: D2RLoader calls the exports at the end of this file. It gets the services and connects the events.
 //   poi        what can move, and the settings
 //   relocate   the function of the game that moves a unit
+//   arrival    changes where players and town portals come into a town
 //   mover      follows the settings in the running game
 //   poi_panel  the panel
 #include "app.hpp"
+#include "arrival.hpp"
 #include "mover.hpp"
 #include "poi_panel.hpp"
 
@@ -20,8 +22,8 @@ constexpr D2RL::PluginInfo Info {
 	.name        = "Reposition POI",
 	.version     = POI_VERSION,
 	.author      = "Shimizoki",
-	.description = "Move the NPCs of the towns from an in-game panel.",
-	.flags       = D2RL::PluginFlags::Shared, // the panel is on the client, the units are on the game host
+	.description = "Move the NPCs, the town portal and the player spawn of the towns from an in-game panel.",
+	.flags       = D2RL::PluginFlags::Shared | D2RL::PluginFlags::NativeHooks, // the panel is on the client, the units are on the game host
 };
 
 auto Fail(const D2RL::PluginContext* context, const char* what) -> bool {
@@ -55,6 +57,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	const D2RL::SharedEventService*  events    = nullptr;
 	const D2RL::InputService*        input     = nullptr;
 	const D2RL::LocalizationService* strings   = nullptr;
+	const D2RL::MutationService*     mutations = nullptr;
 
 	Check.Export(IsInGame, D2RL::CoreExports::CoreDllName, D2RL::CoreExports::IsInGameInfo.name);
 	Check.Service(context, widgets, D2RL::WidgetServiceSetButtonFrameFieldEnd, "widget service");
@@ -67,11 +70,13 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Check.Service(context, input, D2RL::InputServiceRequiredSize, "input service");
 	Check.OptionalService(context, Encounters, D2RL::EncounterServiceRegisterMonsterSpawnedListenerFieldEnd, "This D2RLoader does not report new monsters, so NPCs can show at their old place for a moment.");
 	Check.OptionalService(context, strings, D2RL::LocalizationServiceRequiredSize, "This D2RLoader has no localization service.");
+	Check.OptionalService(context, mutations, D2RL::MutationServiceRevertTransactionFieldEnd, "This D2RLoader cannot wrap a function.");
 	if (!Check.Passed(context)) return false;
 
 	Gui = { context, widgets, PluginId };
 	if (!Gui.Usable()) return Fail(context, "widget functions.");
 	if (!mover::Register(context)) return Fail(context, "game callbacks.");
+	if (!arrival::Register(context, mutations)) context->LogWarn("Reposition POI cannot move the town portal and the player spawn in this version of the game.");
 	if (!poi_panel::Register(resources, strings)) return Fail(context, "panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {

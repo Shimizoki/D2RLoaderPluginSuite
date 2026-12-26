@@ -7,6 +7,7 @@
 
 #include <D2RLPlugin/api.h>
 
+#include <cstdint>
 #include <string>
 
 namespace relocate {
@@ -24,5 +25,9 @@ auto Move(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2
 // `unit`. A room that has its NPCs already does not change. Returns the reason if it did not work, or an empty text.
 // The same rules as for Move().
 auto Load(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2RL::UnitHandle unit, int act, int x, int y) -> std::string;
+
+// The room at x and y in an act of the game. Loads it if necessary, but without its NPCs. Null if there is none.
+// Call this only if CanLoad() is true, and only on the host game thread.
+auto RoomAt(const D2RL::PluginContext* context, uint8_t gameKind, void* act, int x, int y) -> D2RL::Native::ActiveRoom*;
 
 }

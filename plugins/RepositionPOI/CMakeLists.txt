@@ -1,6 +1,7 @@
 project(ShimizokiRepositionPOI VERSION 0.1.0 LANGUAGES CXX RC)
 
 add_library(reposition_poi SHARED
+	src/arrival.cpp
 	src/mover.cpp
 	src/plugin.cpp
 	src/plugin.rc

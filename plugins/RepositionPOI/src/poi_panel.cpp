@@ -47,18 +47,23 @@ struct Block {
 	static constexpr int WanderX = 510;
 
 	auto Json() const -> std::string {
-		constexpr int TextX = 85;
-		return place.Json({
+		constexpr int            TextX = 85;
+		std::vector<std::string> parts {
 		    ui::TextBox("Name" + number, { 0, 0, InnerWidth, 56 }, poi::Pois[index].name, { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
 		    custom.Json(),
 		    ui::TextBox("CustomText" + number, { TextX, 58, WanderX - TextX, 66 }, "Use my position"),
 		    x.Json(),
 		    y.Json(),
-		    wander.Json(),
-		    ui::TextBox("WanderText" + number, { WanderX + TextX, 58, InnerWidth - WanderX - TextX, 66 }, "Wander"),
 		    ui::TextBox("Status" + number, { 0, 254, InnerWidth, 44 }, "", { "$FontColorWhite", "$SmallFontSize", "left" }),
-		});
+		};
+		if (CanWander()) {
+			parts.push_back(wander.Json());
+			parts.push_back(ui::TextBox("WanderText" + number, { WanderX + TextX, 58, InnerWidth - WanderX - TextX, 66 }, "Wander"));
+		}
+		return place.Json(parts);
 	}
+
+	auto CanWander() const -> bool { return poi::Pois[index].kind == poi::Kind::Npc; }
 
 	size_t        index;
 	int           page;
@@ -133,7 +138,7 @@ void Refresh() {
 		empty                = false;
 		const auto& settings = now.settings[block.index];
 		block.custom.Set(Gui, settings.custom);
-		block.wander.Set(Gui, settings.wander);
+		if (block.CanWander()) block.wander.Set(Gui, settings.wander);
 		block.x.Set(Gui, settings.x);
 		block.y.Set(Gui, settings.y);
 		const auto& status = now.status[block.index];
@@ -154,7 +159,7 @@ void Bind(ui::WidgetHandle panel) {
 	for (auto& block : Blocks) {
 		block.place.Bind(Gui, panel);
 		block.custom.Bind(Gui, panel);
-		block.wander.Bind(Gui, panel);
+		if (block.CanWander()) block.wander.Bind(Gui, panel);
 		block.x.Bind(Gui, panel);
 		block.y.Bind(Gui, panel);
 		block.status.Bind(Gui, panel);

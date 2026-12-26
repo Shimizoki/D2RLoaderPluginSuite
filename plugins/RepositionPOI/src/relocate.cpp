@@ -126,11 +126,7 @@ void __cdecl OnLoad(const D2RL::PluginContext* context, D2RL::Native::Game* game
 		request.problem = "the act is not loaded";
 		return;
 	}
-	auto* room = At<FindRoomFn>(context, FindRoomRva)(acts[index], request.x, request.y);
-	if (room == nullptr) {
-		(void)At<LoadRoomFn>(context, LoadRoomRva)(bytes[GameKindOffset], acts[index], request.x / SubtilesPerTile, request.y / SubtilesPerTile);
-		room = At<FindRoomFn>(context, FindRoomRva)(acts[index], request.x, request.y); // so it is the right one for sure
-	}
+	auto* room = RoomAt(context, bytes[GameKindOffset], acts[index], request.x, request.y);
 	request.problem = room != nullptr ? "" : "no room at the place";
 	if (room != nullptr) At<FillRoomFn>(context, FillRoomRva)(game, room);
 }
@@ -152,6 +148,13 @@ auto Matches(const D2RL::PluginContext* context) -> bool {
 auto CanLoad(const D2RL::PluginContext* context) -> bool {
 	return context->CheckExpectedBytes(LoadCallerRva, LoadCallerCode, sizeof(LoadCallerCode)) && context->CheckExpectedBytes(ActsUseRva, ActsUseCode, sizeof(ActsUseCode))
 	    && context->CheckExpectedBytes(FillRoomRva + HookSize, FillRoomCode + HookSize, sizeof(FillRoomCode) - HookSize);
+}
+
+auto RoomAt(const D2RL::PluginContext* context, uint8_t gameKind, void* act, int x, int y) -> D2RL::Native::ActiveRoom* {
+	const auto find = At<FindRoomFn>(context, FindRoomRva);
+	if (auto* room = find(act, x, y); room != nullptr) return room;
+	(void)At<LoadRoomFn>(context, LoadRoomRva)(gameKind, act, x / SubtilesPerTile, y / SubtilesPerTile);
+	return find(act, x, y); // so it is the right one for sure
 }
 
 auto Load(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2RL::UnitHandle unit, int act, int x, int y) -> std::string {

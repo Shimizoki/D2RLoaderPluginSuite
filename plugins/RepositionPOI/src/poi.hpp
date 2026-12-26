@@ -49,24 +49,33 @@ struct Settings {
 	auto operator==(const Settings&) const -> bool = default;
 };
 
+enum class Kind {
+	Npc,
+	Portal, // the town end of a town portal
+	Spawn,  // where a player comes into the town
+};
+
 struct Poi {
 	const char* key; // in the config file
 	const char* name;
 	int         act;
-	uint32_t    monster; // the row in MonStats.txt
+	uint32_t    monster; // the row in MonStats.txt, only for an NPC
 	Homes       homes;   // where the game puts it, from the stash
 	Settings    defaults;
 	const char* absent = nullptr; // for the player, if it can be missing in its town
+	Kind        kind   = Kind::Npc;
 };
 
 // The panel shows them in this order.
-inline constexpr std::array<Poi, 6> Pois { {
+inline constexpr std::array<Poi, 8> Pois { {
 	{ "akara", "Akara", 1, 148, Always(66, -23), { false, -3, 1, true } },
 	{ "charsi", "Charsi", 1, 154, Always(-32, -12), { false, -6, 2, true } },
 	{ "gheed", "Gheed", 1, 147, { { { -30, 49 }, { -31, 48 }, { -28, 53 }, { -31, 49 } } }, { false, -7, 5, true } },
 	{ "cain_act1", "Cain", 1, 265, Always(18, 12), { false, 5, 5, true }, "Cain is not in town. He comes after you rescue him." },
 	{ "kashya", "Kashya", 1, 150, { { { 25, -3 }, { 27, 7 }, { 29, 7 }, { 22, -1 } } }, { false, 5, 1, true } },
 	{ "warriv_act1", "Warriv", 1, 155, Always(0, 6), { false, 0, 6, true } },
+	{ "portal_act1", "Town Portal", 1, 0, Always(27, 34), { false, 10, 4, true }, nullptr, Kind::Portal },
+	{ "spawn_act1", "Player Spawn", 1, 0, Always(7, -1), { false, 7, -1, true }, nullptr, Kind::Spawn },
 } };
 
 using AllSettings = std::array<Settings, Pois.size()>;
@@ -126,7 +135,7 @@ inline auto Format(const AllSettings& all) -> std::string {
 	for (size_t i = 0; i < Pois.size(); ++i) {
 		text += "\n[" + std::string(Pois[i].key) + "]\ncustom_position = " + toggle(all[i].custom);
 		text += "\nx = " + std::to_string(all[i].x) + "\ny = " + std::to_string(all[i].y);
-		text += std::string("\nwander = ") + toggle(all[i].wander) + "\n";
+		text += Pois[i].kind == Kind::Npc ? std::string("\nwander = ") + toggle(all[i].wander) + "\n" : "\n";
 	}
 	return text;
 }
