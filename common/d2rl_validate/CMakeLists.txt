@@ -1,0 +1,5 @@
+add_library(d2rl_validate STATIC validate.cpp)
+target_link_libraries(d2rl_validate PUBLIC D2RLPlugin::D2RLPlugin)
+target_include_directories(d2rl_validate PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_features(d2rl_validate PUBLIC cxx_std_20)
+target_link_libraries(d2rl_validate PRIVATE shimizoki_build)

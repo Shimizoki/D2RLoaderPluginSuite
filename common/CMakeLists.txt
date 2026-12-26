@@ -1,0 +1,20 @@
+# The code that the plugins share. Include it as <d2rl_ui/...>, <d2rl_data/...> and <d2rl_validate/...>.
+
+# The compiler options for every target in this repository.
+add_library(shimizoki_build INTERFACE)
+target_compile_features(shimizoki_build INTERFACE cxx_std_20)
+target_compile_options(shimizoki_build INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/EHsc;/utf-8>")
+
+add_subdirectory(d2rl_data)
+add_subdirectory(d2rl_ui)
+add_subdirectory(d2rl_validate)
+
+if(BUILD_TESTING)
+	add_executable(ui_test tests/ui_test.cpp)
+	target_link_libraries(ui_test PRIVATE shimizoki_build d2rl_ui)
+	add_test(NAME common.ui COMMAND ui_test)
+
+	add_executable(validate_test tests/validate_test.cpp)
+	target_link_libraries(validate_test PRIVATE shimizoki_build d2rl_data d2rl_validate)
+	add_test(NAME common.validate COMMAND validate_test)
+endif()

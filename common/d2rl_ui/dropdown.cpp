@@ -1,0 +1,68 @@
+#include "dropdown.hpp"
+
+#include <utility>
+
+namespace d2rl_ui {
+
+Dropdown::Dropdown(std::string name, int x, int y, std::vector<std::string> items) : name_(std::move(name)), box_ { x, y, Width, Height }, items_(std::move(items)) {}
+
+void Dropdown::SetItems(std::vector<std::string> items) { items_ = std::move(items); }
+
+auto Dropdown::Json() const -> std::string {
+	std::vector<std::string> states;
+	for (const auto& item : items_) states.push_back(Quote(item));
+	return Element("DropdownListWidget", name_,
+	    Fields(box_)
+	        .Raw("background/rect", Fields::Json({ 0, 0, Width, Height }))
+	        .Raw("background/leftCapOffset", R"({"x":0,"y":0})")
+	        .Raw("background/rightCapOffset", R"({"x":0,"y":0})")
+	        .Int("pressedFrame", 1)
+	        .Int("disabledFrame", 2)
+	        .Int("hoveredFrame", 3)
+	        .Text("focusIndicatorFilename", "Controller/HoverImages/DropDown_Hover")
+	        .Raw("textMargin", R"({"left":24,"right":70})")
+	        .Raw("text/style", R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"}})")
+	        .Text("textColor", "$FontColorLightGold")
+	        .Raw("states", "[" + Join(states) + "]"));
+}
+
+void Dropdown::Bind(const Ui& ui, WidgetHandle panel) { widget_ = ui.Connect(panel, name_, D2RL::Widgets::EventKind::DropdownChanged); }
+
+auto Dropdown::Selected(const Ui& ui) const -> std::optional<int> {
+	uint32_t index = 0;
+	if (ui.widgets->getDropdownSelection(ui.context, widget_, &index) != Ok) return std::nullopt;
+	return static_cast<int>(index);
+}
+
+auto Dropdown::Select(const Ui& ui, int index) const -> bool {
+	if (index < 0) return false;
+	return Selected(ui) == index || ui.widgets->setDropdownSelection(ui.context, widget_, static_cast<uint32_t>(index)) == Ok;
+}
+
+void Dropdown::Update(const Ui& ui) {
+	if (static_cast<int>(items_.size()) * RowHeight <= ListHeight) return; // no scrollbar
+	const WidgetHandle        list = OpenList(ui);
+	D2RL::Widgets::ScreenRect box {};
+	if (list == NoItem) scrollbar_.Restore(ui);
+	else if (ui.widgets->getWidgetScreenRect(ui.context, widget_, &box) == Ok) scrollbar_.Correct(ui, list, box, box.width / Width);
+}
+
+void Dropdown::Closed(const Ui& ui) { scrollbar_.Restore(ui); }
+
+auto Dropdown::MouseOnList(const Ui& ui, const Mouse& mouse) const -> bool {
+	D2RL::Widgets::ScreenRect box {};
+	if (OpenList(ui) == NoItem || ui.widgets->getWidgetScreenRect(ui.context, widget_, &box) != Ok || box.width <= 0) return false;
+	const auto point = mouse.Position(ui);
+	if (!point) return false;
+	const float bottom = box.y + box.height;
+	return point->x >= box.x && point->x < box.x + box.width && point->y >= bottom && point->y < bottom + ListHeight * box.width / Width;
+}
+
+auto Dropdown::OpenList(const Ui& ui) -> WidgetHandle {
+	WidgetHandle         list = NoItem;
+	D2RL::Widgets::State state {};
+	if (ui.widgets->findPanel(ui.context, "DropdownListContents", &list) != Ok || ui.widgets->getWidgetState(ui.context, list, &state) != Ok || !state.visible) return NoItem;
+	return list;
+}
+
+}

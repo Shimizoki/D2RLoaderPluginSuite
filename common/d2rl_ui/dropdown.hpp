@@ -1,0 +1,51 @@
+#pragma once
+
+#include "dropdown_scrollbar.hpp"
+#include "layout.hpp"
+#include "mouse.hpp"
+#include "ui.hpp"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace d2rl_ui {
+
+// The dropdown of the Options menu. A new selection sends the name of the dropdown as the command.
+//
+// D2R draws the open list itself. It is 600 units high and has no scale, so there is no scale here. More than 15 items
+// need its scrollbar, which D2R puts in the wrong place. DropdownScrollbar corrects that.
+class Dropdown {
+public:
+	static constexpr int Width      = 625;
+	static constexpr int Height     = 56;
+	static constexpr int ListHeight = 600;
+
+	Dropdown(std::string name, int x, int y, std::vector<std::string> items);
+
+	void SetItems(std::vector<std::string> items); // before Json()
+	auto Json() const -> std::string;
+	void Bind(const Ui& ui, WidgetHandle panel);
+	auto Selected(const Ui& ui) const -> std::optional<int>;
+	auto Select(const Ui& ui, int index) const -> bool;
+
+	// Call Update in every UI update while the panel is open, and Closed when the panel closes. They correct the scrollbar.
+	void Update(const Ui& ui);
+	void Closed(const Ui& ui);
+
+	// True if the mouse is on the open list. Buttons below the list would take the mouse wheel from it.
+	auto MouseOnList(const Ui& ui, const Mouse& mouse) const -> bool;
+
+private:
+	static constexpr int RowHeight = 40;
+
+	static auto OpenList(const Ui& ui) -> WidgetHandle; // the shared list, or NoItem if it is not open
+
+	std::string              name_;
+	Box                      box_;
+	std::vector<std::string> items_;
+	WidgetHandle             widget_ = NoItem;
+	DropdownScrollbar        scrollbar_;
+};
+
+}
