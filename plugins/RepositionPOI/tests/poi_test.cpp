@@ -24,7 +24,8 @@ int main() {
 
 	CHECK(poi::Parse("") == defaults);
 	CHECK(poi::Parse("[akara]\r\ncustom_position = true # yes\r\n  x=5\r\ny = -6")[0] == poi::Settings({ true, 5, -6, true }));
-	CHECK(poi::Parse("[akara]\nx = 999\ny = -999")[0].x == poi::MaxOffset && poi::Parse("[akara]\ny = -999")[0].y == -poi::MaxOffset);
+	CHECK(poi::Parse("[akara]\nx = 999\ny = -999")[0].x == poi::Towns[0].x.max && poi::Parse("[akara]\ny = -999")[0].y == poi::Towns[0].y.min);
+	CHECK(poi::Parse("[spawn_act2]\ny = 130") != defaults && poi::Parse("[spawn_act2]\ny = 130") != poi::Parse("[spawn_act2]\ny = 70")); // Act II is larger than Act I
 	CHECK(poi::Parse("[akara]\nx = 1.5\ny = abc\nwander = maybe\ncustom_position =") == defaults);
 	CHECK(poi::Parse("x = 9\n[d2rl]\nx = 9\n[nobody]\nwander = false") == defaults);
 	CHECK(poi::Parse("[akara]\nx = 7\n[other]\nx = 8")[0].x == 7);
@@ -33,7 +34,10 @@ int main() {
 		CHECK(what.act >= 1 && what.act <= static_cast<int>(poi::Towns.size()));
 		int same = 0;
 		for (const auto& other : poi::Pois) same += std::string(what.key) == other.key || (what.act == other.act && what.kind == other.kind && what.monster == other.monster);
-		if (what.kind != poi::Kind::Npc) CHECK(what.homes[0] == what.homes[3]); // the stash is found with this distance
+		const auto& town = poi::TownOf(what);
+		CHECK(town.x.Has(what.defaults.x) && town.y.Has(what.defaults.y));
+		for (const auto& home : what.homes) CHECK(town.x.Has(home.x) && town.y.Has(home.y));
+		if (what.kind != poi::Kind::Npc && what.act != 2) CHECK(what.homes == poi::Always(what.homes[0].x, what.homes[0].y)); // arrival.cpp needs this
 		CHECK(same == 1); // a key is a section of the file, so two must not share one
 	}
 

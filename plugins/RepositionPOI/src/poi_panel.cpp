@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -35,14 +36,13 @@ constexpr int     PageRows    = 3;
 constexpr int     ArrowWidth  = 72;
 constexpr float   SliderScale = 0.8F;
 
-// The settings of one thing. Positions of the controls are inside of the block, so Placeable can hide all of them.
+// The settings of one thing. The panel has one block for each row, which shows the thing of the current page. Positions of the controls are inside of the block, so Placeable can hide all of them.
 struct Block {
-	// `row` counts the things of the same act.
-	Block(size_t poiIndex, int row)
-	    : index(poiIndex), page(row / PageRows), number(std::to_string(poiIndex)), place("Block" + number, { Inner, BlocksY + row % PageRows * BlockHeight, InnerWidth, BlockHeight }),
-	      here("Here" + number, "Here", { HereX, 0, HereScale }, ui::SmallButton), custom("Custom" + number, 0, 58), wander("Wander" + number, WanderX, 58),
-	      x("X" + number, { SliderX, 136, SliderScale }, { -poi::MaxOffset, poi::MaxOffset }, [](int value) { return "X:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the right on the screen."),
-	      y("Y" + number, { SliderX, 196, SliderScale }, { -poi::MaxOffset, poi::MaxOffset }, [](int value) { return "Y:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the left on the screen."), status("Status" + number) {}
+	explicit Block(int blockRow)
+	    : row(blockRow), number(std::to_string(blockRow)), place("Block" + number, { Inner, BlocksY + blockRow * BlockHeight, InnerWidth, BlockHeight }), name("Name" + number),
+	      here("Here" + number, "Here", { HereX, 0, HereScale }, ui::SmallButton), custom("Custom" + number, 0, 58), wander("Wander" + number, 0, 0), wanderPlace("WanderPlace" + number, { WanderX, 58, InnerWidth - WanderX, ui::Checkbox::Size }),
+	      x("X" + number, { SliderX, 136, SliderScale }, {}, [](int value) { return "X:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the right on the screen."),
+	      y("Y" + number, { SliderX, 196, SliderScale }, {}, [](int value) { return "Y:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the left on the screen."), status("Status" + number) {}
 
 	static constexpr int   SliderX   = InnerWidth - 495; // the scaled width of the track
 	static constexpr int   WanderX   = 510;
@@ -50,41 +50,45 @@ struct Block {
 	static constexpr int   HereX     = InnerWidth - 220; // SmallButton width at HereScale
 
 	auto Json() const -> std::string {
-		constexpr int            TextX = 85;
-		std::vector<std::string> parts {
-		    ui::TextBox("Name" + number, { 0, 0, HereX - 16, 56 }, poi::Pois[index].name, { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
+		constexpr int TextX = 85;
+		return place.Json({
+		    ui::TextBox("Name" + number, { 0, 0, HereX - 16, 56 }, "", { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
 		    here.Json(),
 		    custom.Json(),
 		    ui::TextBox("CustomText" + number, { TextX, 58, WanderX - TextX, 66 }, "Use my position"),
 		    x.Json(),
 		    y.Json(),
 		    ui::TextBox("Status" + number, { 0, 254, InnerWidth, 44 }, "", { "$FontColorWhite", "$SmallFontSize", "left" }),
-		};
-		if (CanWander()) {
-			parts.push_back(wander.Json());
-			parts.push_back(ui::TextBox("WanderText" + number, { WanderX + TextX, 58, InnerWidth - WanderX - TextX, 66 }, "Wander"));
-		}
-		return place.Json(parts);
+		    wanderPlace.Json({ wander.Json(), ui::TextBox("WanderText" + number, { TextX, 0, InnerWidth - WanderX - TextX, 66 }, "Wander") }),
+		});
 	}
 
-	auto CanWander() const -> bool { return poi::Pois[index].kind == poi::Kind::Npc; }
+	// The sliders have the range of the town.
+	void SetTown(const poi::Town& now) {
+		if (town == &now) return;
+		town = &now;
+		x.SetRange({ now.x.min, now.x.max });
+		y.SetRange({ now.y.min, now.y.max });
+	}
 
-	size_t        index;
-	int           page;
+	int           row;
 	std::string   number;
 	ui::Placeable place;
+	ui::Label     name;
 	ui::Button    here;
 	ui::Checkbox  custom;
 	ui::Checkbox  wander;
+	ui::Placeable wanderPlace;
 	ui::Slider    x;
 	ui::Slider    y;
 	ui::Label     status;
+
+	const poi::Town* town = nullptr;
 };
 
 auto MakeBlocks() -> std::vector<Block> {
-	std::vector<Block>                      blocks;
-	std::array<int, poi::Towns.size() + 1> rows {};
-	for (size_t i = 0; i < poi::Pois.size(); ++i) blocks.emplace_back(i, rows[static_cast<size_t>(poi::Pois[i].act)]++);
+	std::vector<Block> blocks;
+	for (int row = 0; row < PageRows; ++row) blocks.emplace_back(row);
 	return blocks;
 }
 
@@ -96,7 +100,6 @@ ui::SquareButton   Next { "NextPage", { 0, 0, 0.8F }, { R"(PauseMenu\RightArrow)
 ui::Placeable      PreviousPlace { "PreviousPlace", { Inner, TownY, ArrowWidth, 71 } };
 ui::Placeable      NextPlace { "NextPlace", { Inner + InnerWidth - ArrowWidth, TownY, ArrowWidth, 71 } };
 ui::Label          Town { "Town" };
-ui::Label          Empty { "Empty" };
 std::vector<Block> Blocks = MakeBlocks();
 ui::Mouse          Mouse;
 
@@ -104,14 +107,17 @@ int  ShownAct = 1;
 int  Page     = 0;
 bool Unsaved  = false; // the mouse still drags a slider
 
-auto IsShown(const Block& block) -> bool { return poi::Pois[block.index].act == ShownAct && block.page == Page; }
+// The index of the thing that the block shows now.
+auto ShownIn(const Block& block) -> std::optional<size_t> {
+	int skip = Page * PageRows + block.row;
+	for (size_t i = 0; i < poi::Pois.size(); ++i) {
+		if (poi::Pois[i].act == ShownAct && skip-- == 0) return i;
+	}
+	return std::nullopt;
+}
 
 auto LastPage() -> int {
-	int last = 0;
-	for (const auto& block : Blocks) {
-		if (poi::Pois[block.index].act == ShownAct) last = std::max(last, block.page);
-	}
-	return last;
+	return static_cast<int>(std::ranges::count(poi::Pois, ShownAct, &poi::Poi::act) - 1) / PageRows;
 }
 
 auto BuildLayout() -> std::string {
@@ -123,34 +129,34 @@ auto BuildLayout() -> std::string {
 	layout.Add(ui::TextBox("Town", { Inner + ArrowWidth, TownY, InnerWidth - 2 * ArrowWidth, 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center" }));
 	layout.Add(PreviousPlace.Json({ Previous.Json() }));
 	layout.Add(NextPlace.Json({ Next.Json() }));
-	layout.Add(ui::TextBox("Empty", { Inner, BlocksY, InnerWidth, 66 }, "", { "$FontColorWhite", "$MediumFontSize", "center" }));
 	for (const auto& block : Blocks) layout.Add(block.Json());
 	return layout.Json();
 }
 
 void Refresh() {
-	const auto now   = mover::Read();
-	bool       empty = true;
+	const auto  now  = mover::Read();
+	const auto& town = poi::Towns[static_cast<size_t>(ShownAct - 1)];
 	Tabs.Set(Gui, ShownAct);
 	const int last = LastPage();
-	Town.Set(Gui, poi::Towns[static_cast<size_t>(ShownAct - 1)].name + (last > 0 ? "  " + std::to_string(Page + 1) + "/" + std::to_string(last + 1) : std::string {}));
+	Town.Set(Gui, town.name + (last > 0 ? " " + std::to_string(Page + 1) + "/" + std::to_string(last + 1) : std::string {}));
 	PreviousPlace.Show(Gui, Page > 0);
 	NextPlace.Show(Gui, Page < last);
 	for (auto& block : Blocks) {
-		const bool shown = IsShown(block);
-		block.place.Show(Gui, shown);
+		const auto shown = ShownIn(block);
+		block.place.Show(Gui, shown.has_value());
 		if (!shown) continue;
-		empty                = false;
-		const auto& settings = now.settings[block.index];
+		const auto& settings = now.settings[*shown];
+		block.name.Set(Gui, poi::Pois[*shown].name);
 		block.here.SetEnabled(Gui, now.player[static_cast<size_t>(ShownAct - 1)].has_value());
 		block.custom.Set(Gui, settings.custom);
-		if (block.CanWander()) block.wander.Set(Gui, settings.wander);
+		block.wanderPlace.Show(Gui, poi::CanWander(poi::Pois[*shown]));
+		block.wander.Set(Gui, settings.wander);
+		block.SetTown(town);
 		block.x.Set(Gui, settings.x);
 		block.y.Set(Gui, settings.y);
-		const auto& status = now.status[block.index];
+		const auto& status = now.status[*shown];
 		block.status.Set(Gui, status.empty() ? "Changes show in a game that you host." : status);
 	}
-	Empty.Set(Gui, empty ? "Nothing can be moved in this town yet." : "");
 }
 
 void Bind(ui::WidgetHandle panel) {
@@ -161,12 +167,13 @@ void Bind(ui::WidgetHandle panel) {
 	PreviousPlace.Bind(Gui, panel);
 	NextPlace.Bind(Gui, panel);
 	Town.Bind(Gui, panel);
-	Empty.Bind(Gui, panel);
 	for (auto& block : Blocks) {
 		block.place.Bind(Gui, panel);
+		block.name.Bind(Gui, panel);
 		block.here.Bind(Gui, panel);
 		block.custom.Bind(Gui, panel);
-		if (block.CanWander()) block.wander.Bind(Gui, panel);
+		block.wanderPlace.Bind(Gui, panel);
+		block.wander.Bind(Gui, panel);
 		block.x.Bind(Gui, panel);
 		block.y.Bind(Gui, panel);
 		block.status.Bind(Gui, panel);
@@ -181,14 +188,16 @@ void SaveChanges() {
 
 void OnFrame() {
 	Mouse.Update();
+	const auto now = mover::Read();
 	for (auto& block : Blocks) {
-		if (!IsShown(block)) continue;
-		auto       settings = mover::Read().settings[block.index];
+		const auto shown = ShownIn(block);
+		if (!shown) continue;
+		auto       settings = now.settings[*shown];
 		const bool x        = block.x.Drag(Gui, Mouse, settings.x);
 		const bool y        = block.y.Drag(Gui, Mouse, settings.y);
 		if (!x && !y) continue;
 		settings.custom = true;
-		mover::Change(block.index, settings);
+		mover::Change(*shown, settings);
 		Unsaved = true;
 	}
 	if (!Mouse.Down()) SaveChanges();
@@ -197,19 +206,21 @@ void OnFrame() {
 // Returns false if the command is not from a setting.
 auto OnSetting(std::string_view command) -> bool {
 	for (const auto& block : Blocks) {
+		const auto shown = ShownIn(block);
+		if (!shown) continue;
 		const auto now      = mover::Read();
-		auto       settings = now.settings[block.index];
+		auto       settings = now.settings[*shown];
 		if (command == "Custom" + block.number) settings.custom = !settings.custom;
 		else if (command == "Wander" + block.number) settings.wander = !settings.wander;
 		else if (command == "Here" + block.number) {
-			const auto player = now.player[static_cast<size_t>(poi::Pois[block.index].act - 1)];
+			const auto player = now.player[static_cast<size_t>(ShownAct - 1)];
 			if (!player) return true;
 			settings.custom = true;
 			settings.x      = player->x;
 			settings.y      = player->y;
 		} else if (block.x.OnCommand(command, settings.x) || block.y.OnCommand(command, settings.y)) settings.custom = true;
 		else continue;
-		mover::Change(block.index, settings);
+		mover::Change(*shown, settings);
 		Unsaved = true;
 		SaveChanges();
 		return true;

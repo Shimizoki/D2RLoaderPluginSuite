@@ -71,6 +71,7 @@ struct Tracked {
 
 poi::AllSettings                          Settings; // a copy, so the AI needs no lock
 std::array<Tracked, poi::Pois.size()>     State;
+std::array<bool, poi::Towns.size()>       Checked {}; // the place of the stash
 uint64_t                                  Generation = 0;
 uint64_t                                  GameStart  = 0; // in ms, the time of the first event of the game
 
@@ -79,31 +80,36 @@ struct Seen {
 	Point                         at;
 };
 
-struct Search {
-	uint32_t          level;
-	std::vector<Seen> units;
-};
+using Units = std::vector<Seen>;
+using Towns = std::array<Units, poi::Towns.size()>;
 
 auto __cdecl OnUnit(const D2RL::PluginContext*, const D2RL::Units::UnitInfo* info, void* data) noexcept -> D2RL::Units::Visit {
-	auto& search = *static_cast<Search*>(data);
-	if (info->levelId == search.level) search.units.push_back({ info->identity, { static_cast<int>(info->x), static_cast<int>(info->y) } });
+	auto& towns = *static_cast<Towns*>(data);
+	for (size_t i = 0; i < towns.size(); ++i) {
+		if (info->levelId == poi::Towns[i].level) towns[i].push_back({ info->identity, { static_cast<int>(info->x), static_cast<int>(info->y) } });
+	}
 	return D2RL::Units::Visit::Continue;
 }
 
-auto UnitsIn(const D2RL::PluginContext* context, uint32_t level) -> std::vector<Seen> {
+// The units of these kinds in each town.
+auto UnitsInTowns(const D2RL::PluginContext* context, uint32_t kinds) -> Towns {
 	using namespace D2RL::Units;
-	Search          search { level, {} };
+	Towns           towns;
 	const UnitQuery query {
 		.structSize = UnitQuerySize,
 		.flags      = SkipPlayerHelpers,
-		.kindMask   = KindPlayer | KindMonster | KindObject,
+		.kindMask   = kinds,
 		.classId    = D2RL::Lifecycle::InvalidUnitId,
 	};
-	(void)app::Units->forEachUnit(context, &query, OnUnit, &search, nullptr);
-	return std::move(search.units);
+	(void)app::Units->forEachUnit(context, &query, OnUnit, &towns, nullptr);
+	return towns;
 }
 
-auto FindUnit(const std::vector<Seen>& units, D2RL::Lifecycle::UnitType type, uint32_t classId) -> std::optional<Seen> {
+constexpr uint32_t AllKinds = D2RL::Units::KindPlayer | D2RL::Units::KindMonster | D2RL::Units::KindObject;
+
+auto UnitsOf(const D2RL::PluginContext* context, const poi::Poi& what) -> Units { return std::move(UnitsInTowns(context, AllKinds)[static_cast<size_t>(what.act - 1)]); }
+
+auto FindUnit(const Units& units, D2RL::Lifecycle::UnitType type, uint32_t classId) -> std::optional<Seen> {
 	const auto unit = std::ranges::find_if(units, [&](const Seen& seen) { return seen.identity.type == type && seen.identity.classId == classId; });
 	return unit == units.end() ? std::nullopt : std::optional(*unit);
 }
@@ -119,15 +125,27 @@ auto PositionOf(const D2RL::PluginContext* context, D2RL::UnitHandle unit) -> st
 	return Point { static_cast<int>(info.x), static_cast<int>(info.y) };
 }
 
-auto LevelOf(const poi::Poi& what) -> uint32_t { return poi::Towns[static_cast<size_t>(what.act - 1)].level; }
+auto FindPlayer(const Units& units) -> std::optional<Seen> {
+	const auto unit = std::ranges::find_if(units, [](const Seen& seen) { return seen.identity.type == D2RL::Lifecycle::UnitType::Player; });
+	return unit == units.end() ? std::nullopt : std::optional(*unit);
+}
 
-// Tries to move the unit from `at` to state.wanted. `units` are the units of the town, and `stash` is only for the log.
-void Place(const D2RL::PluginContext* context, const std::string& name, Tracked& state, const std::vector<Seen>& units, const Point& stash, Point& at) {
-	const Point wanted = *state.wanted;
+// The place of the stash on the map. The game makes the object only when a player is close, so before that this uses the
+// place that arrival.cpp knows from the map.
+auto FindStash(const Units& units, int act) -> std::optional<Point> {
+	if (const auto stash = FindUnit(units, D2RL::Lifecycle::UnitType::Object, StashClass)) return stash->at;
+	const auto known = arrival::StashOf(act);
+	return known ? std::optional(Point { known->x, known->y }) : std::nullopt;
+}
+
+// Tries to move `what` from `at` to state.wanted. `units` are the units of the town, and `stash` is only for the log.
+void Place(const D2RL::PluginContext* context, const poi::Poi& what, Tracked& state, const Units& units, const Point& stash, Point& at) {
+	const std::string name   = what.name;
+	const Point       wanted = *state.wanted;
 	++state.tries;
-	// The game looks for the room of the new place from the room of a unit, so take the unit that is closest to it.
+	// If the plugin cannot load rooms, the game looks for the room from this unit, so take the closest one.
 	const auto  anchor  = std::ranges::min_element(units, {}, [&](const Seen& seen) { return Distance(seen.at, wanted); });
-	const auto  problem = anchor == units.end() ? "no unit near the place" : relocate::Move(context, app::Units, state.unit, HandleOf(context, *anchor), wanted.x, wanted.y);
+	const auto  problem = anchor == units.end() ? "no unit near the place" : relocate::Move(context, app::Units, state.unit, HandleOf(context, *anchor), { what.act, poi::TownOf(what).level, wanted.x, wanted.y, CanLoad });
 	const Point before  = at;
 	at                  = PositionOf(context, state.unit).value_or(at);
 	if (at != before) state.moved = true;
@@ -142,14 +160,14 @@ void Place(const D2RL::PluginContext* context, const std::string& name, Tracked&
 
 // The game makes an NPC when a player comes close to its old place. This does not wait for that. It does not know the
 // layout of the town, so it tries the place of each one until the NPC is there.
-auto LoadHome(const D2RL::PluginContext* context, const poi::Poi& what, const Seen& stash, std::vector<Seen>& units) -> std::optional<Seen> {
-	const auto          anchor = HandleOf(context, stash);
+auto LoadHome(const D2RL::PluginContext* context, const poi::Poi& what, const Seen& player, const Point& stash, Units& units) -> std::optional<Seen> {
+	const auto          anchor = HandleOf(context, player);
 	std::optional<Seen> self;
 	std::string         problem;
 	for (auto home = what.homes.begin(); home != what.homes.end() && !self; ++home) {
 		if (std::find(what.homes.begin(), home, *home) != home) continue; // the same as before
-		problem = relocate::Load(context, app::Units, anchor, what.act, stash.at.x + home->x, stash.at.y + home->y);
-		units   = UnitsIn(context, LevelOf(what));
+		problem = relocate::Load(context, app::Units, anchor, what.act, stash.x + home->x, stash.y + home->y);
+		units   = UnitsOf(context, what);
 		self    = FindUnit(units, D2RL::Lifecycle::UnitType::Monster, what.monster);
 	}
 	context->LogInfo((std::string("Loaded the old place of ") + what.name + ", which is " + (self ? "there" : "not there") + (problem.empty() ? "." : ": " + problem + ".")).c_str());
@@ -158,15 +176,16 @@ auto LoadHome(const D2RL::PluginContext* context, const poi::Poi& what, const Se
 
 // Moves the unit if it is not where it must be, and returns the text for the player. `units` are the units of its town,
 // and this updates them after a change.
-auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi::Settings& settings, Tracked& state, std::vector<Seen>& units) -> std::string {
-	const std::string name  = what.name;
-	auto              self  = FindUnit(units, D2RL::Lifecycle::UnitType::Monster, what.monster);
-	const auto        stash = FindUnit(units, D2RL::Lifecycle::UnitType::Object, StashClass);
+auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi::Settings& settings, Tracked& state, Units& units) -> std::string {
+	const std::string name   = what.name;
+	const auto        player = FindPlayer(units);
+	auto              self   = FindUnit(units, D2RL::Lifecycle::UnitType::Monster, what.monster);
+	const auto        stash  = FindStash(units, what.act);
 
-	if (!stash) state.loads = 0; // nobody is in the town, so try again after the return
-	if (!self && stash && settings.custom && CanMove && CanLoad && state.loads < MaxLoads) {
+	if (!player) state.loads = 0; // nobody is in the town, so try again after the return
+	if (!self && player && stash && settings.custom && CanMove && CanLoad && state.loads < MaxLoads) {
 		++state.loads;
-		self = LoadHome(context, what, *stash, units);
+		self = LoadHome(context, what, *player, *stash, units);
 	}
 	const auto unit = self ? HandleOf(context, *self) : D2RL::InvalidUnitHandle;
 	if (unit != state.unit) {
@@ -177,7 +196,7 @@ auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi:
 	}
 	if (unit != D2RL::InvalidUnitHandle) state.loads = 0;
 	if (unit == D2RL::InvalidUnitHandle) {
-		if (!stash) return name + " is not here. Go to the town of this act.";
+		if (!player) return name + " is not here. Go to the town of this act.";
 		return what.absent != nullptr ? what.absent : name + " is not here yet. Walk to the usual place.";
 	}
 
@@ -188,7 +207,7 @@ auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi:
 	if (!stash) return "Cannot move " + name + ": the stash was not found.";
 
 	std::optional<Point> wanted;
-	if (settings.custom) wanted = Point { stash->at.x + settings.x, stash->at.y + settings.y };
+	if (settings.custom) wanted = Point { stash->x + settings.x, stash->y + settings.y };
 	else if (state.moved) wanted = state.home;
 	if (wanted != state.wanted) {
 		state.wanted = wanted;
@@ -198,8 +217,8 @@ auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi:
 	if (state.placed && Distance(at, *state.placed) > (settings.wander ? Stray : StandStray)) state.placed.reset();
 
 	if (wanted && !state.placed && state.tries < MaxTries && CanMove) {
-		Place(context, name, state, units, stash->at, at);
-		units = UnitsIn(context, LevelOf(what));
+		Place(context, what, state, units, *stash, at);
+		units = UnitsOf(context, what);
 		if (state.placed && !settings.custom) {
 			state.moved = false; // at home again, so the game has the unit back
 			state.wanted.reset();
@@ -208,9 +227,9 @@ auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi:
 	}
 
 	state.frames += EveryFrames;
-	if (state.frames == ThinkFrames && state.thinks == 0) context->LogWarn(("The AI of " + name + " was not seen, so Wander has no effect.").c_str());
+	if (what.walks && state.frames == ThinkFrames && state.thinks == 0) context->LogWarn(("The AI of " + name + " was not seen, so Wander has no effect.").c_str());
 
-	std::string text = name + " is at X " + std::to_string(at.x - stash->at.x) + ", Y " + std::to_string(at.y - stash->at.y) + ".";
+	std::string text = name + " is at X " + std::to_string(at.x - stash->x) + ", Y " + std::to_string(at.y - stash->y) + ".";
 	if (!CanMove) return "Only Wander works in this version of the game.";
 	if (wanted && !state.placed && state.tries >= MaxTries) text += " The place is blocked.";
 	return text;
@@ -221,7 +240,7 @@ auto ArrivalStatus(const poi::Poi& what, const poi::Settings& settings, std::opt
 	const bool portal = what.kind == poi::Kind::Portal;
 	if (!arrival::Works()) return "This does not work in this version of the game.";
 	std::string text = !settings.custom ? (portal ? "Portals open at the usual place." : "You arrive at the usual place.")
-	                                    : (portal ? "The next town portal opens here." : "You arrive here next time.");
+	                                    : (portal ? "The next portal opens here." : "You arrive here next time.");
 	if (player) text += " (You: X " + std::to_string(player->x) + ", Y " + std::to_string(player->y) + ")";
 	return text;
 }
@@ -231,6 +250,7 @@ void Update(const D2RL::PluginContext* context, uint64_t generation) {
 	if (generation != Generation) {
 		Generation = generation;
 		State      = {};
+		Checked    = {};
 		GameStart  = GetTickCount64();
 		context->LogInfo("A new game started.");
 	}
@@ -242,7 +262,7 @@ void Update(const D2RL::PluginContext* context, uint64_t generation) {
 void __cdecl OnSpawned(const D2RL::PluginContext* context, const D2RL::Encounters::MonsterSpawnedEvent* event, void*) noexcept {
 	for (size_t i = 0; i < poi::Pois.size(); ++i) {
 		const auto& what  = poi::Pois[i];
-		const auto  level = LevelOf(what);
+		const auto  level = poi::TownOf(what).level;
 		if (what.kind != poi::Kind::Npc) continue;
 		if (event->classId != what.monster || event->levelId != static_cast<int32_t>(level)) continue;
 		D2RL::Units::SessionInfo session { .structSize = sizeof(D2RL::Units::SessionInfo) };
@@ -256,46 +276,71 @@ void __cdecl OnSpawned(const D2RL::PluginContext* context, const D2RL::Encounter
 		if (!state.home && !restored) state.home = at;
 		if (!Settings[i].custom || !CanMove) return;
 
-		const auto units = UnitsIn(context, level);
-		const auto stash = FindUnit(units, D2RL::Lifecycle::UnitType::Object, StashClass);
+		const auto units = UnitsOf(context, what);
+		const auto stash = FindStash(units, what.act);
 		if (!stash) return; // Follow() does it when the stash is there
 		state.unit   = event->monster;
-		state.wanted = Point { stash->at.x + Settings[i].x, stash->at.y + Settings[i].y };
+		state.wanted = Point { stash->x + Settings[i].x, stash->y + Settings[i].y };
 		state.placed.reset();
 		state.tries = 0;
 		D2RL::Units::UnitInfo info { .structSize = D2RL::Units::UnitInfoSize };
 		if (app::Units->getUnitInfo(context, state.unit, &info) == Found) state.identity = info.identity;
-		Place(context, what.name, state, units, stash->at, at);
+		Place(context, what, state, units, *stash, at);
 		return;
 	}
+}
+
+// True if an NPC that must move is not there yet, in a town with a player.
+auto IsMissing(const D2RL::PluginContext* context) -> bool {
+	std::array<bool, poi::Towns.size()> missing {};
+	for (size_t i = 0; i < State.size(); ++i) {
+		if (poi::Pois[i].kind == poi::Kind::Npc && Settings[i].custom && State[i].unit == D2RL::InvalidUnitHandle && State[i].loads < MaxLoads) missing[static_cast<size_t>(poi::Pois[i].act - 1)] = true;
+	}
+	if (std::ranges::find(missing, true) == missing.end()) return false;
+	const auto players = UnitsInTowns(context, D2RL::Units::KindPlayer);
+	for (size_t i = 0; i < missing.size(); ++i) {
+		if (missing[i] && !players[i].empty()) return true;
+	}
+	return false;
+}
+
+// Where the player stands, if the settings can have that position.
+auto PlayerOffset(const Units& units, int act) -> std::optional<poi::Offset> {
+	const auto  player = FindPlayer(units);
+	const auto  stash  = FindStash(units, act);
+	const auto& town   = poi::Towns[static_cast<size_t>(act - 1)];
+	if (!player || !stash) return std::nullopt;
+	const poi::Offset offset { player->at.x - stash->x, player->at.y - stash->y };
+	return town.x.Has(offset.x) && town.y.Has(offset.y) ? std::optional(offset) : std::nullopt;
+}
+
+// Says once for each town if the map gave a wrong place for the stash.
+void CheckStash(const D2RL::PluginContext* context, const Units& units, int act) {
+	auto&      checked = Checked[static_cast<size_t>(act - 1)];
+	const auto known   = arrival::StashOf(act);
+	const auto stash   = FindUnit(units, D2RL::Lifecycle::UnitType::Object, StashClass);
+	if (checked || !known || !stash) return;
+	checked = true;
+	if (stash->at != Point { known->x, known->y }) context->LogWarn(("The stash of Act " + std::to_string(act) + " is at " + std::to_string(stash->at.x) + ", " + std::to_string(stash->at.y) + ", but the map said " + std::to_string(known->x) + ", " + std::to_string(known->y) + ".").c_str());
 }
 
 void __cdecl OnFrame(const D2RL::PluginContext* context, const D2RL::Threads::HostFrameEvent* event, void*) noexcept {
 	Update(context, event->generation);
 	// Until everything is there, look in every frame. The game updates the clients after this, so an NPC does not show at
 	// its old place first. One that is still missing after that, like Cain before his rescue, does not need this.
-	bool missing = false;
-	for (size_t i = 0; i < State.size(); ++i) missing = missing || (poi::Pois[i].kind == poi::Kind::Npc && Settings[i].custom && State[i].unit == D2RL::InvalidUnitHandle && State[i].loads < MaxLoads);
-	if (!missing && event->frame % EveryFrames != 0) return;
+	if (event->frame % EveryFrames != 0 && !IsMissing(context)) return;
 	std::array<std::string, poi::Pois.size()>                 status;
 	std::array<std::optional<poi::Offset>, poi::Towns.size()>  player;
-	std::array<std::optional<std::vector<Seen>>, poi::Towns.size()> towns; // one search for all that are in the same town
+	auto                                                       towns = UnitsInTowns(context, AllKinds);
+	for (size_t i = 0; i < towns.size(); ++i) {
+		const int act = static_cast<int>(i) + 1;
+		player[i]     = PlayerOffset(towns[i], act);
+		CheckStash(context, towns[i], act);
+	}
 	for (size_t i = 0; i < poi::Pois.size(); ++i) {
 		const auto& what  = poi::Pois[i];
 		const auto  act   = static_cast<size_t>(what.act - 1);
-		auto&       units = towns[act];
-		if (!units) {
-			units            = UnitsIn(context, LevelOf(what));
-			const auto stash = FindUnit(*units, D2RL::Lifecycle::UnitType::Object, StashClass);
-			const auto hero  = std::ranges::find_if(*units, [](const Seen& seen) { return seen.identity.type == D2RL::Lifecycle::UnitType::Player; });
-			if (stash && hero != units->end()) {
-				player[act] = poi::Offset {
-					std::clamp(hero->at.x - stash->at.x, -poi::MaxOffset, poi::MaxOffset),
-					std::clamp(hero->at.y - stash->at.y, -poi::MaxOffset, poi::MaxOffset),
-				};
-			}
-		}
-		if (what.kind == poi::Kind::Npc) status[i] = Follow(context, what, Settings[i], State[i], *units);
+		if (what.kind == poi::Kind::Npc) status[i] = Follow(context, what, Settings[i], State[i], towns[act]);
 		else status[i] = ArrivalStatus(what, Settings[i], player[act]);
 	}
 	const std::scoped_lock guard(Lock);
@@ -321,20 +366,27 @@ auto Stroll(const D2RL::PluginContext* context, const D2RL::GameFunctions::Monst
 
 // True if the monster that thinks is this unit. It compares the native ID, because nothing promises that two handles of
 // one unit are equal.
-auto IsUnit(const D2RL::PluginContext* context, D2RL::UnitHandle monster, const Tracked& state) -> bool {
+// `known` is the identity of that monster. The first call that needs it reads it.
+auto IsUnit(const D2RL::PluginContext* context, D2RL::UnitHandle monster, const Tracked& state, std::optional<D2RL::Lifecycle::UnitIdentity>& known) -> bool {
 	if (state.unit == D2RL::InvalidUnitHandle) return false;
 	if (monster == state.unit) return true;
-	D2RL::Units::UnitInfo info { .structSize = D2RL::Units::UnitInfoSize };
-	return app::Units->getUnitInfo(context, monster, &info) == Found && info.identity.type == state.identity.type && info.identity.id == state.identity.id;
+	if (!known) {
+		D2RL::Units::UnitInfo info { .structSize = D2RL::Units::UnitInfoSize };
+		if (app::Units->getUnitInfo(context, monster, &info) != Found) return false;
+		known = info.identity;
+	}
+	return known->type == state.identity.type && known->id == state.identity.id;
 }
 
 // Runs for every monster of the game. After the first think of the unit, only monsters with the same AI need a lookup.
 void __cdecl OnThink(const D2RL::PluginContext* context, uint32_t record, const D2RL::GameFunctions::MonsterAiCall* call, void*) noexcept {
+	std::optional<D2RL::Lifecycle::UnitIdentity> known;
 	for (size_t i = 0; i < State.size(); ++i) {
 		if (State[i].aiRecord && *State[i].aiRecord != record) continue;
-		if (!IsUnit(context, call->monster, State[i])) continue;
+		if (!IsUnit(context, call->monster, State[i], known)) continue;
 		State[i].aiRecord = record;
 		if (State[i].thinks++ == 0) context->LogInfo((std::string("The AI of ") + poi::Pois[i].name + " runs, record " + std::to_string(record) + (call->monster == State[i].unit ? "." : ", with a different handle.")).c_str());
+		if (!poi::Pois[i].walks) break;
 		if (!Settings[i].wander) {
 			const auto result = app::Functions->aiIdle(context, call->call, IdleFrames);
 			if (result == D2RL::GameFunctions::Result::Success) return;

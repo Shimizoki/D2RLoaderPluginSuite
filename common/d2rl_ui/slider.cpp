@@ -43,6 +43,11 @@ void Slider::Set(const Ui& ui, int value) {
 	if (ui.widgets->setWidgetRect(ui.context, handle_, &rect) == Ok) shown_ = value;
 }
 
+void Slider::SetRange(const Range& range) {
+	range_ = range;
+	shown_.reset();
+}
+
 auto Slider::OnCommand(std::string_view command, int& value) const -> bool {
 	if (command == name_ + "Down") value = range_.Step(value, -1);
 	else if (command == name_ + "Up") value = range_.Step(value, 1);

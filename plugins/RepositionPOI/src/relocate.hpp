@@ -15,11 +15,19 @@ namespace relocate {
 auto Matches(const D2RL::PluginContext* context) -> bool;
 auto CanLoad(const D2RL::PluginContext* context) -> bool;
 
-// Asks the game to move `unit` to the free place nearest to x and y, in subtiles of the world. `anchor` is a unit close to
-// that place: the game looks for the room there. Returns the reason if the call did not work, or an empty text. Read the
+struct Target {
+	int      act;
+	uint32_t level; // the place must be in it
+	int      x;     // in subtiles of the world
+	int      y;
+	bool     canLoad; // the result of CanLoad()
+};
+
+// Asks the game to move `unit` to the free place nearest to the target, and loads the room there if necessary. `anchor` is
+// a unit close to that place. Without canLoad, the game looks for the room from there. Returns the reason if the call did not work, or an empty text. Read the
 // position of the unit after this, because the game takes the nearest free place.
 // Host game thread only, and never while the game visits units.
-auto Move(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2RL::UnitHandle unit, D2RL::UnitHandle anchor, int x, int y) -> std::string;
+auto Move(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2RL::UnitHandle unit, D2RL::UnitHandle anchor, const Target& target) -> std::string;
 
 // The game makes the NPCs of a room when a player comes close. This makes them now, for the room at x and y in the act of
 // `unit`. A room that has its NPCs already does not change. Returns the reason if it did not work, or an empty text.
@@ -29,5 +37,8 @@ auto Load(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2
 // The room at x and y in an act of the game. Loads it if necessary, but without its NPCs. Null if there is none.
 // Call this only if CanLoad() is true, and only on the host game thread.
 auto RoomAt(const D2RL::PluginContext* context, uint8_t gameKind, void* act, int x, int y) -> D2RL::Native::ActiveRoom*;
+
+// The level of a room, or 0 for null. The same rules as for RoomAt().
+auto LevelOf(const D2RL::PluginContext* context, D2RL::Native::ActiveRoom* room) -> int;
 
 }

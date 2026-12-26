@@ -4,7 +4,11 @@
 // player or the portal is at the new place from the start. Waypoints have their own marker, which does not change.
 #pragma once
 
+#include "poi.hpp"
+
 #include <D2RLPlugin/api.h>
+
+#include <optional>
 
 namespace arrival {
 
@@ -14,5 +18,8 @@ auto Register(const D2RL::PluginContext* context, const D2RL::MutationService* m
 
 // False if Register() did not work.
 auto Works() -> bool;
+
+// Where the stash of a town is on the map, even before the game makes it. Known after a player came into the town.
+auto StashOf(int act) -> std::optional<poi::Offset>;
 
 }

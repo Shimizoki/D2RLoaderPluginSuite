@@ -87,6 +87,13 @@ constexpr uint8_t FillRoomCode[] {
 	0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xDA, 0x48, 0x8B, 0xF9,
 };
 
+// level(room)
+constexpr uint64_t LevelOfRva = 0x2EFC10;
+using LevelOfFn               = int(__fastcall*)(D2RL::Native::ActiveRoom*);
+constexpr uint8_t LevelOfCode[] {
+	0x48, 0x85, 0xC9, 0x75, 0x03, 0x33, 0xC0, 0xC3, 0x48, 0x8B, 0x49, 0x18, 0xE9, 0x9F, 0x13, 0x07, 0x00,
+};
+
 struct LoadRequest {
 	int         act;
 	int         x;
@@ -97,10 +104,10 @@ struct LoadRequest {
 struct Request {
 	const D2RL::UnitService*  units;
 	D2RL::UnitHandle          unit;
-	D2RL::Native::ActiveRoom* room;
-	D2RL::Units::Result       unitResult; // of the call for the unit itself
-	int                       x;
-	int                       y;
+	const Target&             target;
+	D2RL::Native::ActiveRoom* room       = nullptr;
+	const char*               problem    = "no room near the place";
+	D2RL::Units::Result       unitResult = D2RL::Units::Result::Success; // of the call for the unit itself
 	int                       result = 0; // of the game's function
 };
 
@@ -112,21 +119,29 @@ auto At(const D2RL::PluginContext* context, uint64_t rva) -> Function {
 void __cdecl OnUnit(const D2RL::PluginContext* context, D2RL::Native::Game* game, D2RL::Native::Unit* unit, void* data) noexcept {
 	auto& request = *static_cast<Request*>(data);
 	if (game == nullptr) return; // the copy of the client
-	request.result = At<RelocateFn>(context, RelocateRva)(game, unit, request.room, request.x, request.y, 0, 0);
+	request.result = At<RelocateFn>(context, RelocateRva)(game, unit, request.room, request.target.x, request.target.y, 0, 0);
+}
+
+auto KindOf(const D2RL::Native::Game* game) -> uint8_t { return reinterpret_cast<const uint8_t*>(game)[GameKindOffset]; }
+
+// Returns null if the act is not loaded.
+auto ActOf(const D2RL::Native::Game* game, int act) -> void* {
+	const auto*  bytes = reinterpret_cast<const uint8_t*>(game);
+	auto* const* acts  = *reinterpret_cast<void* const* const*>(bytes + ActsOffset);
+	const auto   count = *reinterpret_cast<const uint64_t*>(bytes + ActCountOffset);
+	const auto   index = static_cast<uint64_t>(act - 1);
+	return acts == nullptr || index >= count ? nullptr : acts[index];
 }
 
 void __cdecl OnLoad(const D2RL::PluginContext* context, D2RL::Native::Game* game, D2RL::Native::Unit*, void* data) noexcept {
 	auto& request = *static_cast<LoadRequest*>(data);
 	if (game == nullptr) return; // the copy of the client
-	const auto* bytes = reinterpret_cast<const uint8_t*>(game);
-	auto* const* acts = *reinterpret_cast<void* const* const*>(bytes + ActsOffset);
-	const auto  count = *reinterpret_cast<const uint64_t*>(bytes + ActCountOffset);
-	const auto  index = static_cast<uint64_t>(request.act - 1);
-	if (acts == nullptr || index >= count || acts[index] == nullptr) {
+	auto* const act = ActOf(game, request.act);
+	if (act == nullptr) {
 		request.problem = "the act is not loaded";
 		return;
 	}
-	auto* room = RoomAt(context, bytes[GameKindOffset], acts[index], request.x, request.y);
+	auto* room = RoomAt(context, KindOf(game), act, request.x, request.y);
 	request.problem = room != nullptr ? "" : "no room at the place";
 	if (room != nullptr) At<FillRoomFn>(context, FillRoomRva)(game, room);
 }
@@ -135,7 +150,17 @@ void __cdecl OnLoad(const D2RL::PluginContext* context, D2RL::Native::Game* game
 void __cdecl OnAnchor(const D2RL::PluginContext* context, D2RL::Native::Game* game, D2RL::Native::Unit* anchor, void* data) noexcept {
 	auto& request = *static_cast<Request*>(data);
 	if (game == nullptr) return;
-	request.room = At<GetRoomFn>(context, GetRoomRva)(anchor);
+	const auto& target = request.target;
+	if (auto* const act = target.canLoad ? ActOf(game, target.act) : nullptr; act != nullptr) {
+		// The place can be far from every player, so its room is maybe not loaded.
+		request.room = RoomAt(context, KindOf(game), act, target.x, target.y);
+		if (request.room != nullptr && LevelOf(context, request.room) != static_cast<int>(target.level)) {
+			request.room    = nullptr;
+			request.problem = "the place is not in the town";
+		}
+	} else {
+		request.room = At<GetRoomFn>(context, GetRoomRva)(anchor);
+	}
 	if (request.room != nullptr) request.unitResult = request.units->withNativeUnit(context, request.unit, OnUnit, &request);
 }
 
@@ -147,7 +172,7 @@ auto Matches(const D2RL::PluginContext* context) -> bool {
 
 auto CanLoad(const D2RL::PluginContext* context) -> bool {
 	return context->CheckExpectedBytes(LoadCallerRva, LoadCallerCode, sizeof(LoadCallerCode)) && context->CheckExpectedBytes(ActsUseRva, ActsUseCode, sizeof(ActsUseCode))
-	    && context->CheckExpectedBytes(FillRoomRva + HookSize, FillRoomCode + HookSize, sizeof(FillRoomCode) - HookSize);
+	    && context->CheckExpectedBytes(LevelOfRva, LevelOfCode, sizeof(LevelOfCode)) && context->CheckExpectedBytes(FillRoomRva + HookSize, FillRoomCode + HookSize, sizeof(FillRoomCode) - HookSize);
 }
 
 auto RoomAt(const D2RL::PluginContext* context, uint8_t gameKind, void* act, int x, int y) -> D2RL::Native::ActiveRoom* {
@@ -157,18 +182,20 @@ auto RoomAt(const D2RL::PluginContext* context, uint8_t gameKind, void* act, int
 	return find(act, x, y); // so it is the right one for sure
 }
 
+auto LevelOf(const D2RL::PluginContext* context, D2RL::Native::ActiveRoom* room) -> int { return At<LevelOfFn>(context, LevelOfRva)(room); }
+
 auto Load(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2RL::UnitHandle unit, int act, int x, int y) -> std::string {
 	LoadRequest request { act, x, y };
 	const auto  result = units->withNativeUnit(context, unit, OnLoad, &request);
 	return result == D2RL::Units::Result::Success ? request.problem : "result " + std::to_string(static_cast<uint32_t>(result));
 }
 
-auto Move(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2RL::UnitHandle unit, D2RL::UnitHandle anchor, int x, int y) -> std::string {
+auto Move(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2RL::UnitHandle unit, D2RL::UnitHandle anchor, const Target& target) -> std::string {
 	constexpr auto Ok = D2RL::Units::Result::Success;
-	Request        request { units, unit, nullptr, Ok, x, y };
+	Request        request { units, unit, target };
 	const auto     code = [](D2RL::Units::Result result) { return std::to_string(static_cast<uint32_t>(result)); };
 	if (const auto result = units->withNativeUnit(context, anchor, OnAnchor, &request); result != Ok) return "no access to the unit near the place, result " + code(result);
-	if (request.room == nullptr) return "no room near the place";
+	if (request.room == nullptr) return request.problem;
 	if (request.unitResult != Ok) return "no access to the unit, result " + code(request.unitResult);
 	return request.result != 0 ? "" : "the game refused";
 }
