@@ -29,41 +29,43 @@ struct Choice {
 	std::string_view id;
 	std::string_view name;
 	std::string_view members = {}; // item codes with a space between them
-	bool             common  = false; // for the button "Add Common Clutter"
+	bool             common  = false; // for the button "Common"
 };
 
+// The order of the dropdown: by family (arrows, gems, gold, healing, ...), and in a family the group first, then by tier
+// or name.
 inline constexpr std::array Catalog {
-	Choice { "gld", "Gold", {}, true },
-	Choice { "all_healing", "All Healing Potions", "hp1 hp2 hp3 hp4 hp5", true },
-	Choice { "all_mana", "All Mana Potions", "mp1 mp2 mp3 mp4 mp5", true },
-	Choice { "all_rejuvenation", "All Rejuvenation Potions", "rvs rvl" },
-	Choice { "all_utility", "All Utility Potions", "vps yps wms", true },
-	Choice { "all_throwing", "All Throwing Potions", "opl opm ops gpl gpm gps", true },
 	Choice { "all_ammo", "All Arrows & Bolts", "aqv cqv", true },
-	Choice { "all_scrolls", "All Scrolls", "tsc isc", true },
-	Choice { "key", "Keys", {}, true },
+	Choice { "aqv", "Arrows" },
+	Choice { "cqv", "Bolts" },
 	Choice { "all_chipped", "All Chipped Gems", "gcv gcy gcb gcg gcr gcw skc" },
 	Choice { "all_flawed", "All Flawed Gems", "gfv gfy gfb gfg gfr gfw skf" },
 	Choice { "all_standard", "All Standard Gems", "gsv gsy gsb gsg gsr gsw sku" },
+	Choice { "gld", "Gold", {}, true },
+	Choice { "all_healing", "All Healing Potions", "hp1 hp2 hp3 hp4 hp5", true },
 	Choice { "hp1", "Minor Healing Potion" },
 	Choice { "hp2", "Light Healing Potion" },
 	Choice { "hp3", "Healing Potion" },
 	Choice { "hp4", "Greater Healing Potion" },
 	Choice { "hp5", "Super Healing Potion" },
+	Choice { "key", "Keys", {}, true },
+	Choice { "all_mana", "All Mana Potions", "mp1 mp2 mp3 mp4 mp5", true },
 	Choice { "mp1", "Minor Mana Potion" },
 	Choice { "mp2", "Light Mana Potion" },
 	Choice { "mp3", "Mana Potion" },
 	Choice { "mp4", "Greater Mana Potion" },
 	Choice { "mp5", "Super Mana Potion" },
-	Choice { "rvs", "Rejuvenation Potion" },
-	Choice { "rvl", "Full Rejuvenation Potion" },
-	Choice { "vps", "Stamina Potion" },
-	Choice { "yps", "Antidote Potion" },
-	Choice { "wms", "Thawing Potion" },
-	Choice { "aqv", "Arrows" },
-	Choice { "cqv", "Bolts" },
-	Choice { "tsc", "Scroll of Town Portal" },
+	Choice { "all_rejuvenation", "All Rejuv Potions", "rvs rvl" },
+	Choice { "rvs", "Rejuv Potion" },
+	Choice { "rvl", "Full Rejuv Potion" },
+	Choice { "all_scrolls", "All Scrolls", "tsc isc", true },
 	Choice { "isc", "Scroll of Identify" },
+	Choice { "tsc", "Scroll of Town Portal" },
+	Choice { "all_throwing", "All Throwing Potions", "opl opm ops gpl gpm gps", true },
+	Choice { "all_utility", "All Utility Potions", "vps yps wms", true },
+	Choice { "yps", "Antidote Potion" },
+	Choice { "vps", "Stamina Potion" },
+	Choice { "wms", "Thawing Potion" },
 };
 
 inline auto Find(std::string_view id) -> const Choice* {

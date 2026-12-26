@@ -11,13 +11,22 @@ namespace multiplier {
 auto Register(const D2RL::PluginContext* context) -> bool;
 
 // Called from the treasure roll listener (game thread) to queue extra rolls if enabled.
-void OnTreasureRoll(const D2RL::PluginContext* context, const D2RL::World::TreasureRollEvent* event, const D2RL::World::TreasureRollDecision* decision) noexcept;
+void OnTreasureRoll(const D2RL::PluginContext* context, const D2RL::World::TreasureRollEvent* event, D2RL::World::TreasureRollDecision* decision) noexcept;
 
 // Called once the treasure roll listener is registered. Without it, a chest looks like a breakable.
 void SeesRolls();
 
 // Called for every new item, to count the items of the extra container drops.
 void OnItemGeneration() noexcept;
+
+// The { game, object, player } of the armor stand or weapon rack that makes items now, or nullptr.
+auto RackInWork() -> void**;
+
+// The same for the chest or breakable that drops items now.
+auto ContainerInWork() -> void**;
+
+// True while the multiplier blocks the drop of the breakable in work. The drop code then takes no item.
+auto Blocking() -> bool;
 
 // The game's own function for the drop of a chest or a breakable object.
 using ContainerDropFn = int64_t(__fastcall*)(void** operate, int32_t mode);

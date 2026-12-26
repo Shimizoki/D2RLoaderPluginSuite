@@ -12,6 +12,10 @@ void Register(const D2RL::PluginContext* context, const D2RL::MutationService& m
 // What makes the next item, for the log. isDrop: it gets the ethereal and socket odds. Game thread.
 void SetSource(const char* source, bool isDrop);
 
+// The quality roll of the game with the odds of the settings, for an item that the game would roll in another way.
+// Returns 0 if the plugin cannot see that function.
+auto RollQuality(void* game, void* unit, void* player, int itemLevel, int classId) -> int;
+
 // False if this version of the game has no known place to remove drops.
 auto CanDeclutter() -> bool;
 

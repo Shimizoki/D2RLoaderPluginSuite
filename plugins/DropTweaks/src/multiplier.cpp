@@ -45,7 +45,9 @@ bool                     ListenerWorks = false;
 thread_local bool        Reported      = false; // a treasure roll event came
 thread_local bool        InExtraDrop   = false;
 thread_local uint32_t    ExtraDropItems = 0;
-thread_local bool        InRack         = false;
+thread_local bool        BlockedDrop    = false;
+thread_local void**      Container      = nullptr; // { game, object, player } of the chest or breakable in work
+thread_local void**      Rack           = nullptr; // { game, object, player } of the armor stand or rack in work
 
 auto RollExtra(const settings::Values& cfg) -> int {
 	std::uniform_int_distribution<int> dist(0, 9);
@@ -62,6 +64,21 @@ auto SourceEnabled(const settings::Values& cfg, D2RL::World::TreasureSource sour
 		case Plugin: return false;
 	}
 	return false;
+}
+
+// True if a multiplier below 1x takes this drop away.
+auto Blocks(const settings::Values& cfg) -> bool {
+	std::uniform_int_distribution<int> dist(0, 9);
+	return cfg.extraTenths < 0 && !settings::KeepDrop(cfg.extraTenths, dist(Rng));
+}
+
+void RecordBlocked() {
+	{
+		const std::scoped_lock lock(StatsLock);
+		++CurrentStats.blocked;
+	}
+	report::Count("multiplier, blocked drop");
+	app::Dirty.store(true, std::memory_order_relaxed);
 }
 
 void RecordRoll(bool ok, uint32_t items) {
@@ -136,14 +153,20 @@ auto Register(const D2RL::PluginContext* context) -> bool {
 	return app::Threads->registerHostFrameCallback(context, &registration, &handle) == D2RL::Threads::Result::Success;
 }
 
-void OnTreasureRoll(const D2RL::PluginContext* context, const D2RL::World::TreasureRollEvent* event, const D2RL::World::TreasureRollDecision* decision) noexcept {
-	Reported = true;
+void OnTreasureRoll(const D2RL::PluginContext* context, const D2RL::World::TreasureRollEvent* event, D2RL::World::TreasureRollDecision* decision) noexcept {
+	Reported    = true;
+	BlockedDrop = false; // this roll decides for itself, by its source
 	if (Rolling || event == nullptr || decision == nullptr) return;
 	if (decision->action == D2RL::World::TreasureRollAction::Skip || decision->treasureClass == 0) return;
-	if (event->player == D2RL::InvalidUnitHandle) return;
 
 	const auto cfg = app::ReadSettings();
-	if (cfg.extraTenths <= 0 || !SourceEnabled(cfg, event->source)) return;
+	if (!SourceEnabled(cfg, event->source)) return;
+	if (Blocks(cfg)) {
+		decision->action = D2RL::World::TreasureRollAction::Skip;
+		RecordBlocked();
+		return;
+	}
+	if (cfg.extraTenths <= 0 || event->player == D2RL::InvalidUnitHandle) return;
 
 	const int extra = RollExtra(cfg);
 	if (extra <= 0 || Queue.size() >= MaxQueued) return;
@@ -176,9 +199,28 @@ void OnItemGeneration() noexcept {
 	if (InExtraDrop) ++ExtraDropItems;
 }
 
+auto RackInWork() -> void** { return Rack; }
+
+auto Blocking() -> bool { return BlockedDrop; }
+
+auto ContainerInWork() -> void** { return Container; }
+
 auto ContainerDrop(ContainerDropFn drop, void** operate, int32_t mode) -> int64_t {
+	// For the whole drop, also the extra ones: items of it can need a quality roll.
+	struct InWork {
+		void** const before;
+		~InWork() { Container = before; }
+	} const inWork { std::exchange(Container, operate) };
+
+	// A breakable sends no roll event, so the decision is made here. A reported roll in the call takes it back.
+	const bool outer = BlockedDrop;
+	if (ListenerWorks && !Rolling) {
+		const auto cfg = app::ReadSettings();
+		BlockedDrop    = cfg.chests && Blocks(cfg);
+	}
 	const bool before   = std::exchange(Reported, false);
 	const auto result   = drop(operate, mode);
+	if (std::exchange(BlockedDrop, outer)) RecordBlocked();
 	const bool reported = std::exchange(Reported, before);
 	if (reported || Rolling || !ListenerWorks) return result;
 
@@ -201,18 +243,22 @@ auto ContainerDrop(ContainerDropFn drop, void** operate, int32_t mode) -> int64_
 }
 
 auto RackOperate(RackOperateFn operate, void** block) -> int {
-	const bool before = std::exchange(InRack, true);
-	const int  result = operate(block);
-	InRack            = before;
+	void** const before = std::exchange(Rack, block);
+	const int    result = operate(block);
+	Rack                = before;
 	return result;
 }
 
 auto RackItem(RackItemFn make, void* game, void* room, const void* position, int32_t unknown1, int32_t unknown2, void* unknown3) -> void* {
+	const auto cfg     = app::ReadSettings();
+	const bool applies = Rack != nullptr && cfg.chests;
+	// The operate functions of stands and racks do not use the item, so it is safe to make none.
+	if (applies && Blocks(cfg)) {
+		RecordBlocked();
+		return nullptr;
+	}
 	void* const item = make(game, room, position, unknown1, unknown2, unknown3);
-	if (!InRack) return item;
-
-	const auto cfg = app::ReadSettings();
-	if (cfg.extraTenths <= 0 || !cfg.chests) return item;
+	if (!applies || cfg.extraTenths <= 0) return item;
 	const int extra = RollExtra(cfg);
 	report::Line("RACK\textra=" + std::to_string(extra));
 	for (int i = 0; i < extra; ++i) {
@@ -276,7 +322,7 @@ auto KeepChance(std::string_view code) -> int {
 	return clutter::KeepChance(multiplier::CurrentSettings.clutter, code);
 }
 
-auto OddsTenths(rarity::Kind kind) -> int {
+auto OddsValue(rarity::Kind kind) -> int {
 	const std::scoped_lock lock(multiplier::SettingsLock);
 	return multiplier::CurrentSettings.odds[kind];
 }

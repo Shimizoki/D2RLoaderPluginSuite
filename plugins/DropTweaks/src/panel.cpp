@@ -4,6 +4,7 @@
 #include "clutter.hpp"
 #include "hooks.hpp"
 #include "rarity.hpp"
+#include "report.hpp"
 #include "settings.hpp"
 
 #include <d2rl_ui/d2rl_ui.hpp>
@@ -47,7 +48,7 @@ ui::CloseButton Close { "Close", { Frame.x + Frame.width - 87, Frame.y + 9 } };
 ui::Label       Status { "Status" };
 ui::Mouse       Mouse;
 
-enum class Page { Drops, Rarity, Declutter };
+enum class Page { Drops, Rarity, Declutter, Log };
 Page Shown   = Page::Drops;
 bool Unsaved = false;
 
@@ -59,7 +60,7 @@ struct Tab {
 	ui::WidgetHandle idle   = ui::NoItem;
 	ui::WidgetHandle active = ui::NoItem;
 };
-std::array Tabs { Tab { Page::Drops, "TabDrops", "Drops" }, Tab { Page::Rarity, "TabRarity", "Rarity" }, Tab { Page::Declutter, "TabDeclutter", "Declutter" } };
+std::array Tabs { Tab { Page::Drops, "TabDrops", "Drops" }, Tab { Page::Rarity, "TabRarity", "Rarity" }, Tab { Page::Declutter, "TabDeclutter", "Declutter" }, Tab { Page::Log, "TabLog", "Log" } };
 
 // Page 1: the multiplier
 constexpr int TextX  = 85;
@@ -68,17 +69,16 @@ constexpr int Column = 410;
 ui::Placeable DropsPage { "DropsPage", PageBox };
 ui::Slider    Multiplier {
 	"Multiplier",
-	{ InnerWidth - 495, 20, 0.8F },
+	{ InnerWidth - 433, 20, 0.7F },
 	{ settings::MinExtraTenths, settings::MaxExtraTenths },
 	[](int value) { return settings::FormatMultiplier(value); },
-	"How many times each treasure class rolls.\nFractions roll an extra time by chance (1.5x = +50% chance).",
+	"How many times each treasure class rolls.\nFractions roll by chance (1.5x = +50% chance, 0x = no drops).",
 };
 ui::Checkbox Monsters { "Monsters", 0, 170 };
 ui::Checkbox Chests { "Chests", Column, 170 };
 ui::Checkbox FindItem { "FindItem", 0, 250 };
 ui::Checkbox Quests { "Quests", Column, 250 };
-ui::Checkbox LogRolls { "LogRolls", 0, 420 };
-ui::Button   Reset { "Reset", "Reset to Vanilla", { 0, ButtonsY }, ui::SmallButton };
+ui::Button   Reset { "Reset", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
 
 // Page 2: the odds. One row for each roll, with a heading above each group.
 struct OddsRow {
@@ -103,19 +103,15 @@ auto MakeOddsSliders() -> std::vector<ui::Slider> {
 	std::vector<ui::Slider> sliders;
 	for (const auto& row : OddsRows) {
 		const auto kind = row.kind;
-		sliders.emplace_back(OddsName(kind), ui::Position { InnerWidth - 380, row.y + 8, 0.5F }, ui::Range { 0, rarity::AlwaysStop() }, [kind](int stop) {
-			const int value = rarity::ValueAt(stop);
-			if (kind == rarity::Ethereal) return rarity::TimesWithPercent(value, rarity::EtherealPercent);
-			if (kind == rarity::Sockets) return rarity::TimesWithPercent(value, rarity::SocketPercent);
-			return rarity::Times(value);
-		});
+		sliders.emplace_back(OddsName(kind), ui::Position { InnerWidth - 380, row.y + 8, 0.5F }, ui::Range { 0, rarity::LastStop(kind) },
+		    [kind](int stop) { return rarity::Text(kind, rarity::ValueAt(kind, stop)); });
 	}
 	return sliders;
 }
 
 ui::Placeable           RarityPage { "RarityPage", PageBox };
 std::vector<ui::Slider> OddsSliders = MakeOddsSliders(); // in the order of OddsRows
-ui::Button              ResetOdds { "ResetOdds", "Reset to Vanilla", { 0, ButtonsY }, ui::SmallButton };
+ui::Button              ResetOdds { "ResetOdds", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
 
 // Page 3: the declutter list. It can have any length. The rows are a window on it that starts at line First.
 constexpr int RowCount  = 9;
@@ -125,7 +121,7 @@ constexpr int RowHeight = 76;
 struct Row {
 	explicit Row(int index)
 	    : number(std::to_string(index)), place("Row" + number, { 0, RowsY + index * RowHeight, InnerWidth, RowHeight - 6 }), name("RowName" + number),
-	      keep("RowKeep" + number, { InnerWidth - 380, 20, 0.5F }, { 0, clutter::Normal }, [](int value) { return std::to_string(value) + "%"; }) {}
+	      keep("RowKeep" + number, { InnerWidth - 345, 20, 0.45F }, { 0, clutter::Normal }, [](int value) { return std::to_string(value) + "%"; }) {}
 
 	auto Json() const -> std::string {
 		return place.Json({
@@ -162,8 +158,14 @@ std::vector<Row> Rows = MakeRows();
 ui::Label        Hint { "ClutterHint" };
 ui::Placeable    Pager { "Pager", { 0, RowsY + RowCount * RowHeight, InnerWidth, 60 } };
 ui::Label        PagerText { "PagerText" };
-ui::Button       AddCommon { "AddCommon", "Add Common Clutter", { 0, ButtonsY }, ui::SmallButton };
-ui::Button       ClearList { "ClearList", "Clear List", { InnerWidth - 366, ButtonsY }, ui::SmallButton };
+ui::Button       AddCommon { "AddCommon", "Common", { 0, ButtonsY }, ui::SmallButton };
+ui::Button       ClearList { "ClearList", "@d2r:CfgDefault", { InnerWidth - 366, ButtonsY }, ui::SmallButton };
+
+// Page 4: diagnostics
+ui::Placeable LogPage { "LogPage", PageBox };
+ui::Checkbox  LogRolls { "LogRolls", 0, 85 };
+ui::Button    Snapshot { "Snapshot", "Save Snapshot", { 0, 200 }, ui::SmallButton };
+std::string   LastSnapshot; // the result of the last click
 
 int  First    = 0;
 bool ListOpen = false; // the list of the dropdown covers the rows, so they are away while it is open
@@ -192,7 +194,7 @@ auto BuildLayout() -> std::string {
 			        .Int("hoveredFrame", frame)
 			        .Text("textString", Tabs[i].text)
 			        .Text("textColor", color)
-			        .Text("pointSize", "$MediumFontSize")
+			        .Text("pointSize", "$SmallFontSize")
 			        .Text("sound", "cursor_menu_select_hd")));
 		};
 		tab(std::string(Tabs[i].command) + "Active", 0, "$TabsActiveTextColor");
@@ -200,7 +202,7 @@ auto BuildLayout() -> std::string {
 	}
 
 	layout.Add(DropsPage.Json({
-	    ui::TextBox("MultiplierName", { 0, 20, 200, 49 }, "Multiplier", Section),
+	    ui::TextBox("MultiplierName", { 0, 16, 250, 49 }, "Multiplier", Section),
 	    Multiplier.Json(),
 	    ui::TextBox("SourcesName", { 0, 105, InnerWidth, 56 }, "Applies to", Section),
 	    Monsters.Json(),
@@ -211,9 +213,6 @@ auto BuildLayout() -> std::string {
 	    ui::TextBox("FindItemText", { TextX, 250, 310, 66 }, "Find Item"),
 	    Quests.Json(),
 	    ui::TextBox("QuestsText", { Column + TextX, 250, 320, 66 }, "Quest Drops"),
-	    ui::TextBox("DiagnosticsName", { 0, 355, InnerWidth, 56 }, "Diagnostics", Section),
-	    LogRolls.Json(),
-	    ui::TextBox("LogRollsText", { TextX, 420, InnerWidth - TextX, 66 }, "Write drop-log.tsv"),
 	    Reset.Json(),
 	}));
 
@@ -221,7 +220,6 @@ auto BuildLayout() -> std::string {
 		ui::TextBox("RarityName", { 0, 15, InnerWidth, 56 }, "Rarity", Section),
 		ui::TextBox("QualityName", { 0, 365, InnerWidth, 56 }, "Quality", Section),
 		ui::TextBox("ExtrasName", { 0, 575, InnerWidth, 56 }, "Ethereal & Sockets", Section),
-		ui::TextBox("OddsHint", { 0, 790, InnerWidth, 44 }, "Multiplies the odds. No unique or set for a base: it drops rare or magic.", Small),
 		ResetOdds.Json(),
 	};
 	for (size_t i = 0; i < OddsRows.size(); ++i) {
@@ -248,6 +246,15 @@ auto BuildLayout() -> std::string {
 	list.push_back(Add.Json()); // last, so it is above the rest
 	layout.Add(ClutterPage.Json(list, false));
 
+	layout.Add(LogPage.Json(
+	    {
+	        ui::TextBox("DiagnosticsName", { 0, 15, InnerWidth, 56 }, "Diagnostics", Section),
+	        LogRolls.Json(),
+	        ui::TextBox("LogRollsText", { TextX, 85, InnerWidth - TextX, 66 }, "Write drop-log.tsv"),
+	        Snapshot.Json(),
+	    },
+	    false));
+
 	layout.Add(ui::TextBox("Status", { PageBox.x, PageBox.y + StatusY, InnerWidth, 50 }, "", Small));
 	return layout.Json();
 }
@@ -258,9 +265,14 @@ void RefreshDrops(const settings::Values& cfg, const app::Stats& stats) {
 	Chests.Set(Gui, cfg.chests);
 	FindItem.Set(Gui, cfg.findItem);
 	Quests.Set(Gui, cfg.quests);
-	LogRolls.Set(Gui, cfg.logRolls);
+	const auto def = settings::Defaults();
+	Reset.SetEnabled(Gui, cfg.extraTenths != def.extraTenths || cfg.monsters != def.monsters || cfg.chests != def.chests || cfg.findItem != def.findItem || cfg.quests != def.quests);
 
-	if (cfg.extraTenths <= 0) {
+	if (cfg.extraTenths < 0) {
+		Status.Set(Gui, "Drops blocked: " + std::to_string(stats.blocked));
+		return;
+	}
+	if (cfg.extraTenths == 0) {
 		Status.Set(Gui, "Vanilla (1.0x) - no extra drops.");
 		return;
 	}
@@ -270,8 +282,9 @@ void RefreshDrops(const settings::Values& cfg, const app::Stats& stats) {
 }
 
 void RefreshRarity(const settings::Values& cfg) {
-	for (size_t i = 0; i < OddsRows.size(); ++i) OddsSliders[i].Set(Gui, rarity::StopOf(cfg.odds[OddsRows[i].kind]));
-	Status.Set(Gui, !hooks::CanChangeRarity() ? "Some of these do not work with this version of the game." : cfg.odds == rarity::Odds {} ? "Vanilla - the odds of the game." : "Changed odds apply to new drops.");
+	for (size_t i = 0; i < OddsRows.size(); ++i) OddsSliders[i].Set(Gui, rarity::StopOf(OddsRows[i].kind, cfg.odds[OddsRows[i].kind]));
+	ResetOdds.SetEnabled(Gui, cfg.odds != rarity::Vanilla);
+	Status.Set(Gui, hooks::CanChangeRarity() ? "" : "Some odds do not work on this game version.");
 }
 
 void RefreshClutter(const settings::Values& cfg, const app::Stats& stats) {
@@ -279,7 +292,7 @@ void RefreshClutter(const settings::Values& cfg, const app::Stats& stats) {
 	const int   count = static_cast<int>(rules.size());
 	KeepInList(rules.size());
 	if (!ListOpen) (void)Add.Select(Gui, 0);
-	Hint.Set(Gui, rules.empty() ? "The list is empty, so every item drops as normal." : "Chance to keep each drop. 100% is normal, 0% is never.");
+	Hint.Set(Gui, rules.empty() ? "Empty list: every item drops as normal." : "Chance to keep a drop. 0% is never.");
 	for (int i = 0; i < RowCount; ++i) {
 		auto&      row  = Rows[static_cast<size_t>(i)];
 		const int  line = First + i;
@@ -293,7 +306,14 @@ void RefreshClutter(const settings::Values& cfg, const app::Stats& stats) {
 	}
 	Pager.Show(Gui, count > RowCount && !ListOpen);
 	PagerText.Set(Gui, std::to_string(First + 1) + " - " + std::to_string(std::min(First + RowCount, count)) + " of " + std::to_string(count));
-	Status.Set(Gui, hooks::CanDeclutter() ? "Removed since the game started: " + std::to_string(stats.removed) : "Declutter does not work with this version of the game.");
+	AddCommon.SetEnabled(Gui, std::ranges::any_of(clutter::Catalog, [&](const auto& choice) { return choice.common && !clutter::Has(rules, choice.id); }));
+	ClearList.SetEnabled(Gui, !rules.empty());
+	Status.Set(Gui, hooks::CanDeclutter() ? "Removed since the game started: " + std::to_string(stats.removed) : "Declutter does not work on this game version.");
+}
+
+void RefreshLog(const settings::Values& cfg) {
+	LogRolls.Set(Gui, cfg.logRolls);
+	Status.Set(Gui, LastSnapshot);
 }
 
 void Refresh() {
@@ -306,9 +326,11 @@ void Refresh() {
 	DropsPage.Show(Gui, Shown == Page::Drops);
 	RarityPage.Show(Gui, Shown == Page::Rarity);
 	ClutterPage.Show(Gui, Shown == Page::Declutter);
+	LogPage.Show(Gui, Shown == Page::Log);
 	if (Shown == Page::Drops) RefreshDrops(cfg, stats);
 	else if (Shown == Page::Rarity) RefreshRarity(cfg);
-	else RefreshClutter(cfg, stats);
+	else if (Shown == Page::Declutter) RefreshClutter(cfg, stats);
+	else RefreshLog(cfg);
 }
 
 void Bind(ui::WidgetHandle panel) {
@@ -321,7 +343,7 @@ void Bind(ui::WidgetHandle panel) {
 
 	DropsPage.Bind(Gui, panel);
 	Multiplier.Bind(Gui, panel);
-	for (auto* box : { &Monsters, &Chests, &FindItem, &Quests, &LogRolls }) box->Bind(Gui, panel);
+	for (auto* box : { &Monsters, &Chests, &FindItem, &Quests }) box->Bind(Gui, panel);
 	Reset.Bind(Gui, panel);
 
 	RarityPage.Bind(Gui, panel);
@@ -343,6 +365,10 @@ void Bind(ui::WidgetHandle panel) {
 	(void)Gui.Connect(panel, "PageNext");
 	AddCommon.Bind(Gui, panel);
 	ClearList.Bind(Gui, panel);
+
+	LogPage.Bind(Gui, panel);
+	LogRolls.Bind(Gui, panel);
+	Snapshot.Bind(Gui, panel);
 
 	ListOpen = false;
 	Mouse.Reset();
@@ -381,9 +407,9 @@ void DragClutter() {
 void DragOdds() {
 	auto cfg = app::ReadSettings();
 	for (size_t i = 0; i < OddsRows.size(); ++i) {
-		int stop = rarity::StopOf(cfg.odds[OddsRows[i].kind]);
+		int stop = rarity::StopOf(OddsRows[i].kind, cfg.odds[OddsRows[i].kind]);
 		if (!OddsSliders[i].Drag(Gui, Mouse, stop)) continue;
-		cfg.odds[OddsRows[i].kind] = rarity::ValueAt(stop);
+		cfg.odds[OddsRows[i].kind] = rarity::ValueAt(OddsRows[i].kind, stop);
 		app::WriteSettings(cfg);
 		Unsaved = true;
 	}
@@ -395,6 +421,8 @@ void OnFrame() {
 		DragClutter();
 	} else if (Shown == Page::Rarity) {
 		DragOdds();
+	} else if (Shown != Page::Drops) {
+		// no sliders
 	} else if (auto cfg = app::ReadSettings(); Multiplier.Drag(Gui, Mouse, cfg.extraTenths)) {
 		app::WriteSettings(cfg);
 		Unsaved = true;
@@ -408,6 +436,12 @@ auto OnView(std::string_view command) -> bool {
 		if (command != tab.command) continue;
 		Shown = tab.page;
 		Mouse.Reset();
+		return true;
+	}
+	if (command == "Snapshot") {
+		const auto name = report::Snapshot("# Drop Tweaks snapshot\n" + settings::Format(app::ReadSettings()));
+		LastSnapshot    = name.empty() ? "Could not write the snapshot." : "Saved " + name;
+		app::Dirty.store(true, std::memory_order_relaxed);
 		return true;
 	}
 	if (command == "PageBack") First -= RowCount;
@@ -454,13 +488,13 @@ auto OnClutter(std::string_view command, std::vector<clutter::Rule>& rules) -> b
 
 auto OnOdds(std::string_view command, rarity::Odds& odds) -> bool {
 	if (command == "ResetOdds") {
-		odds = {};
+		odds = rarity::Vanilla;
 		return true;
 	}
 	for (size_t i = 0; i < OddsRows.size(); ++i) {
-		int stop = rarity::StopOf(odds[OddsRows[i].kind]);
+		int stop = rarity::StopOf(OddsRows[i].kind, odds[OddsRows[i].kind]);
 		if (!OddsSliders[i].OnCommand(command, stop)) continue;
-		odds[OddsRows[i].kind] = rarity::ValueAt(stop);
+		odds[OddsRows[i].kind] = rarity::ValueAt(OddsRows[i].kind, stop);
 		return true;
 	}
 	return false;
@@ -476,9 +510,11 @@ auto OnSetting(std::string_view command) -> bool {
 	else if (command == "Reset") {
 		auto       rules = std::move(cfg.clutter); // the other pages have their own buttons
 		const auto odds  = cfg.odds;
+		const bool log   = cfg.logRolls;
 		cfg              = settings::Defaults();
 		cfg.clutter      = std::move(rules);
 		cfg.odds         = odds;
+		cfg.logRolls     = log;
 	} else if (!Multiplier.OnCommand(command, cfg.extraTenths) && !OnOdds(command, cfg.odds) && !OnClutter(command, cfg.clutter)) return false;
 
 	app::WriteSettings(cfg);

@@ -18,6 +18,10 @@ void Line(const std::string& text);
 
 void Count(const std::string& what);
 
+// Writes the last lines and the counters to a new file with the time in its name. Also works with file writing off.
+// Returns the name of the file, or an empty text if that did not work.
+auto Snapshot(const std::string& header) -> std::string;
+
 // All counters, one per line.
 auto Summary() -> std::string;
 

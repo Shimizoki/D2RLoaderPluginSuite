@@ -38,6 +38,7 @@ struct Stats {
 	uint64_t extraItems = 0;
 	uint64_t failed     = 0;
 	uint64_t removed    = 0; // by the declutter list
+	uint64_t blocked    = 0; // drops that did not happen because the multiplier is below 1x
 };
 
 // Thread-safe settings and stats access.
@@ -51,7 +52,7 @@ auto ReadStats() -> Stats;
 auto KeepChance(std::string_view code) -> int;
 void CountRemoved();
 
-// The odds multiplier of one roll, in extra tenths.
-auto OddsTenths(rarity::Kind kind) -> int;
+// The setting of one roll. See rarity::Kind for the unit.
+auto OddsValue(rarity::Kind kind) -> int;
 
 }

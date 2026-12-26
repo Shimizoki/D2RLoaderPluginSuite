@@ -13,7 +13,7 @@
 
 namespace settings {
 
-inline constexpr int MinExtraTenths = 0;  // UI floor for now; signed so negative values can be added later
+inline constexpr int MinExtraTenths = -10; // 1.0x - 1.0x = 0x: no drops
 inline constexpr int MaxExtraTenths = 90; // 1.0x + 9.0x = 10.0x
 
 struct Values {
@@ -25,7 +25,7 @@ struct Values {
 	bool logRolls    = false; // diagnostic drop-log.tsv
 
 	std::vector<clutter::Rule> clutter; // in the order of the panel
-	rarity::Odds               odds {}; // extra tenths, 0 = 1.0x
+	rarity::Odds               odds = rarity::Vanilla; // see rarity::Kind
 
 	auto operator==(const Values&) const -> bool = default;
 };
@@ -77,7 +77,7 @@ inline auto Parse(std::string_view toml) -> Values {
 			else if (key == "quests") out.quests = ParseBool(val, out.quests);
 		} else if (section == "rarity") {
 				for (size_t i = 0; i < rarity::Count; ++i) {
-					if (key == rarity::Keys[i]) out.odds[i] = rarity::Clamp(ParseInt(val, out.odds[i]));
+					if (key == rarity::Keys[i]) out.odds[i] = rarity::Clamp(static_cast<rarity::Kind>(i), ParseInt(val, out.odds[i]));
 				}
 			} else if (section == "diagnostics") {
 			if (key == "log_rolls") out.logRolls = ParseBool(val, out.logRolls);
@@ -97,9 +97,9 @@ inline auto Format(const Values& values) -> std::string {
 	text += "chests = " + std::string(b(values.chests)) + "\n";
 	text += "find_item = " + std::string(b(values.findItem)) + "\n";
 	text += "quests = " + std::string(b(values.quests)) + "\n";
-	text += "\n# Multipliers of the odds, in extra tenths: 0 = 1.0x, 10 = 2.0x, 990 = 100x, 1000 = always.\n";
+	text += "\n# Multipliers of the odds, in extra tenths: -10 = never, 0 = 1.0x, 10 = 2.0x, 1000 = always. The _percent lines are a chance.\n";
 	text += "[rarity]\n";
-	for (size_t i = 0; i < rarity::Count; ++i) text += std::string(rarity::Keys[i]) + " = " + std::to_string(rarity::Clamp(values.odds[i])) + "\n";
+	for (size_t i = 0; i < rarity::Count; ++i) text += std::string(rarity::Keys[i]) + " = " + std::to_string(rarity::Clamp(static_cast<rarity::Kind>(i), values.odds[i])) + "\n";
 	text += "\n# The chance to keep a drop, in percent. The name is an item code (hp1) or a group (all_healing).\n";
 	text += "[declutter]\n";
 	for (const auto& rule : values.clutter) text += rule.id + " = " + std::to_string(rule.percent) + "\n";
@@ -107,6 +107,9 @@ inline auto Format(const Values& values) -> std::string {
 	text += "log_rolls = " + std::string(b(values.logRolls)) + "\n";
 	return text;
 }
+
+// Below 1.0x a drop only happens some of the time: at 0.3x, if a uniform roll in [0, 9] is below 3.
+inline auto KeepDrop(int extraTenths, int roll0to9) -> bool { return roll0to9 < 10 + extraTenths; }
 
 // Formats extraTenths as "1.0x", "1.5x", "2.0x", etc.
 inline auto FormatMultiplier(int extraTenths) -> std::string {
@@ -116,7 +119,7 @@ inline auto FormatMultiplier(int extraTenths) -> std::string {
 	return std::to_string(whole) + "." + std::to_string(frac) + "x";
 }
 
-// Given extraTenths (>= 0) and a uniform roll in [0, 9], returns how many extra rolls to perform.
+// Given extraTenths and a uniform roll in [0, 9], returns how many extra rolls to perform.
 inline auto ExtraRolls(int extraTenths, int roll0to9) -> int {
 	if (extraTenths <= 0) return 0;
 	const int whole = extraTenths / 10;

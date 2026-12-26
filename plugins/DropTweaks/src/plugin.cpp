@@ -70,6 +70,24 @@ auto __cdecl OnTreasure(const D2RL::PluginContext* context, const D2RL::World::T
 	return D2RL::World::Result::Success;
 }
 
+// Some items do not get their quality from the quality function of drops, so the odds would not reach them.
+void RollSkippedQuality(D2RL::ItemInteractions::ItemGenerationEvent& event) {
+	const auto odds  = app::ReadSettings().odds;
+	void**     block = nullptr; // { game, object, player }
+	if (event.quality == D2RL::Items::Quality {}) {
+		// Armor stands and weapon racks never call that function.
+		if (rarity::ChangesQuality(odds)) block = multiplier::RackInWork();
+	} else if (event.source == D2RL::ItemInteractions::ItemSource::Object && rarity::IsNever(odds, static_cast<int>(event.quality))) {
+		// A chest can fix the quality of an item, and then the game does not roll.
+		block = multiplier::ContainerInWork();
+	}
+	if (block == nullptr) return;
+	const int quality = hooks::RollQuality(block[0], block[1], block[2], static_cast<int>(event.itemLevel), static_cast<int>(event.classId));
+	if (quality <= 0) return;
+	report::Line("ODDS\tskipped\tquality=" + std::to_string(static_cast<uint32_t>(event.quality)) + "\tused=" + std::to_string(quality));
+	event.quality = static_cast<D2RL::Items::Quality>(quality);
+}
+
 void __cdecl OnGenerate(const D2RL::PluginContext* context, D2RL::ItemInteractions::ItemGenerationEvent* event, void*) noexcept {
 	using enum D2RL::ItemInteractions::ItemSource;
 	hooks::SetSource(NameOf(event->source), event->source != Vendor && event->source != Gamble && event->source != Cube);
@@ -77,6 +95,7 @@ void __cdecl OnGenerate(const D2RL::PluginContext* context, D2RL::ItemInteractio
 	report::Line(std::string("GENERATE\t") + NameOf(event->source) + "\t" + clutter::CodeText(event->code) + "\tclass=" + std::to_string(event->classId) + "\tilvl=" + std::to_string(event->itemLevel)
 	             + "\tquality=" + std::to_string(static_cast<uint32_t>(event->quality)));
 	report::Count(std::string("generated, ") + NameOf(event->source));
+	RollSkippedQuality(*event);
 	if ((event->source == None || event->source == Other) && app::ReadSettings().logRolls) trace::Callers(context);
 }
 

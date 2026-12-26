@@ -245,6 +245,10 @@ void Declutter(SiteContext& site) {
 	const auto* game  = reinterpret_cast<const uint8_t*>(site.r12);
 	const auto* entry = reinterpret_cast<const model::Entry*>(site.rbx);
 	if (!DeclutterWorks || (entry->flags & model::EntryIsClass) != 0 || entry->id < 0) return;
+	if (multiplier::Blocking()) { // a breakable with the multiplier below 1x
+		site.rbx = reinterpret_cast<uint64_t>(&Nothing);
+		return;
+	}
 	const auto* base = At<BaseItemFn>(BaseItemAt)(game[GameKind], entry->id);
 	if (base == nullptr) return;
 	const auto code   = clutter::CodeText(Get<uint32_t>(base, BaseCode));
@@ -270,7 +274,7 @@ void DescribeNoDrop(const SiteContext& site) {
 
 void __cdecl OnGate(SiteContext* site, void* userData) noexcept {
 	const auto kind   = static_cast<const Gate*>(userData)->kind;
-	const int  tenths = app::OddsTenths(kind);
+	const int  tenths = app::OddsValue(kind);
 	const int  range  = static_cast<int>(static_cast<uint32_t>(site->rbx));
 	const int  wanted = kind == rarity::Broken ? rarity::Weaken(range, tenths) : rarity::Boost(range, tenths);
 	if (wanted == range) return;
@@ -280,19 +284,19 @@ void __cdecl OnGate(SiteContext* site, void* userData) noexcept {
 
 // Ethereal and sockets: the game also rolls them for items that are not drops.
 void Reroll(SiteContext& site, rarity::Kind kind, int percent) {
-	const int tenths = IsDrop ? app::OddsTenths(kind) : 0;
-	if (tenths <= 0) return;
+	const int wanted = IsDrop ? app::OddsValue(kind) : percent;
+	if (wanted == percent) return;
 	thread_local std::mt19937                random { std::random_device {}() }; // not the numbers of the game
 	std::uniform_real_distribution<double>   unit(0.0, 1.0);
 	const int                                roll = static_cast<int>(static_cast<uint32_t>(site.rax));
-	const int                                used = rarity::Reroll(roll, percent, tenths, unit(random));
+	const int                                used = rarity::Reroll(roll, percent, wanted, unit(random));
 	site.rax                                      = static_cast<uint32_t>(used);
 	report::Line(Row({ "ODDS", rarity::Keys[kind], "roll=" + std::to_string(roll), "used=" + std::to_string(used) }));
 	report::Count(std::string(rarity::Keys[kind]) + (used < percent ? ", yes" : ", no"));
 }
 
 void __cdecl OnBaseRange(SiteContext* site, void*) noexcept {
-	if (app::OddsTenths(rarity::Broken) < rarity::Always) return;
+	if (app::OddsValue(rarity::Broken) < rarity::Always) return;
 	site->rax = 0;
 	site->rbx = 0xFF'FFFF; // the game makes a huge range of this, and the roll for a base item fails
 }
@@ -325,7 +329,16 @@ auto __fastcall OnPickAuto(uint8_t* item, int spawnable, int mustTake, int apply
 }
 
 auto __fastcall OnPickQuality(void* game, void* unit, void* player, int itemLevel, int classId, const uint16_t* bonus) noexcept -> int {
-	const int quality = NextPickQuality(game, unit, player, itemLevel, classId, bonus);
+	int quality = NextPickQuality(game, unit, player, itemLevel, classId, bonus);
+	// A treasure class can make a rarity certain, such as magic for champions. The game then does not roll, so no gate can
+	// say never. Items that only exist as magic, such as rings and charms, stay as they are.
+	if (bonus != nullptr && rarity::IsNever(app::ReadSettings().odds, quality)) {
+		std::array<uint16_t, 4> open { bonus[0], bonus[1], bonus[2], bonus[3] };
+		if (rarity::DropCertain(open)) {
+			report::Line(Row({ "ODDS", "certain", "quality=" + std::to_string(quality), "rolled again" }));
+			quality = NextPickQuality(game, unit, player, itemLevel, classId, open.data());
+		}
+	}
 	std::string bonuses;
 	for (int i = 0; bonus != nullptr && i < 4; ++i) bonuses += (i == 0 ? "" : ",") + std::to_string(bonus[i]);
 	report::Line(Row({ "QUALITY", "class=" + std::to_string(classId), "ilvl=" + std::to_string(itemLevel), "quality=" + std::to_string(quality), "bonus=" + bonuses }));
@@ -437,6 +450,12 @@ void WatchRolls(const D2RL::MutationService& mutations) {
 void SetSource(const char* source, bool isDrop) {
 	Source = source;
 	IsDrop = isDrop;
+}
+
+auto RollQuality(void* game, void* unit, void* player, int itemLevel, int classId) -> int {
+	if (NextPickQuality == nullptr) return 0;
+	const uint16_t none[4] {};
+	return OnPickQuality(game, unit, player, itemLevel, classId, none);
 }
 
 auto CanDeclutter() -> bool { return DeclutterWorks; }

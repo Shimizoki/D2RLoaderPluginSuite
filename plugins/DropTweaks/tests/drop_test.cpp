@@ -70,7 +70,7 @@ int main() {
 	CHECK(settings::Parse(settings::Format(custom)) == custom);
 	CHECK(settings::Parse(settings::Format(def)) == def);
 	CHECK(settings::Parse("[multiplier]\nextra_tenths = 999\nquests = maybe").extraTenths == settings::MaxExtraTenths);
-	CHECK(settings::Parse("[multiplier]\nextra_tenths = -5").extraTenths == settings::MinExtraTenths);
+	CHECK(settings::Parse("[multiplier]\nextra_tenths = -15").extraTenths == settings::MinExtraTenths);
 	CHECK(settings::FormatMultiplier(0) == "1.0x" && settings::FormatMultiplier(5) == "1.5x" && settings::FormatMultiplier(20) == "3.0x");
 	CHECK(settings::ExtraRolls(0, 0) == 0 && settings::ExtraRolls(5, 4) == 1 && settings::ExtraRolls(5, 5) == 0 && settings::ExtraRolls(15, 4) == 2 && settings::ExtraRolls(15, 5) == 1);
 
@@ -92,26 +92,43 @@ int main() {
 	CHECK(settings::Parse(settings::Format(cluttered)) == cluttered);
 	CHECK(settings::Parse("[declutter]\ngld = 900\nkey = -3\nhp1 = x\n").clutter == std::vector<clutter::Rule>({ { "gld", 100 } }));
 
-	// Odds: 2x turns 1 : 9 into 2 : 9
-	CHECK(rarity::Boost(1280, 0) == 1280 && rarity::Boost(1280, 10) == 704 && rarity::Boost(128, 90) == 128 && rarity::Boost(100, 90) == 100);
-	CHECK(rarity::Boost(129, 90) == 128);
+	// Odds: 2x turns 1 : 9 into 2 : 9, 0.5x into 1 : 18
+	CHECK(rarity::Boost(1280, 0) == 1280 && rarity::Boost(1280, 10) == 704 && rarity::Boost(1280, -5) == 2432);
+	CHECK(rarity::Boost(128, 90) == 128 && rarity::Boost(100, 90) == 100 && rarity::Boost(129, 90) == 128);
 	CHECK(rarity::Weaken(256, 0) == 256 && rarity::Weaken(256, 10) == 384 && rarity::Weaken(128, 90) == 128); // never broken stays never
-	CHECK(rarity::Reroll(4, 5, 10, 0.99) == 4 && rarity::Reroll(50, 5, 0, 0.0) == 50);
-	CHECK(rarity::Reroll(50, 5, 10, 0.04) == 0 && rarity::Reroll(50, 5, 10, 0.06) == 50); // (9.52 - 5) / 95 = 4.8%
-	CHECK(rarity::Times(0) == "1.0x" && rarity::Times(15) == "2.5x");
-	CHECK(rarity::TimesWithPercent(0, 5) == "1.0x (5%)" && rarity::TimesWithPercent(10, 5) == "2.0x (9.5%)" && rarity::TimesWithPercent(0, 33) == "1.0x (33%)");
+	CHECK(rarity::Boost(100, rarity::MinTenths) == rarity::NoChance && rarity::Weaken(1280, rarity::MinTenths) == rarity::Wins);
+	CHECK(rarity::Reroll(4, 5, 5, 0.99) == 4 && rarity::Reroll(4, 5, 0, 0.0) == 99 && rarity::Reroll(99, 5, 100, 0.999) == 0);
+	CHECK(rarity::Reroll(50, 5, 20, 0.19) == 0 && rarity::Reroll(50, 5, 20, 0.21) == 99);
+	CHECK(rarity::Times(0) == "1.0x" && rarity::Times(15) == "2.5x" && rarity::Times(-5) == "0.5x" && rarity::Times(rarity::MinTenths) == "Never");
+	CHECK(rarity::Text(rarity::Sockets, 33) == "33%" && rarity::Text(rarity::Unique, 0) == "1.0x");
 
-	// Slider stops and Always
-	CHECK(rarity::ValueAt(0) == 0 && rarity::ValueAt(40) == 40 && rarity::ValueAt(41) == 45 && rarity::ValueAt(rarity::AlwaysStop() - 1) == rarity::MaxTenths);
-	CHECK(rarity::ValueAt(rarity::AlwaysStop()) == rarity::Always && rarity::StopOf(rarity::Always) == rarity::AlwaysStop() && rarity::StopOf(43) == 40);
+	// Slider stops
+	CHECK(rarity::ValueAt(0) == rarity::MinTenths && rarity::ValueAt(10) == 0 && rarity::ValueAt(50) == 40 && rarity::ValueAt(51) == 45);
+	CHECK(rarity::ValueAt(rarity::AlwaysStop() - 1) == rarity::MaxTenths);
+	CHECK(rarity::ValueAt(rarity::AlwaysStop()) == rarity::Always && rarity::StopOf(rarity::Always) == rarity::AlwaysStop() && rarity::StopOf(43) == 50);
 	for (int stop = 0; stop <= rarity::AlwaysStop(); ++stop) CHECK(rarity::StopOf(rarity::ValueAt(stop)) == stop);
-	CHECK(rarity::Boost(50'000, rarity::Always) == 128 && rarity::Weaken(100, rarity::Always) > 1'000'000);
-	CHECK(rarity::Reroll(99, 5, rarity::Always, 0.999) == 0 && rarity::Times(rarity::Always) == "Always" && rarity::Times(rarity::MaxTenths) == "100.0x");
+	CHECK(rarity::LastStop(rarity::Ethereal) == 100 && rarity::ValueAt(rarity::Ethereal, 40) == 40 && rarity::StopOf(rarity::Sockets, 33) == 33);
+	CHECK(rarity::Boost(50'000, rarity::Always) == 128 && rarity::Weaken(100, rarity::Always) == rarity::NoChance);
+	CHECK(rarity::Times(rarity::Always) == "Always" && rarity::Times(rarity::MaxTenths) == "100.0x");
+
+	// Below 1x
+	CHECK(settings::Parse("[multiplier]\nextra_tenths = -50").extraTenths == -10 && settings::FormatMultiplier(-10) == "0.0x");
+	CHECK(!settings::KeepDrop(-10, 0) && settings::KeepDrop(-5, 4) && !settings::KeepDrop(-5, 5) && settings::ExtraRolls(-5, 0) == 0);
+
+	// Certain rarities of treasure classes
+	rarity::Odds never = rarity::Vanilla;
+	never[rarity::Magic] = rarity::MinTenths;
+	CHECK(rarity::IsNever(never, 4) && !rarity::IsNever(never, 5) && !rarity::IsNever(never, 2) && !rarity::IsNever(rarity::Vanilla, 4));
+	CHECK(rarity::ChangesQuality(never) && !rarity::ChangesQuality(rarity::Vanilla));
+	std::array<uint16_t, 4> certain { 1024, 800, 0, 800 };
+	CHECK(rarity::DropCertain(certain) && certain[0] == 0 && certain[1] == 800 && certain[3] == 800);
+	CHECK(!rarity::DropCertain(certain));
 
 	settings::Values boosted;
-	boosted.odds = { 1, 2, 3, 4, 5, 6, rarity::MaxTenths, rarity::Always };
+	boosted.odds = { rarity::MinTenths, 2, 3, 4, 5, rarity::Always, 100, 0 };
 	CHECK(settings::Parse(settings::Format(boosted)) == boosted);
-	CHECK(settings::Parse("[rarity]\nunique = 999\nset = -4\nrare = x").odds == rarity::Odds { rarity::MaxTenths });
+	const rarity::Odds limits { rarity::MaxTenths, rarity::MinTenths, 0, 0, 0, 0, 100, rarity::SocketPercent };
+	CHECK(settings::Parse("[rarity]\nunique = 999\nset = -40\nrare = x\nethereal_percent = 500\nsockets = 0").odds == limits);
 
 	if (failures == 0) std::puts("All tests passed.");
 	return failures == 0 ? 0 : 1;
