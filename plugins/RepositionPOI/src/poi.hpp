@@ -25,8 +25,20 @@ inline constexpr std::array<Town, 5> Towns { {
 } };
 
 // Positions are in subtiles from the stash. The game places the town of Act I in four different ways, so a position on
-// the map would be wrong in the next game. The distance to the stash is always the same.
+// the map would be wrong in the next game.
 inline constexpr int MaxOffset = 70;
+
+struct Offset {
+	int x = 0;
+	int y = 0;
+
+	auto operator==(const Offset&) const -> bool = default;
+};
+
+// One place for each layout of the town, in the order east, north, south, west (towne1.ds1 and so on).
+using Homes = std::array<Offset, 4>;
+
+constexpr auto Always(int x, int y) -> Homes { return { { { x, y }, { x, y }, { x, y }, { x, y } } }; }
 
 struct Settings {
 	bool custom = false; // use x and y. Otherwise the game's own place
@@ -42,13 +54,19 @@ struct Poi {
 	const char* name;
 	int         act;
 	uint32_t    monster; // the row in MonStats.txt
-	int         homeX;   // where the game puts it, from the stash. The same in every layout of the town
-	int         homeY;
+	Homes       homes;   // where the game puts it, from the stash
 	Settings    defaults;
+	const char* absent = nullptr; // for the player, if it can be missing in its town
 };
 
-inline constexpr std::array<Poi, 1> Pois { {
-	{ "akara", "Akara", 1, 148, 66, -23, { false, -3, 1, true } },
+// The panel shows them in this order.
+inline constexpr std::array<Poi, 6> Pois { {
+	{ "akara", "Akara", 1, 148, Always(66, -23), { false, -3, 1, true } },
+	{ "charsi", "Charsi", 1, 154, Always(-32, -12), { false, -6, 2, true } },
+	{ "gheed", "Gheed", 1, 147, { { { -30, 49 }, { -31, 48 }, { -28, 53 }, { -31, 49 } } }, { false, -7, 5, true } },
+	{ "cain_act1", "Cain", 1, 265, Always(18, 12), { false, 5, 5, true }, "Cain is not in town. He comes after you rescue him." },
+	{ "kashya", "Kashya", 1, 150, { { { 25, -3 }, { 27, 7 }, { 29, 7 }, { 22, -1 } } }, { false, 5, 1, true } },
+	{ "warriv_act1", "Warriv", 1, 155, Always(0, 6), { false, 0, 6, true } },
 } };
 
 using AllSettings = std::array<Settings, Pois.size()>;

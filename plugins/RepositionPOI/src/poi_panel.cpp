@@ -6,6 +6,8 @@
 #include <d2rl_ui/d2rl_ui.hpp>
 #include <d2rl_ui/panel_group.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -28,33 +30,38 @@ constexpr int     Inner       = Frame.x + 175; // the content starts here
 constexpr int     InnerWidth  = 815;
 constexpr int     TownY       = Frame.y + 282;
 constexpr int     BlocksY     = Frame.y + 372;
-constexpr int     BlockHeight = 440;
+constexpr int     BlockHeight = 328;
+constexpr int     PageRows    = 3;
+constexpr int     ArrowWidth  = 72;
 constexpr float   SliderScale = 0.8F;
 
 // The settings of one thing. Positions of the controls are inside of the block, so Placeable can hide all of them.
 struct Block {
+	// `row` counts the things of the same act.
 	Block(size_t poiIndex, int row)
-	    : index(poiIndex), number(std::to_string(poiIndex)), place("Block" + number, { Inner, BlocksY + row * BlockHeight, InnerWidth, BlockHeight }), custom("Custom" + number, 0, 66), wander("Wander" + number, 0, 292),
-	      x("X" + number, { SliderX, 146, SliderScale }, { -poi::MaxOffset, poi::MaxOffset }, [](int value) { return "X:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the right on the screen."),
-	      y("Y" + number, { SliderX, 216, SliderScale }, { -poi::MaxOffset, poi::MaxOffset }, [](int value) { return "Y:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the left on the screen."), status("Status" + number) {}
+	    : index(poiIndex), page(row / PageRows), number(std::to_string(poiIndex)), place("Block" + number, { Inner, BlocksY + row % PageRows * BlockHeight, InnerWidth, BlockHeight }), custom("Custom" + number, 0, 58), wander("Wander" + number, WanderX, 58),
+	      x("X" + number, { SliderX, 136, SliderScale }, { -poi::MaxOffset, poi::MaxOffset }, [](int value) { return "X:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the right on the screen."),
+	      y("Y" + number, { SliderX, 196, SliderScale }, { -poi::MaxOffset, poi::MaxOffset }, [](int value) { return "Y:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the left on the screen."), status("Status" + number) {}
 
 	static constexpr int SliderX = InnerWidth - 495; // the scaled width of the track
+	static constexpr int WanderX = 510;
 
 	auto Json() const -> std::string {
 		constexpr int TextX = 85;
 		return place.Json({
-		    ui::TextBox("Name" + number, { 0, 0, InnerWidth, 60 }, poi::Pois[index].name, { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
+		    ui::TextBox("Name" + number, { 0, 0, InnerWidth, 56 }, poi::Pois[index].name, { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
 		    custom.Json(),
-		    ui::TextBox("CustomText" + number, { TextX, 66, InnerWidth - TextX, 66 }, "Use my position"),
+		    ui::TextBox("CustomText" + number, { TextX, 58, WanderX - TextX, 66 }, "Use my position"),
 		    x.Json(),
 		    y.Json(),
 		    wander.Json(),
-		    ui::TextBox("WanderText" + number, { TextX, 292, InnerWidth - TextX, 66 }, "Wander"),
-		    ui::TextBox("Status" + number, { 0, 366, InnerWidth, 44 }, "", { "$FontColorWhite", "$SmallFontSize", "left" }),
+		    ui::TextBox("WanderText" + number, { WanderX + TextX, 58, InnerWidth - WanderX - TextX, 66 }, "Wander"),
+		    ui::TextBox("Status" + number, { 0, 254, InnerWidth, 44 }, "", { "$FontColorWhite", "$SmallFontSize", "left" }),
 		});
 	}
 
 	size_t        index;
+	int           page;
 	std::string   number;
 	ui::Placeable place;
 	ui::Checkbox  custom;
@@ -73,15 +80,29 @@ auto MakeBlocks() -> std::vector<Block> {
 
 ui::CloseButton    Close { "Close", { Frame.x + Frame.width - 87, Frame.y + 9 } };
 ui::ActTabs        Tabs { { Frame.x + 148, Frame.y + 201 } };
+// The arrows next to the name of the town. A town with more than PageRows things has more than one page.
+ui::SquareButton   Previous { "PreviousPage", { 0, 0, 0.8F }, ui::BackIcon };
+ui::SquareButton   Next { "NextPage", { 0, 0, 0.8F }, { R"(PauseMenu\RightArrow)", ui::BackIcon.at } };
+ui::Placeable      PreviousPlace { "PreviousPlace", { Inner, TownY, ArrowWidth, 71 } };
+ui::Placeable      NextPlace { "NextPlace", { Inner + InnerWidth - ArrowWidth, TownY, ArrowWidth, 71 } };
 ui::Label          Town { "Town" };
 ui::Label          Empty { "Empty" };
 std::vector<Block> Blocks = MakeBlocks();
 ui::Mouse          Mouse;
 
 int  ShownAct = 1;
+int  Page     = 0;
 bool Unsaved  = false; // the mouse still drags a slider
 
-auto IsShown(const Block& block) -> bool { return poi::Pois[block.index].act == ShownAct; }
+auto IsShown(const Block& block) -> bool { return poi::Pois[block.index].act == ShownAct && block.page == Page; }
+
+auto LastPage() -> int {
+	int last = 0;
+	for (const auto& block : Blocks) {
+		if (poi::Pois[block.index].act == ShownAct) last = std::max(last, block.page);
+	}
+	return last;
+}
 
 auto BuildLayout() -> std::string {
 	ui::PanelLayout layout(Name, "Close", Frame);
@@ -89,7 +110,9 @@ auto BuildLayout() -> std::string {
 	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, "Reposition POI", ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(Tabs.Json());
-	layout.Add(ui::TextBox("Town", { Inner, TownY, InnerWidth, 71 }, "", ui::TitleStyle));
+	layout.Add(ui::TextBox("Town", { Inner + ArrowWidth, TownY, InnerWidth - 2 * ArrowWidth, 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center" }));
+	layout.Add(PreviousPlace.Json({ Previous.Json() }));
+	layout.Add(NextPlace.Json({ Next.Json() }));
 	layout.Add(ui::TextBox("Empty", { Inner, BlocksY, InnerWidth, 66 }, "", { "$FontColorWhite", "$MediumFontSize", "center" }));
 	for (const auto& block : Blocks) layout.Add(block.Json());
 	return layout.Json();
@@ -99,7 +122,10 @@ void Refresh() {
 	const auto now   = mover::Read();
 	bool       empty = true;
 	Tabs.Set(Gui, ShownAct);
-	Town.Set(Gui, poi::Towns[static_cast<size_t>(ShownAct - 1)].name);
+	const int last = LastPage();
+	Town.Set(Gui, poi::Towns[static_cast<size_t>(ShownAct - 1)].name + (last > 0 ? "  " + std::to_string(Page + 1) + "/" + std::to_string(last + 1) : std::string {}));
+	PreviousPlace.Show(Gui, Page > 0);
+	NextPlace.Show(Gui, Page < last);
 	for (auto& block : Blocks) {
 		const bool shown = IsShown(block);
 		block.place.Show(Gui, shown);
@@ -119,6 +145,10 @@ void Refresh() {
 void Bind(ui::WidgetHandle panel) {
 	Close.Bind(Gui, panel);
 	Tabs.Bind(Gui, panel);
+	Previous.Bind(Gui, panel);
+	Next.Bind(Gui, panel);
+	PreviousPlace.Bind(Gui, panel);
+	NextPlace.Bind(Gui, panel);
 	Town.Bind(Gui, panel);
 	Empty.Bind(Gui, panel);
 	for (auto& block : Blocks) {
@@ -168,6 +198,15 @@ auto OnSetting(std::string_view command) -> bool {
 	return false;
 }
 
+// Returns false if the command is not from a tab or an arrow.
+auto OnPage(std::string_view command) -> bool {
+	if (command == "PreviousPage") Page = std::max(Page - 1, 0);
+	else if (command == "NextPage") Page = std::min(Page + 1, LastPage());
+	else if (ui::ActTabs::OnCommand(command, ShownAct)) Page = 0;
+	else return false;
+	return true;
+}
+
 ui::PanelGroup Group {
 	{
 	    {
@@ -204,7 +243,7 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext*, const D2RL::SharedEvents::U
 	if (event->target == nullptr || event->command == nullptr || std::strcmp(event->target, app::PluginId) != 0) return UiMessageAction::Continue;
 
 	const std::string_view command = event->command;
-	if (!Group.OnCommand(command) && !OnSetting(command)) (void)ui::ActTabs::OnCommand(command, ShownAct);
+	if (!Group.OnCommand(command) && !OnSetting(command)) (void)OnPage(command);
 	Group.Update();
 	return UiMessageAction::Consume;
 }
