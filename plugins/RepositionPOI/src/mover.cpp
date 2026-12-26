@@ -238,9 +238,10 @@ auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi:
 // Portals and arriving players do not move later. arrival.cpp gives them their place at the start.
 auto ArrivalStatus(const poi::Poi& what, const poi::Settings& settings, std::optional<poi::Offset> player) -> std::string {
 	const bool portal = what.kind == poi::Kind::Portal;
-	if (!arrival::Works()) return "This does not work in this version of the game.";
+	if (!arrival::Works(what.kind)) return "This does not work in this version of the game.";
 	std::string text = !settings.custom ? (portal ? "Portals open at the usual place." : "You arrive at the usual place.")
 	                                    : (portal ? "The next portal opens here." : "You arrive here next time.");
+	if (what.kind == poi::Kind::RedPortal) text = settings.custom ? "It opens here next game." : "It opens next to Anya.";
 	if (player) text += " (You: X " + std::to_string(player->x) + ", Y " + std::to_string(player->y) + ")";
 	return text;
 }

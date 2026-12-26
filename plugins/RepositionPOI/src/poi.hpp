@@ -63,6 +63,7 @@ enum class Kind {
 	Npc,
 	Portal, // the town end of a town portal
 	Spawn,  // where a player comes into the town
+	RedPortal, // the portal to Nihlathak's Temple, which the game opens next to Anya
 };
 
 struct Poi {
@@ -84,7 +85,7 @@ constexpr auto TownOf(const Poi& what) -> const Town& { return Towns[static_cast
 inline constexpr char NoCain[] = "Cain is not in town. He comes after you rescue him.";
 
 // The panel shows them in this order.
-inline constexpr std::array<Poi, 44> Pois { {
+inline constexpr std::array<Poi, 45> Pois { {
 	{ "akara", "Akara", 1, 148, Always(66, -23), { false, -3, 1, true } },
 	{ "charsi", "Charsi", 1, 154, Always(-32, -12), { false, -6, 2, true } },
 	{ "gheed", "Gheed", 1, 147, { { { -30, 49 }, { -31, 48 }, { -28, 53 }, { -31, 49 } } }, { false, -7, 5, true } },
@@ -136,6 +137,7 @@ inline constexpr std::array<Poi, 44> Pois { {
 	{ "anya", "Anya", 5, 512, Always(-17, 57), { false, 14, 9, true }, "Anya is not in town. Rescue her first." },
 	{ "nihlathak", "Nihlathak", 5, 514, Always(-48, 69), { false, 14, 9, true }, "Nihlathak is gone. He leaves after Anya's rescue." },
 	{ "portal_act5", "Town Portal", 5, 0, Always(-26, -34), { false, 9, -9, true }, nullptr, Kind::Portal },
+	{ "red_portal", "Anya's Red Portal", 5, 0, Always(-7, 62), { false, -7, 62, true }, nullptr, Kind::RedPortal },
 	{ "spawn_act5", "Player Spawn", 5, 0, Always(-26, -34), { false, 14, 1, true }, nullptr, Kind::Spawn },
 } };
 

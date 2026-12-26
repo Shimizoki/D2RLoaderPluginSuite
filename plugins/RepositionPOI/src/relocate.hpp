@@ -38,6 +38,9 @@ auto Load(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2
 // Call this only if CanLoad() is true, and only on the host game thread.
 auto RoomAt(const D2RL::PluginContext* context, uint8_t gameKind, void* act, int x, int y) -> D2RL::Native::ActiveRoom*;
 
+// The same, for an act by its number. Null also if the act is not loaded.
+auto RoomAt(const D2RL::PluginContext* context, const D2RL::Native::Game* game, int act, int x, int y) -> D2RL::Native::ActiveRoom*;
+
 // The level of a room, or 0 for null. The same rules as for RoomAt().
 auto LevelOf(const D2RL::PluginContext* context, D2RL::Native::ActiveRoom* room) -> int;
 

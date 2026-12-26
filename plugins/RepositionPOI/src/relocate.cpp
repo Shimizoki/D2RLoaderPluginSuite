@@ -182,6 +182,11 @@ auto RoomAt(const D2RL::PluginContext* context, uint8_t gameKind, void* act, int
 	return find(act, x, y); // so it is the right one for sure
 }
 
+auto RoomAt(const D2RL::PluginContext* context, const D2RL::Native::Game* game, int act, int x, int y) -> D2RL::Native::ActiveRoom* {
+	auto* const loaded = ActOf(game, act);
+	return loaded == nullptr ? nullptr : RoomAt(context, KindOf(game), loaded, x, y);
+}
+
 auto LevelOf(const D2RL::PluginContext* context, D2RL::Native::ActiveRoom* room) -> int { return At<LevelOfFn>(context, LevelOfRva)(room); }
 
 auto Load(const D2RL::PluginContext* context, const D2RL::UnitService* units, D2RL::UnitHandle unit, int act, int x, int y) -> std::string {

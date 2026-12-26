@@ -1,7 +1,7 @@
 // The entry point: D2RLoader calls the exports at the end of this file. It gets the services and connects the events.
 //   poi        what can move, and the settings
 //   relocate   the function of the game that moves a unit
-//   arrival    changes where players and town portals come into a town
+//   arrival    changes where players and portals come into a town
 //   mover      follows the settings in the running game
 //   poi_panel  the panel
 #include "app.hpp"
@@ -22,7 +22,7 @@ constexpr D2RL::PluginInfo Info {
 	.name        = "Reposition POI",
 	.version     = POI_VERSION,
 	.author      = "Shimizoki",
-	.description = "Move the NPCs, the town portal and the player spawn of the towns from an in-game panel.",
+	.description = "Move the NPCs, the portals and the player spawn of the towns from an in-game panel.",
 	.flags       = D2RL::PluginFlags::Shared | D2RL::PluginFlags::NativeHooks, // the panel is on the client, the units are on the game host
 };
 
@@ -76,7 +76,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Gui = { context, widgets, PluginId };
 	if (!Gui.Usable()) return Fail(context, "widget functions.");
 	if (!mover::Register(context)) return Fail(context, "game callbacks.");
-	if (!arrival::Register(context, mutations)) context->LogWarn("Reposition POI cannot move the town portal and the player spawn in this version of the game.");
+	if (!arrival::Register(context, mutations)) context->LogWarn("Reposition POI cannot move the portals and the player spawn in this version of the game.");
 	if (!poi_panel::Register(resources, strings)) return Fail(context, "panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {
