@@ -4,6 +4,7 @@
 #include "zones.hpp"
 
 #include <d2rl_ui/d2rl_ui.hpp>
+#include <d2rl_ui/window.hpp>
 
 #include <cstdlib>
 #include <iterator>
@@ -15,13 +16,14 @@ namespace {
 
 using app::Gui;
 
-// The frame, the tabs, and the marker of the active zone are from the waypoint panel. The rows of that panel are too high
-// for the ten zones of Act I, so these rows are lower.
-constexpr ui::Box Frame { -581, -874, 1'162, 1'507 };
+// The titled modal, with the back and close buttons in its top corner slots. The tabs and the marker of the active zone
+// are from the waypoint panel. The rows of that panel are too high for the ten zones of Act I, so these rows are lower.
+constexpr ui::Box Frame { -581, -830, 1'162, 1'420 };
+constexpr const ui::FrameStyle& Style = ui::frames::ModalXlTwoSlots;
 constexpr int     Inner     = Frame.x + 175; // the content starts here
 constexpr int     InnerEnd  = Frame.x + 990;
-constexpr int     HeaderY   = Frame.y + 282;
-constexpr int     RowsY     = Frame.y + 362;
+constexpr int     HeaderY   = Frame.y + 231;
+constexpr int     RowsY     = Frame.y + 311;
 constexpr int     RowHeight = 78;
 constexpr int     RowCount  = 10; // no act of the stock game has more zones. In a mod, the rest is only in the main panel
 
@@ -44,15 +46,18 @@ auto MakeRows() -> std::vector<Row> {
 	return rows;
 }
 
-ui::CloseButton                 Close { "Close", { Frame.x + Frame.width - 87, Frame.y + 9 } };
-ui::SquareButton                Back { "Back", { Frame.x + 4, Frame.y + 9 }, ui::BackIcon };
+ui::WindowImage                 Window { "Frame", Frame, Style, 2 };
+// Cut out of Waypoints_Base, where the tabs are 12 units in from its left and 15 down from its top.
+ui::ArtPiece                    Pane { "Pane", { Frame.x + 136, Frame.y + 135, 890, 1'210 }, "data/hd/global/ui/panel/waypoints/waypoints_base.sprite", 136, 186 };
+ui::CloseButton                 Close { "Close", ui::SlotButton(Frame, Style, Frame.width - Style.mount.x) };
+ui::SquareButton                Back { "Back", ui::SlotButton(Frame, Style, Style.mount.x), ui::BackIcon };
 ui::Checkbox                    AllAct { "AllAct", Inner, HeaderY };
-ui::Button                      AllowAll { "AllowAll", "Allow All", { Frame.x + (Frame.width - 275) / 2, Frame.y + 1'270, 0.75F }, ui::SmallButton };
+ui::Button                      AllowAll { "AllowAll", "Allow All", { Frame.x + (Frame.width - 275) / 2, Frame.y + 1'200, 0.75F }, ui::SmallButton };
 ui::Label                       AllText { "AllText" };
 ui::Label                       Status { "ListStatus" };
 ui::Label                       Count { "ListCount" };
 std::vector<Row>                Rows = MakeRows();
-ui::ActTabs                     Tabs { { Frame.x + 148, Frame.y + 201 } };
+ui::ActTabs                     Tabs { { Frame.x + 148, Frame.y + 150 } };
 
 int ShownAct = 1;
 
@@ -87,14 +92,20 @@ auto RowZone(int row) -> int {
 
 }
 
+void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources) {
+	(void)Window.Load(context, resources, app::PluginId);
+	Pane.Load(context, resources, app::PluginId);
+}
+
 auto BuildLayout() -> std::string {
 	constexpr int NameX  = Inner + 85;
 	constexpr int LevelX = InnerEnd - 200;
 	constexpr int IconX  = LevelX - 95;
 
 	ui::PanelLayout layout(Name, "Back", Frame);
-	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
-	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, "Allowed Terror Zones", ui::TitleStyle));
+	layout.Add(Window.Json());
+	layout.Add(Pane.Json());
+	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 30, 972, 71 }, "Allowed Terror Zones", ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(Back.Json());
 
@@ -111,13 +122,15 @@ auto BuildLayout() -> std::string {
 	}
 
 	constexpr ui::TextStyle Small { "$FontColorWhite", "$SmallFontSize", "center" };
-	layout.Add(ui::TextBox("ListStatus", { Frame.x + 111, Frame.y + 1'152, Frame.width - 222, 44 }, "", Small));
-	layout.Add(ui::TextBox("ListCount", { Inner, Frame.y + 1'200, InnerEnd - Inner, 44 }, "", Small));
+	layout.Add(ui::TextBox("ListStatus", { Frame.x + 111, Frame.y + 1'101, Frame.width - 222, 44 }, "", Small));
+	layout.Add(ui::TextBox("ListCount", { Inner, Frame.y + 1'149, InnerEnd - Inner, 44 }, "", Small));
 	layout.Add(AllowAll.Json());
 	return layout.Json();
 }
 
 void Bind(const D2RL::PluginContext* context, ui::WidgetHandle panel) {
+	Window.Bind(Gui, panel);
+	Pane.Bind(Gui, panel);
 	Close.Bind(Gui, panel);
 	Back.Bind(Gui, panel);
 	AllAct.Bind(Gui, panel);

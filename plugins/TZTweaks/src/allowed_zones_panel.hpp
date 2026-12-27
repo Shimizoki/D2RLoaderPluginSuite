@@ -12,6 +12,7 @@ inline constexpr char Id[]   = "TZList";
 inline constexpr char Name[] = "shimizoki-tz-tweaks/TZList";
 inline constexpr char Path[] = "data/global/ui/layouts/shimizoki-tz-tweaks/TZListhd.json";
 
+void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources); // once, when the plugin loads
 auto BuildLayout() -> std::string;
 void Bind(const D2RL::PluginContext* context, ui::WidgetHandle panel); // call this after every open
 void Refresh(const D2RL::PluginContext* context);
