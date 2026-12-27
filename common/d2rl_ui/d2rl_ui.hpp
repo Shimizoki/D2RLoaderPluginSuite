@@ -15,6 +15,8 @@
 
 #include "act_tabs.hpp"
 #include "alarm.hpp"
+#include "border_sprites.hpp"
+#include "bumpers.hpp"
 #include "button.hpp"
 #include "checkbox.hpp"
 #include "confirm.hpp"
@@ -29,5 +31,6 @@
 #include "scroll_bar.hpp"
 #include "slider.hpp"
 #include "sort_arrows.hpp"
+#include "tab_list.hpp"
 #include "tabs.hpp"
 #include "ui.hpp"

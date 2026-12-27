@@ -20,6 +20,12 @@ void Placeable::Show(const Ui& ui, bool on) {
 	if (ui.widgets->setWidgetRect(ui.context, widget_, &rect) == Ok) shown_ = on;
 }
 
+void Placeable::MoveTo(const Box& box) {
+	if (box.x == box_.x && box.y == box_.y && box.width == box_.width && box.height == box_.height) return;
+	box_ = box;
+	shown_.reset();
+}
+
 auto Placeable::BoxFor(bool on) const -> Box { return { box_.x + (on ? 0 : 10'000), box_.y, box_.width, box_.height }; }
 
 }

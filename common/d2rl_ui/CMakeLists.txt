@@ -1,11 +1,14 @@
 add_library(d2rl_ui STATIC
 	act_tabs.cpp
+	border_art.cpp
+	border_sprites.cpp
 	button.cpp
 	checkbox.cpp
 	confirm.cpp
 	dropdown.cpp
 	dropdown_scrollbar.cpp
 	frame.cpp
+	game_art.cpp
 	icon_button.cpp
 	label.cpp
 	mouse.cpp
@@ -15,6 +18,10 @@ add_library(d2rl_ui STATIC
 	settings_menu.cpp
 	slider.cpp
 	sort_arrows.cpp
+	tab_art.cpp
+	tab_list.cpp
+	bumpers.cpp
+	tab_sprites.cpp
 	tabs.cpp
 	ui.cpp
 	window.cpp

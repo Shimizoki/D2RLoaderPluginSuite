@@ -22,6 +22,10 @@ if(BUILD_TESTING)
 	target_link_libraries(frame_test PRIVATE shimizoki_build d2rl_ui)
 	add_test(NAME common.frame COMMAND frame_test)
 
+	add_executable(tab_test tests/tab_test.cpp)
+	target_link_libraries(tab_test PRIVATE shimizoki_build d2rl_ui)
+	add_test(NAME common.tab COMMAND tab_test)
+
 	add_executable(validate_test tests/validate_test.cpp)
 	target_link_libraries(validate_test PRIVATE shimizoki_build d2rl_data d2rl_validate)
 	add_test(NAME common.validate COMMAND validate_test)

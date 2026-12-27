@@ -1,6 +1,8 @@
 // Tests d2rl_ui with a fake widget service. The fake records what a control asks D2R to do.
 #include <d2rl_ui/d2rl_ui.hpp>
+#include <d2rl_ui/game_art.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <map>
@@ -111,6 +113,88 @@ static void Tabs(const ui::Ui& gui) {
 	int act = 1;
 	CHECK(ui::ActTabs::OnCommand("Tab5", act) && act == 5);
 	CHECK(!ui::ActTabs::OnCommand("Tab6", act) && !ui::ActTabs::OnCommand("Tab0", act) && !ui::ActTabs::OnCommand("Table", act) && act == 5);
+}
+
+static void TabRows(const ui::Ui& gui) {
+	ui::TabSprites sprites;
+	ui::TabList    tabs("Row", { "A", "B", "C" }, 0, 0, 600);
+	const auto     json = tabs.Json(sprites);
+	// Every tab starts off the screen, and can be 200, 300 or 600 wide as far as its place allows.
+	CHECK(json.find(R"("name":"Row_0_600Idle","fields":{"rect":{"x":10000,)") != std::string::npos);
+	CHECK(json.find("Row_1_300Idle") != std::string::npos && json.find("Row_2_200On") != std::string::npos);
+
+	// Before the panel exists, only the state changes, and no widget is asked for.
+	ui::TabList early("Early", { "A", "B" }, 0, 0, 600);
+	(void)Taken();
+	early.SetEnabled({}, 0, false);
+	early.SetText({}, 1, "C");
+	CHECK(early.Chosen() == 1u && Taken().empty());
+	CHECK(early.Json(sprites).find(R"("text":"C")") != std::string::npos);
+
+	handles.clear();
+	tabs.Bind(gui, 1);
+	const auto has = [](const Calls& list, const char* call) { return std::find(list.begin(), list.end(), call) != list.end(); };
+	auto       got = Taken();
+	CHECK(has(got, "rect Row_0_200On 0,0") && has(got, "rect Row_1_200Idle 200,0") && has(got, "rect Row_2_200Idle 400,0"));
+	CHECK(has(got, "text Row_1_300Text B"));
+
+	CHECK(tabs.OnCommand(gui, "Row_1_200") == 1u && tabs.Chosen() == 1u);
+	CHECK(!tabs.OnCommand(gui, "Row_9_200") && !tabs.OnCommand(gui, "Close"));
+	got = Taken();
+	CHECK(has(got, "rect Row_1_200On 200,0") && has(got, "rect Row_1_200Idle 10200,0") && has(got, "rect Row_0_200Idle 0,0"));
+
+	// A disabled tab is gray, is skipped, and cannot be chosen.
+	tabs.SetEnabled(gui, 2, false);
+	got = Taken();
+	CHECK(has(got, "rect Row_2_200Gray 400,0") && has(got, "rect Row_2_200Idle 10400,0"));
+	tabs.Choose(gui, 2);
+	CHECK(tabs.Chosen() == 1u);
+	CHECK(tabs.Step(gui, 1) && tabs.Chosen() == 0u);
+	CHECK(tabs.Step(gui, -1) && tabs.Chosen() == 1u);
+
+	// Hiding the chosen tab chooses a neighbor, and the rest take its room.
+	(void)Taken();
+	tabs.SetShown(gui, 1, false);
+	CHECK(tabs.Chosen() == 0u);
+	got = Taken();
+	CHECK(has(got, "rect Row_0_300On 0,0") && has(got, "rect Row_2_300Gray 300,0"));
+	CHECK(!tabs.Step(gui, 1));
+
+	tabs.SetShown(gui, 0, false);
+	CHECK(!tabs.Chosen() && !tabs.Step(gui, 1));
+	tabs.SetShown(gui, 1, true);
+	CHECK(tabs.Chosen() == 1u);
+	// The border of the panel goes over the unchosen tabs and under the chosen one.
+	const auto framed = tabs.Json(sprites, { R"({"name":"Border"})" });
+	const auto border = framed.find(R"("name":"Border")");
+	CHECK(border != std::string::npos && framed.rfind("Idle\"") < border && framed.rfind("Gray\"") < border && framed.find("On\"") > border);
+
+	// Only the page of the chosen tab is on the screen.
+	ui::TabList paged("Paged", { "A", "B" }, 0, 0, 600);
+	paged.SetPanel({ 0, 65, 600, 300 });
+	CHECK(paged.PageJson(1, {}).find(R"("x":10000,"y":65)") != std::string::npos);
+	handles.clear();
+	paged.Bind(gui, 1);
+	got = Taken();
+	CHECK(has(got, "rect Paged_0_Page 0,65") && has(got, "rect Paged_1_Page 10000,65"));
+	paged.Choose(gui, 1);
+	got = Taken();
+	CHECK(has(got, "rect Paged_0_Page 10000,65") && has(got, "rect Paged_1_Page 0,65"));
+}
+
+// D2RLoader takes a path only once, and two controls of one plugin can need the same art.
+static void SharedArt() {
+	static std::vector<std::string> paths;
+	D2RL::ResourceService           resources {};
+	resources.serviceSize      = sizeof(resources);
+	resources.registerResource = [](const PluginContext*, const D2RL::Resources::ResourceRegistration* resource, D2RL::Resources::RegistrationHandle*) noexcept {
+		if (std::find(paths.begin(), paths.end(), resource->path) != paths.end()) return D2RL::Resources::Result::Conflict;
+		paths.push_back(resource->path);
+		return D2RL::Resources::Result::Success;
+	};
+	const auto first = ui::game_art::Register(nullptr, &resources, "plugin", "shared", ui::Bitmap(4, 4));
+	CHECK(first == "D2RLoader\\plugin\\shared" && paths.size() == 2);
+	CHECK(ui::game_art::Register(nullptr, &resources, "plugin", "shared", ui::Bitmap(4, 4)) == first && paths.size() == 2);
 }
 
 static void Buttons(const ui::Ui& gui) {
@@ -457,6 +541,8 @@ int main() {
 	const ui::Ui  gui { &context, &service, "plugin" };
 	Layouts();
 	Tabs(gui);
+	TabRows(gui);
+	SharedArt();
 	Buttons(gui);
 	Ranges();
 	Sliders(gui);

@@ -33,12 +33,15 @@ struct Bitmap {
 	auto At(int x, int y) const -> const uint8_t* { return pixels.data() + (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 4; }
 };
 
-// Half the size, for the lowend file. An odd last row or column is dropped, as the game's own sprites do.
-inline auto HalfSize(const Bitmap& source) -> Bitmap {
-	Bitmap half(source.width / 2, source.height / 2);
+// Half the size, for the lowend file. An odd last row or column is dropped, as the game's own sprites do. Each of the
+// `frames` that are side by side is halved on its own.
+inline auto HalfSize(const Bitmap& source, int frames = 1) -> Bitmap {
+	const int frame = source.width / frames;
+	Bitmap    half(frame / 2 * frames, source.height / 2);
 	for (int y = 0; y < half.height; ++y) {
 		for (int x = 0; x < half.width; ++x) {
-			const uint8_t* four[] { source.At(x * 2, y * 2), source.At(x * 2 + 1, y * 2), source.At(x * 2, y * 2 + 1), source.At(x * 2 + 1, y * 2 + 1) };
+			const int      from = x / (frame / 2) * frame + x % (frame / 2) * 2;
+			const uint8_t* four[] { source.At(from, y * 2), source.At(from + 1, y * 2), source.At(from, y * 2 + 1), source.At(from + 1, y * 2 + 1) };
 			int color[3] {};
 			int alpha = 0;
 			for (const auto* pixel : four) {
@@ -53,8 +56,9 @@ inline auto HalfSize(const Bitmap& source) -> Bitmap {
 	return half;
 }
 
-// The pixels of a sprite with one frame. Empty for anything else.
-inline auto DecodeSprite(const std::vector<uint8_t>& file) -> Bitmap {
+// The pixels of a sprite with one frame. Empty for anything else. With `sheet`, a sprite with several frames gives its
+// whole picture.
+inline auto DecodeSprite(const std::vector<uint8_t>& file, bool sheet = false) -> Bitmap {
 	if (file.size() < SpriteHeaderSize || file[0] != 'S' || file[1] != 'p' || file[2] != 'A' || file[3] != '1') return {};
 	const auto get = [&](size_t at, int bytes) {
 		uint32_t value = 0;
@@ -62,7 +66,7 @@ inline auto DecodeSprite(const std::vector<uint8_t>& file) -> Bitmap {
 		return value;
 	};
 	const uint32_t width = get(8, 4), height = get(12, 4);
-	if (get(4, 2) != 31 || get(20, 4) != 1 || get(36, 4) != 4 || width == 0 || height == 0 || width > 0xFFFF || height > 0xFFFF) return {};
+	if (get(4, 2) != 31 || (!sheet && get(20, 4) != 1) || get(36, 4) != 4 || width == 0 || height == 0 || width > 0xFFFF || height > 0xFFFF) return {};
 	const uint64_t pixels = static_cast<uint64_t>(width) * height * 4;
 	if (get(32, 4) != pixels || file.size() - SpriteHeaderSize != pixels) return {};
 	Bitmap bitmap(static_cast<int>(width), static_cast<int>(height));
@@ -70,9 +74,10 @@ inline auto DecodeSprite(const std::vector<uint8_t>& file) -> Bitmap {
 	return bitmap;
 }
 
-// A sprite with one frame. Empty for a bitmap with no pixels, or one too wide for the header.
-inline auto EncodeSprite(const Bitmap& bitmap) -> std::vector<uint8_t> {
-	if (bitmap.width <= 0 || bitmap.height <= 0 || bitmap.width > 0xFFFF) return {};
+// A sprite of `frames` of one width that are side by side. Empty for a bitmap with no pixels, one too wide for the
+// header, or one that does not divide into the frames.
+inline auto EncodeSprite(const Bitmap& bitmap, int frames = 1) -> std::vector<uint8_t> {
+	if (bitmap.width <= 0 || bitmap.height <= 0 || frames <= 0 || bitmap.width % frames != 0 || bitmap.width / frames > 0xFFFF) return {};
 	std::vector<uint8_t> file(SpriteHeaderSize);
 	const auto put = [&](size_t at, uint32_t value, int bytes) {
 		for (int i = 0; i < bytes; ++i) file[at + static_cast<size_t>(i)] = static_cast<uint8_t>(value >> (8 * i));
@@ -82,10 +87,10 @@ inline auto EncodeSprite(const Bitmap& bitmap) -> std::vector<uint8_t> {
 	file[2] = 'A';
 	file[3] = '1';
 	put(4, 31, 2);
-	put(6, static_cast<uint32_t>(bitmap.width), 2);
+	put(6, static_cast<uint32_t>(bitmap.width / frames), 2);
 	put(8, static_cast<uint32_t>(bitmap.width), 4);
 	put(12, static_cast<uint32_t>(bitmap.height), 4);
-	put(20, 1, 4);
+	put(20, static_cast<uint32_t>(frames), 4);
 	put(32, static_cast<uint32_t>(bitmap.pixels.size()), 4);
 	put(36, 4, 4);
 	file.insert(file.end(), bitmap.pixels.begin(), bitmap.pixels.end());
