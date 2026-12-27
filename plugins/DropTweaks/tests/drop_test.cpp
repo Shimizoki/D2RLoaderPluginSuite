@@ -65,8 +65,8 @@ int main() {
 
 	// Settings round-trip and clamping
 	const auto def = settings::Defaults();
-	CHECK(def.extraTenths == 0 && def.monsters && def.chests && def.findItem && !def.quests && !def.logRolls);
-	settings::Values custom { .extraTenths = 15, .monsters = true, .chests = false, .findItem = true, .quests = true, .logRolls = true };
+	CHECK(def.extraTenths == 0 && def.monsters && def.chests && def.findItem && !def.quests && !def.pluginRolls && !def.logRolls);
+	settings::Values custom { .extraTenths = 15, .monsters = true, .chests = false, .findItem = true, .quests = true, .pluginRolls = true, .logRolls = true };
 	CHECK(settings::Parse(settings::Format(custom)) == custom);
 	CHECK(settings::Parse(settings::Format(def)) == def);
 	CHECK(settings::Parse("[multiplier]\nextra_tenths = 999\nquests = maybe").extraTenths == settings::MaxExtraTenths);

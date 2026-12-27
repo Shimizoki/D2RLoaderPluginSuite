@@ -34,7 +34,7 @@ auto PanelGroup::Register(const Ui& ui, const PanelServices& services) -> bool {
 	for (size_t i = 0; i < views_.size(); ++i) {
 		const D2RL::Panels::PanelRegistration panel {
 			.structSize = D2RL::Panels::PanelRegistrationSize,
-			.flags      = D2RL::Panels::PanelFlags::CloseOnEscape,
+			.flags      = views_[i].textEntry ? D2RL::Panels::PanelFlags::CloseOnEscape | D2RL::Panels::PanelFlags::TextEntry : D2RL::Panels::PanelFlags::CloseOnEscape,
 			.localId    = views_[i].id,
 		};
 		if (services.panels->registerPanel(ui.context, &panel, &handles_[i]) != D2RL::Panels::Result::Success) return false;

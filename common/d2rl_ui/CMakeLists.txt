@@ -11,7 +11,10 @@ add_library(d2rl_ui STATIC
 	mouse.cpp
 	panel_group.cpp
 	placeable.cpp
+	scroll_bar.cpp
 	slider.cpp
+	sort_arrows.cpp
+	tabs.cpp
 	ui.cpp
 	window.cpp
 )

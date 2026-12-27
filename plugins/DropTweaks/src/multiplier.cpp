@@ -61,7 +61,7 @@ auto SourceEnabled(const settings::Values& cfg, D2RL::World::TreasureSource sour
 		case Chest: return cfg.chests;
 		case FindItem: return cfg.findItem;
 		case Quest: return cfg.quests;
-		case Plugin: return false;
+		case Plugin: return cfg.pluginRolls; // our own extra rolls never get here (Rolling)
 	}
 	return false;
 }
@@ -161,7 +161,8 @@ void OnTreasureRoll(const D2RL::PluginContext* context, const D2RL::World::Treas
 
 	const auto cfg = app::ReadSettings();
 	if (!SourceEnabled(cfg, event->source)) return;
-	if (Blocks(cfg)) {
+	// Below 1x leaves the rolls of other plugins alone: a blocked reward could be lost.
+	if (event->source != D2RL::World::TreasureSource::Plugin && Blocks(cfg)) {
 		decision->action = D2RL::World::TreasureRollAction::Skip;
 		RecordBlocked();
 		return;

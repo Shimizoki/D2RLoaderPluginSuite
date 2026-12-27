@@ -25,7 +25,7 @@ struct Box {
 };
 
 // A size of the artwork at a scale, in whole units.
-inline auto Scaled(int value, float scale) -> int { return static_cast<int>(static_cast<float>(value) * scale + 0.5F); }
+constexpr auto Scaled(int value, float scale) -> int { return static_cast<int>(static_cast<float>(value) * scale + 0.5F); }
 
 // A JSON string with its quotes. Text can hold localized references such as "@d2r:strClose".
 inline auto Quote(std::string_view text) -> std::string {
