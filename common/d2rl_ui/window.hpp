@@ -12,12 +12,15 @@
 #pragma once
 
 #include <d2rl_ui/frame.hpp>
+#include <d2rl_ui/layout.hpp>
+#include <d2rl_ui/ui.hpp>
 
 #include <D2RLPlugin/api.h>
 
 #include <map>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace d2rl_ui {
 
@@ -46,6 +49,50 @@ private:
 	std::string                            id_;
 	FrameArt                               art_;
 	std::map<std::string, std::string>     made_; // file name to layout name
+};
+
+// Where a CloseButton or SquareButton goes so that it sits in the slot of `window` around `middle`, from its left side.
+// That is the x of a top slot, or for a corner slot mount.x from either side.
+auto SlotButton(const Box& window, const FrameStyle& style, int middle) -> Position;
+
+// The window behind a panel, as a control. It is the game's titled modal, stretched, until the built one replaces it on
+// the first open. It needs WidgetServiceSetImageSpriteFieldEnd.
+class WindowImage {
+public:
+	WindowImage(std::string name, const Box& box, const FrameStyle& style, uint32_t seed, std::vector<int> slots = {});
+
+	auto Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const char* pluginId) -> bool { return windows_.Load(context, resources, pluginId); }
+	auto Json() const -> std::string;
+	void Bind(const Ui& ui, WidgetHandle panel); // call this after every open
+
+private:
+	std::string      name_;
+	Box              box_;
+	uint32_t         seed_;
+	std::vector<int> slots_;
+	Windows          windows_;
+};
+
+// A rectangle cut out of one of the game's pictures at run time, to use a part of a frame on a different one. `box` is
+// where it goes and how large it is, and `left` and `top` are its place in the picture. It is hidden until Bind() has
+// made it, and stays so if that is not possible. It needs WidgetServiceSetImageSpriteFieldEnd.
+class ArtPiece {
+public:
+	ArtPiece(std::string name, const Box& box, const char* art, int left, int top) : name_(std::move(name)), box_(box), art_(art), left_(left), top_(top) {}
+
+	void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const char* pluginId);
+	auto Json() const -> std::string;
+	void Bind(const Ui& ui, WidgetHandle panel); // call this after every open
+
+private:
+	const D2RL::PluginContext*   context_   = nullptr;
+	const D2RL::ResourceService* resources_ = nullptr;
+	std::string                  id_;
+	std::string                  name_;
+	Box                          box_;
+	const char*                  art_; // the game file
+	int                          left_, top_;
+	std::string                  sprite_; // the name for a layout, once made
 };
 
 }
