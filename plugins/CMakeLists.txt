@@ -1,4 +1,5 @@
 add_subdirectory(DropTweaks)
+add_subdirectory(ExperienceTweaks)
 add_subdirectory(KillCounter)
 add_subdirectory(RepositionPOI)
 add_subdirectory(SpriteTest)
