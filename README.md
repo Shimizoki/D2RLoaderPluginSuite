@@ -1,0 +1,66 @@
+# Shimizoki plugins
+
+Plugins for Diablo II: Resurrected, built on the D2RLoader Plugin SDK.
+
+| Plugin | What it does | Panel key | Console |
+|---|---|---|---|
+| [Drop Tweaks](plugins/DropTweaks/README.md) | drop multiplier, rarity odds and a declutter list | L | `drops` |
+| [Kill Counter](plugins/KillCounter/README.md) | counts kills and deaths and gives rewards; a rewrite of Monster Kill Counter | none | `killcounter` |
+| [Reposition POI](plugins/RepositionPOI/README.md) | moves town NPCs, portals and the spawn point | K | `poi` |
+| [Terror Zone Tweaks](plugins/TZTweaks/README.md) | picks the terror zone, its level cap, length and rotation | J | `tztweaks` |
+| SpriteTest | developer test of the windows built by `d2rl_ui` | U | `spritetest` |
+
+Keys can be changed in D2RLoader Controls.
+
+## Requirements
+
+- D2RLoader 1.4.2 or newer.
+- D2R 3.4.0 (build 95032). Parts that use game addresses are tied to this build; see [CLAUDE.md](CLAUDE.md).
+- To build: Windows, Visual Studio 2022, CMake 3.29 or newer, and the D2RLoader Plugin SDK 0.6.0 in
+  `../PluginSDK/SDK-0.6.0/` (or set `D2RL_SDK_DIR`).
+
+## Build and test
+
+```powershell
+cmake --preset msvc
+```
+
+```powershell
+cmake --build --preset release
+```
+
+```powershell
+ctest --preset release
+```
+
+## Install
+
+Close the game, then install a built plugin into a mod:
+
+```powershell
+.\install.ps1 DropTweaks
+```
+
+Each plugin also has its own `install.ps1`, which the one above runs:
+
+```powershell
+.\plugins\DropTweaks\install.ps1
+```
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `-Mod` | `Test` | the mod to install into, under `mods\` |
+| `-GameDir` | `C:\Program Files (x86)\Diablo II Resurrected` | the game folder |
+| `-ReplaceOriginal` | off | Kill Counter only: turns off Monster Kill Counter |
+
+The mod must already have a `d2rloader\plugins` folder. Saved settings are not touched.
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `plugins/` | one folder for each plugin |
+| `common/d2rl_ui` | panels and controls that look like the game's own |
+| `common/d2rl_data` | reading of game data tables |
+| `common/d2rl_validate` | checks for what a plugin needs from the loader and the game |
+| `common/tests` | tests of the shared code |
