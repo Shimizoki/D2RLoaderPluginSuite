@@ -180,7 +180,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Gui = { context, widgets, PluginId };
 	if (!Gui.Usable()) return Fail(context, "widget functions.");
 	if (!multiplier::Register(context)) return Fail(context, "host frame callback.");
-	if (!drop_panel::Register(resources, strings)) return Fail(context, "panel.");
+	if (!drop_panel::Register(resources, strings, input)) return Fail(context, "panel.");
 
 	const D2RL::SharedEvents::UiMessageListener uiListener {
 		.structSize = D2RL::SharedEvents::UiMessageListenerSize,

@@ -31,6 +31,9 @@ public:
 
 	void AddSprites(TabSprites& sprites) const;
 
+	// Of the labels, a size of the game such as "$MediumLargeFontSize". Before Json().
+	void SetTextSize(const char* size) { textSize_ = size; }
+
 	// For pages below the tabs: the panel that they share, before the layout is built. Put PageJson() of every tab in the
 	// layout, and only the page of the chosen tab is on the screen. The positions of the children are relative to the panel.
 	void SetPanel(const Box& panel);
@@ -79,6 +82,7 @@ private:
 	std::vector<Item>     items_;
 	std::optional<size_t> chosen_;
 	int                   x_, y_, width_, height_;
+	const char*           textSize_ = "$SmallFontSize";
 	bool                  bound_ = false; // there are widgets to move
 };
 

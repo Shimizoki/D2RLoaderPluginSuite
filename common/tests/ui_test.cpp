@@ -105,14 +105,16 @@ static void Layouts() {
 
 static void Tabs(const ui::Ui& gui) {
 	ui::ActTabs tabs({ 100, 50 });
-	CHECK(tabs.Json().find(R"("name":"Tab3","fields":{"rect":{"x":446,"y":50,"scale":1})") != std::string::npos);
+	const auto  json = tabs.Json();
+	// Five tabs of 173, with the gold border over the unchosen ones and the marker over the label of the chosen one.
+	CHECK(json.find("ActTabs_4_173On") != std::string::npos);
+	CHECK(json.find("ActTabs_0_173Idle") < json.find("ActTabsBorder") && json.find("ActTabsBorder") < json.find("ActTabs_0_173On"));
+	CHECK(json.find("ActTabs_0_173ActiveText") < json.find("ActTabs_0_173Marker"));
 	tabs.Bind(gui, 1);
-	CHECK(Taken().front() == "connect Tab1 plugin:Tab1");
-	tabs.Set(gui, 2);
-	CHECK(Taken() == Calls({ "show Tab1", "show ActiveTab2", "show Tab3", "show Tab4", "show Tab5" }));
 	int act = 1;
-	CHECK(ui::ActTabs::OnCommand("Tab5", act) && act == 5);
-	CHECK(!ui::ActTabs::OnCommand("Tab6", act) && !ui::ActTabs::OnCommand("Tab0", act) && !ui::ActTabs::OnCommand("Table", act) && act == 5);
+	CHECK(tabs.OnCommand(gui, "ActTabs_4_173", act) && act == 5);
+	CHECK(!tabs.OnCommand(gui, "ActTabs_5_173", act) && !tabs.OnCommand(gui, "Table", act) && act == 5);
+	(void)Taken();
 }
 
 static void TabRows(const ui::Ui& gui) {

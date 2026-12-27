@@ -95,6 +95,7 @@ auto RowZone(int row) -> int {
 void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources) {
 	(void)Window.Load(context, resources, app::PluginId);
 	Pane.Load(context, resources, app::PluginId);
+	Tabs.Load(context, resources, app::PluginId);
 }
 
 auto BuildLayout() -> std::string {
@@ -190,7 +191,7 @@ auto OnCommand(const D2RL::PluginContext* context, std::string_view command) -> 
 		flip = false;
 	} else if (command == "AllAct") {
 		zones = tz::ZonesInAct(ShownAct);
-	} else if (ui::ActTabs::OnCommand(command, ShownAct)) {
+	} else if (Tabs.OnCommand(Gui, command, ShownAct)) {
 		return true;
 	} else if (command.starts_with("Row")) {
 		const int zone = RowZone(std::atoi(command.data() + 3));

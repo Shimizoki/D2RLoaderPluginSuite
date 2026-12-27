@@ -232,7 +232,7 @@ auto OnSetting(std::string_view command) -> bool {
 auto OnPage(std::string_view command) -> bool {
 	if (command == "PreviousPage") Page = std::max(Page - 1, 0);
 	else if (command == "NextPage") Page = std::min(Page + 1, LastPage());
-	else if (ui::ActTabs::OnCommand(command, ShownAct)) Page = 0;
+	else if (Tabs.OnCommand(Gui, command, ShownAct)) Page = 0;
 	else return false;
 	return true;
 }
@@ -263,6 +263,7 @@ ui::PanelGroup Group {
 }
 
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings) -> bool {
+	Tabs.Load(Gui.context, resources, app::PluginId);
 	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame });
 }
 

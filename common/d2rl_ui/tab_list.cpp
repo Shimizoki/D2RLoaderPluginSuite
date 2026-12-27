@@ -11,8 +11,8 @@ namespace {
 constexpr int         Offscreen     = 10'000; // as Placeable does it
 constexpr const char* LabelSuffix[] = { "Text", "GrayText", "ActiveText" };
 
-auto Label(const std::string& name, int width, int height, const std::string& text, const char* color) -> std::string {
-	return TextBox(name, { 0, 0, width, height }, text, { color, "$SmallFontSize", "center" });
+auto Label(const std::string& name, int width, int height, const std::string& text, const char* color, const char* size) -> std::string {
+	return TextBox(name, { 0, 0, width, height }, text, { color, size, "center" });
 }
 
 auto Picture(const std::string& name, const Box& box, const std::string& sprite, int frame = 0) -> std::string {
@@ -74,11 +74,11 @@ auto TabList::Json(const TabSprites& sprites, const std::vector<std::string>& pa
 			                                      .Int("disabledFrame", TabArt::Disabled)
 			                                      .Int("hoveredFrame", TabArt::Hovered)
 			                                      .Text("sound", "cursor_menu_select_hd")),
-			                                Label(v.command + LabelSuffix[0], v.width, height_, item.text, "$TabsInactiveTextColor") },
+			                                Label(v.command + LabelSuffix[0], v.width, height_, item.text, "$TabsInactiveTextColor", textSize_) },
 			    false));
-			below.push_back(v.gray.Json({ Picture(v.command + "GrayImage", all, buttons, TabArt::Disabled), Label(v.command + LabelSuffix[1], v.width, height_, item.text, "$FontColorGrey") }, false));
+			below.push_back(v.gray.Json({ Picture(v.command + "GrayImage", all, buttons, TabArt::Disabled), Label(v.command + LabelSuffix[1], v.width, height_, item.text, "$FontColorGrey", textSize_) }, false));
 			above.push_back(v.active.Json({ Picture(v.command + "ActiveImage", all, sprites.Active(v.width, height_)),
-			                                  Label(v.command + LabelSuffix[2], v.width, height_, item.text, "$TabsActiveTextColor"),
+			                                  Label(v.command + LabelSuffix[2], v.width, height_, item.text, "$TabsActiveTextColor", textSize_),
 			                                  Picture(v.command + "Marker", { TabArt::MarkerX(v.width), TabArt::MarkerY(height_), TabArt::MarkerWidth, TabArt::MarkerHeight }, sprites.Marker()) },
 			    false));
 		}

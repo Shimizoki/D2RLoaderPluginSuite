@@ -49,24 +49,20 @@ ui::Label       Status { "Status" };
 ui::Mouse       Mouse;
 
 enum class Page { Drops, Rarity, Declutter, Log };
-Page Shown   = Page::Drops;
 bool Unsaved = false;
 
-// The tabs. Two buttons share the place of a tab, and Refresh shows one of them.
-struct Tab {
-	Page             page;
-	const char*      command;
-	const char*      text;
-	ui::WidgetHandle idle   = ui::NoItem;
-	ui::WidgetHandle active = ui::NoItem;
-};
-std::array Tabs { Tab { Page::Drops, "TabDrops", "Drops" }, Tab { Page::Rarity, "TabRarity", "Rarity" }, Tab { Page::Declutter, "TabDeclutter", "Declutter" }, Tab { Page::Log, "TabLog", "Log" } };
+// The tabs, in the order of Page. They share the width inside of the gold border that the waypoint art has.
+constexpr int     TabY = Frame.y + 201;
+constexpr ui::Box TabBorder { Frame.x + 150, TabY + ui::TabArt::Height - 1, 862, 1'112 }; // the painted one
+ui::TabList       Tabs { "Tabs", { "Drops", "Rarity", "Declutter", "Log" }, Frame.x + 148, TabY, 865 };
+ui::TabSprites    TabPictures;
+ui::BorderSprites Borders;
+ui::Bumpers       Shoulders; // of a controller
 
 // Page 1: the multiplier
 constexpr int TextX  = 85;
 constexpr int Column = 410;
 
-ui::Placeable DropsPage { "DropsPage", PageBox };
 ui::Slider    Multiplier {
 	"Multiplier",
 	{ InnerWidth - 433, 20, 0.7F },
@@ -110,7 +106,6 @@ auto MakeOddsSliders() -> std::vector<ui::Slider> {
 	return sliders;
 }
 
-ui::Placeable           RarityPage { "RarityPage", PageBox };
 std::vector<ui::Slider> OddsSliders = MakeOddsSliders(); // in the order of OddsRows
 ui::Button              ResetOdds { "ResetOdds", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
 
@@ -153,7 +148,6 @@ auto AddItems() -> std::vector<std::string> {
 	return items;
 }
 
-ui::Placeable    ClutterPage { "ClutterPage", PageBox };
 ui::Dropdown     Add { "AddItem", 0, 4, AddItems() };
 std::vector<Row> Rows = MakeRows();
 ui::Label        Hint { "ClutterHint" };
@@ -163,13 +157,14 @@ ui::Button       AddCommon { "AddCommon", "Common", { 0, ButtonsY }, ui::SmallBu
 ui::Button       ClearList { "ClearList", "@d2r:CfgDefault", { InnerWidth - 366, ButtonsY }, ui::SmallButton };
 
 // Page 4: diagnostics
-ui::Placeable LogPage { "LogPage", PageBox };
 ui::Checkbox  LogRolls { "LogRolls", 0, 85 };
 ui::Button    Snapshot { "Snapshot", "Save Snapshot", { 0, 200 }, ui::SmallButton };
 std::string   LastSnapshot; // the result of the last click
 
 int  First    = 0;
 bool ListOpen = false; // the list of the dropdown covers the rows, so they are away while it is open
+
+auto Shown() -> Page { return static_cast<Page>(Tabs.Chosen().value_or(0)); }
 
 void KeepInList(size_t size) { First = std::clamp(First, 0, std::max(0, static_cast<int>(size) - RowCount)); }
 
@@ -185,24 +180,9 @@ auto BuildLayout() -> std::string {
 	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, "Drop Tweaks", ui::TitleStyle));
 	layout.Add(Close.Json());
 
-	for (size_t i = 0; i < Tabs.size(); ++i) {
-		const auto tab = [&](const std::string& name, int frame, const char* color) {
-			layout.Add(ui::Element("ButtonWidget", name,
-			    ui::Fields(ui::Position { Frame.x + 148 + static_cast<int>(i) * 173, Frame.y + 201 })
-			        .Text("filename", R"(PANEL\Waypoints\Waypoints_Tab)")
-			        .Int("normalFrame", frame)
-			        .Int("pressedFrame", 0)
-			        .Int("hoveredFrame", frame)
-			        .Text("textString", Tabs[i].text)
-			        .Text("textColor", color)
-			        .Text("pointSize", "$SmallFontSize")
-			        .Text("sound", "cursor_menu_select_hd")));
-		};
-		tab(std::string(Tabs[i].command) + "Active", 0, "$TabsActiveTextColor");
-		tab(Tabs[i].command, 1, "$TabsInactiveTextColor");
-	}
+	layout.Add(Tabs.Json(TabPictures, { Borders.Image(ui::BorderStyle::Gold, "TabBorder", TabBorder) }));
 
-	layout.Add(DropsPage.Json({
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Drops), {
 	    ui::TextBox("MultiplierName", { 0, 16, 250, 49 }, "Multiplier", Section),
 	    Multiplier.Json(),
 	    ui::TextBox("SourcesName", { 0, 105, InnerWidth, 56 }, "Applies to", Section),
@@ -229,7 +209,7 @@ auto BuildLayout() -> std::string {
 		odds.push_back(ui::TextBox(OddsName(OddsRows[i].kind) + "Name", { 16, OddsRows[i].y, 160, 50 }, OddsRows[i].text));
 		odds.push_back(OddsSliders[i].Json());
 	}
-	layout.Add(RarityPage.Json(odds, false));
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Rarity), odds));
 
 	std::vector<std::string> list;
 	list.push_back(ui::TextBox("ClutterHint", { 0, 68, InnerWidth, 44 }, "", Small));
@@ -247,16 +227,15 @@ auto BuildLayout() -> std::string {
 	list.push_back(AddCommon.Json());
 	list.push_back(ClearList.Json());
 	list.push_back(Add.Json()); // last, so it is above the rest
-	layout.Add(ClutterPage.Json(list, false));
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Declutter), list));
 
-	layout.Add(LogPage.Json(
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Log),
 	    {
 	        ui::TextBox("DiagnosticsName", { 0, 15, InnerWidth, 56 }, "Diagnostics", Section),
 	        LogRolls.Json(),
 	        ui::TextBox("LogRollsText", { TextX, 85, InnerWidth - TextX, 66 }, "Write drop-log.tsv"),
 	        Snapshot.Json(),
-	    },
-	    false));
+	    }));
 
 	layout.Add(ui::TextBox("Status", { PageBox.x, PageBox.y + StatusY, InnerWidth, 50 }, "", Small));
 	return layout.Json();
@@ -323,38 +302,26 @@ void RefreshLog(const settings::Values& cfg) {
 void Refresh() {
 	const auto cfg   = app::ReadSettings();
 	const auto stats = app::ReadStats();
-	for (const auto& tab : Tabs) {
-		(void)Gui.widgets->setWidgetVisible(Gui.context, tab.idle, tab.page != Shown);
-		(void)Gui.widgets->setWidgetVisible(Gui.context, tab.active, tab.page == Shown);
-	}
-	DropsPage.Show(Gui, Shown == Page::Drops);
-	RarityPage.Show(Gui, Shown == Page::Rarity);
-	ClutterPage.Show(Gui, Shown == Page::Declutter);
-	LogPage.Show(Gui, Shown == Page::Log);
-	if (Shown == Page::Drops) RefreshDrops(cfg, stats);
-	else if (Shown == Page::Rarity) RefreshRarity(cfg);
-	else if (Shown == Page::Declutter) RefreshClutter(cfg, stats);
+	if (Shown() == Page::Drops) RefreshDrops(cfg, stats);
+	else if (Shown() == Page::Rarity) RefreshRarity(cfg);
+	else if (Shown() == Page::Declutter) RefreshClutter(cfg, stats);
 	else RefreshLog(cfg);
 }
 
 void Bind(ui::WidgetHandle panel) {
 	Close.Bind(Gui, panel);
 	Status.Bind(Gui, panel);
-	for (auto& tab : Tabs) {
-		tab.idle   = Gui.Connect(panel, tab.command);
-		tab.active = Gui.Find(panel, std::string(tab.command) + "Active");
-	}
+	(void)TabPictures.Make(); // only if it did not happen at startup
+	(void)Borders.Make();
+	Tabs.Bind(Gui, panel); // and the pages
 
-	DropsPage.Bind(Gui, panel);
 	Multiplier.Bind(Gui, panel);
 	for (auto* box : { &Monsters, &Chests, &FindItem, &Quests, &PluginRolls }) box->Bind(Gui, panel);
 	Reset.Bind(Gui, panel);
 
-	RarityPage.Bind(Gui, panel);
 	for (auto& slider : OddsSliders) slider.Bind(Gui, panel);
 	ResetOdds.Bind(Gui, panel);
 
-	ClutterPage.Bind(Gui, panel);
 	Add.Bind(Gui, panel);
 	Hint.Bind(Gui, panel);
 	for (auto& row : Rows) {
@@ -370,7 +337,6 @@ void Bind(ui::WidgetHandle panel) {
 	AddCommon.Bind(Gui, panel);
 	ClearList.Bind(Gui, panel);
 
-	LogPage.Bind(Gui, panel);
 	LogRolls.Bind(Gui, panel);
 	Snapshot.Bind(Gui, panel);
 
@@ -421,11 +387,11 @@ void DragOdds() {
 
 void OnFrame() {
 	Mouse.Update();
-	if (Shown == Page::Declutter) {
+	if (Shown() == Page::Declutter) {
 		DragClutter();
-	} else if (Shown == Page::Rarity) {
+	} else if (Shown() == Page::Rarity) {
 		DragOdds();
-	} else if (Shown != Page::Drops) {
+	} else if (Shown() != Page::Drops) {
 		// no sliders
 	} else if (auto cfg = app::ReadSettings(); Multiplier.Drag(Gui, Mouse, cfg.extraTenths)) {
 		app::WriteSettings(cfg);
@@ -436,9 +402,7 @@ void OnFrame() {
 
 // Commands that only change what the panel shows.
 auto OnView(std::string_view command) -> bool {
-	for (const auto& tab : Tabs) {
-		if (command != tab.command) continue;
-		Shown = tab.page;
+	if (Tabs.OnCommand(Gui, command)) {
 		Mouse.Reset();
 		return true;
 	}
@@ -552,7 +516,20 @@ ui::PanelGroup Group {
 
 }
 
-auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings) -> bool {
+auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
+	Tabs.SetPanel(PageBox);
+	Tabs.AddSprites(TabPictures);
+	Borders.Add(ui::BorderStyle::Gold, TabBorder);
+	// Without these the tabs have no art, and Load() logs why.
+	(void)TabPictures.Load(Gui.context, resources, app::PluginId);
+	(void)Borders.Load(Gui.context, resources, app::PluginId);
+	const bool listening = Shoulders.Listen(Gui.context, input, [](int direction) {
+		if (!Group.IsOpen(0) || !Tabs.Step(Gui, direction)) return false;
+		Mouse.Reset();
+		Group.Update();
+		return true;
+	});
+	if (!listening) Gui.context->LogInfo("This D2RLoader cannot switch tabs with a controller.");
 	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame });
 }
 

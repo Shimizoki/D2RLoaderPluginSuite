@@ -31,10 +31,13 @@ constexpr int                   Left  = Frame.x + 110;
 constexpr int                   Width = Frame.width - 220;
 constexpr int                   Right = Left + Width;
 
-// The tabs stand on the box that has the content of the view.
+// The tabs stand on the box that has the content of the view, and share its width. Their last row is its top edge.
 constexpr ui::Box Content { Frame.x + 70, Frame.y + 224, Frame.width - 140, 1'208 };
-constexpr float   TabScale = 1.4F;
-constexpr int     TabY     = Content.y - ui::Scaled(ui::TabStrip::Height, TabScale);
+constexpr int     TabHeight  = 91;
+constexpr int     TabY       = Content.y - (TabHeight - 1);
+constexpr size_t  RewardsTab = 1, SettingsTab = 2; // the monsters are tab 0
+
+constexpr const char* ContentEdge = "[0.36,0.30,0.19,0.9]";
 
 constexpr int ScrollX     = Right - ui::scroll::Width;
 constexpr int ListRight   = ScrollX - 28; // the rows end here
@@ -77,15 +80,15 @@ constexpr ui::TextStyle Number { "$FontColorLightGold", "$MediumFontSize", "righ
 constexpr ui::TextStyle Small { "$FontColorWhite", "$SmallFontSize", "left" };
 constexpr ui::TextStyle Centered { "$FontColorWhite", "$SmallFontSize", "center" };
 
-// A dark box with a thin edge. The marker of the active tab is on its top edge.
+// A dark box with a thin edge. The top edge comes with the tabs, to be over the ones that are not chosen.
+auto ContentTop() -> std::string { return ui::Element("RectangleWidget", "ContentTop", ui::Fields(ui::Box { Content.x, Content.y, Content.width, 3 }).Raw("color", ContentEdge)); }
+
 void ContentBox(ui::PanelLayout& layout) {
 	const auto box = [&](const std::string& name, const ui::Box& at, const char* color) { layout.Add(ui::Element("RectangleWidget", name, ui::Fields(at).Raw("color", color))); };
-	constexpr const char* Edge = "[0.36,0.30,0.19,0.9]";
 	box("ContentBack", Content, "[0.02,0.02,0.02,0.6]");
-	box("ContentTop", { Content.x, Content.y, Content.width, 3 }, Edge);
-	box("ContentBottom", { Content.x, Content.y + Content.height - 3, Content.width, 3 }, Edge);
-	box("ContentLeft", { Content.x, Content.y, 3, Content.height }, Edge);
-	box("ContentRight", { Content.x + Content.width - 3, Content.y, 3, Content.height }, Edge);
+	box("ContentBottom", { Content.x, Content.y + Content.height - 3, Content.width, 3 }, ContentEdge);
+	box("ContentLeft", { Content.x, Content.y, 3, Content.height }, ContentEdge);
+	box("ContentRight", { Content.x + Content.width - 3, Content.y, 3, Content.height }, ContentEdge);
 }
 
 kc::Prefs Prefs; // UI thread only
@@ -131,50 +134,56 @@ auto RewardsOn() -> bool {
 	return Now.settings.rewards;
 }
 
-// With or without the Rewards tab.
-auto Tabs(bool rewards) -> ui::TabStrip {
-	std::vector<ui::Tab> tabs { { rewards ? "TabMonsters" : "TabMonstersOnly", "Monsters" } };
-	if (rewards) tabs.push_back({ "TabRewards", "Rewards" });
-	tabs.push_back({ rewards ? "TabSettings" : "TabSettingsOnly", "Settings" });
-	const int width = static_cast<int>(tabs.size()) * ui::Scaled(ui::TabStrip::Width, TabScale);
-	return { std::move(tabs), { (Frame.width - width) / 2, 0, TabScale } };
-}
-constexpr ui::Box TabPlace { Frame.x, TabY, Frame.width, ui::Scaled(ui::TabStrip::Height, TabScale) + 30 };
+ui::TabSprites TabPictures;
+ui::Bumpers    Shoulders; // of a controller
 
 // The same window and controls for all views. The widgets belong to one view each.
 struct Chrome {
-	Chrome(uint32_t seed, int scrollY, int scrollHeight)
+	// `tab` is the one of this view, which stays chosen.
+	Chrome(size_t tab, uint32_t seed, int scrollY, int scrollHeight)
 	    : window("Frame", Frame, Style, seed), close("Close", ui::SlotButton(Frame, Style, Frame.width - Style.mount.x)),
-	      scroll("Scroll", ScrollX, scrollY, scrollHeight) {}
+	      scroll("Scroll", ScrollX, scrollY, scrollHeight), own(tab) {
+		tabs.Choose({}, own);
+	}
 
 	// The window, the title and the tabs. The controls of the view go on top.
-	void Json(ui::PanelLayout& layout, size_t tab) const {
+	void Json(ui::PanelLayout& layout) const {
 		layout.Add(window.Json());
 		layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, "Monster Kill Counter", ui::TitleStyle));
 		layout.Add(close.Json());
 		ContentBox(layout);
-		// Both sets of tabs, because D2R keeps the layout that it has loaded. `tab` counts with the Rewards tab.
-		const bool rewards = RewardsOn();
-		layout.Add(placeAll.Json({ tabsAll.Json(tab) }, rewards));
-		layout.Add(placeTwo.Json({ tabsTwo.Json(tab == 0 ? 0 : 1) }, !rewards));
+		layout.Add(tabs.Json(TabPictures, { ContentTop() }));
 	}
 
 	void Bind(ui::WidgetHandle panel) {
 		window.Bind(Gui, panel);
 		close.Bind(Gui, panel);
-		tabsAll.Bind(Gui, panel);
-		tabsTwo.Bind(Gui, panel);
-		placeAll.Bind(Gui, panel);
-		placeTwo.Bind(Gui, panel);
+		(void)TabPictures.Make(); // only if it did not happen at startup
+		tabs.Bind(Gui, panel);
 		ShowTabs();
 		scroll.Bind(Gui, panel);
 		mouse.Reset();
 	}
 
+	// The Rewards tab is only there with rewards.
 	void ShowTabs() {
-		const bool rewards = RewardsOn();
-		placeAll.Show(Gui, rewards);
-		placeTwo.Show(Gui, !rewards);
+		tabs.SetShown(Gui, RewardsTab, RewardsOn());
+		tabs.Choose(Gui, own);
+	}
+
+	// The tab of a click. Nothing if the command is not from a tab.
+	auto PickTab(std::string_view command) -> std::optional<size_t> {
+		const auto picked = tabs.OnCommand(Gui, command);
+		if (picked) tabs.Choose(Gui, own); // the view of that tab shows it as chosen
+		return picked;
+	}
+
+	// The tab that is one to the left (-1) or right (+1) of the one of this view.
+	auto NextTab(int direction) -> std::optional<size_t> {
+		if (!tabs.Step(Gui, direction)) return std::nullopt;
+		const auto next = tabs.Chosen();
+		tabs.Choose(Gui, own);
+		return next;
 	}
 
 	// True if the player dragged the handle of the scrollbar.
@@ -185,10 +194,8 @@ struct Chrome {
 
 	ui::WindowImage window;
 	ui::CloseButton close;
-	ui::TabStrip    tabsAll = Tabs(true);
-	ui::TabStrip    tabsTwo = Tabs(false);
-	ui::Placeable   placeAll { "TabsAll", TabPlace };
-	ui::Placeable   placeTwo { "TabsTwo", TabPlace };
+	size_t          own;
+	ui::TabList     tabs { "Tabs", { "Monsters", "Rewards", "Settings" }, Content.x, TabY, Content.width, TabHeight };
 	ui::ScrollBar   scroll;
 	ui::Mouse       mouse;
 };
@@ -210,7 +217,7 @@ struct ZoneList {
 };
 
 struct MonsterView {
-	Chrome                   chrome { 3, MonsterRowY, MonsterRows * MonsterRow };
+	Chrome                   chrome { 0, 3, MonsterRowY, MonsterRows * MonsterRow };
 	ui::Dropdown             type { "Type", Left, FilterY, { "All types", "Normal", "Super Unique", "Boss" }, TypeWidth };
 	ui::Dropdown             act { "Act", Left + TypeWidth + Gap, FilterY, { "All acts", "Act I", "Act II", "Act III", "Act IV", "Act V" }, ActWidth };
 	std::vector<ZoneList>    zones;
@@ -247,7 +254,7 @@ struct RewardLine {
 };
 
 struct RewardView {
-	Chrome                  chrome { 4, RewardRowY, RewardRows * RewardRow };
+	Chrome                  chrome { RewardsTab, 4, RewardRowY, RewardRows * RewardRow };
 	ui::Dropdown            filter { "Filter", -240, Frame.y + 260, { "All rewards", "Incomplete", "Complete" }, 480 };
 	std::vector<RewardLine> lines;
 	ui::Label               status { "Status" };
@@ -276,7 +283,7 @@ auto MonsterLayout() -> std::string {
 	}
 
 	ui::PanelLayout layout("shimizoki-kill-counter/Monsters", "Close", Frame);
-	v.chrome.Json(layout, 0);
+	v.chrome.Json(layout);
 
 	const auto pair = [&](const char* name, const char* value, int x, int y) {
 		layout.Add(ui::TextBox(name, { x, y, 420, 40 }, "", Heading));
@@ -462,7 +469,7 @@ auto MonsterCommand(std::string_view command) -> bool {
 auto RewardLayout() -> std::string {
 	auto& v = *Rewards;
 	ui::PanelLayout layout("shimizoki-kill-counter/Rewards", "Close", Frame);
-	v.chrome.Json(layout, 1);
+	v.chrome.Json(layout);
 	for (const auto& line : v.lines) {
 		layout.Add(line.card.Json(Card(ListRight - Left, RewardRow - 8))); // hidden with its row
 		layout.Add(ui::TextBox("RewardName" + line.number, { Left + 28, line.y + 14, 760, 50 }, "", Heading));
@@ -632,7 +639,7 @@ constexpr auto InMore(int x) -> int { return x - Left; }
 auto DynamicBox(int row) -> ui::Checkbox { return { DynamicRows[row].command, InMore(CheckX), CheckY(MoreDynamic + row * SettingRow) }; }
 
 struct SettingsView {
-	Chrome        chrome { 5, MonstersY, SettingRow };
+	Chrome        chrome { SettingsTab, 5, MonstersY, SettingRow };
 	ui::Placeable more { "MoreRewards", { Left, RewardMoreY, Width, MoreHeight } };
 
 	ui::Dropdown open { "OpenStyle", ListX, ListY(MonstersY + SettingHead), { "Default", "Keep State", "Current Location" }, ListWidth };
@@ -654,7 +661,7 @@ struct ExcludesView {
 		for (int i = 0; i < EditorRows; ++i) lines.emplace_back("Line" + std::to_string(i));
 	}
 
-	Chrome                  chrome { 6, EditorY, EditorRows * EditorLine };
+	Chrome                  chrome { SettingsTab, 6, EditorY, EditorRows * EditorLine };
 	ui::Button              save { "SaveExcludes", "Save", { -ui::SmallButton.width - 20, ButtonY }, ui::SmallButton };
 	ui::Button              back { "Back", "Back", { 20, ButtonY }, ui::SmallButton };
 	ui::Label               title { "ExcludeTitle" }, status { "ExcludeStatus" };
@@ -673,7 +680,7 @@ constexpr size_t ExcludesIndex = 3;
 auto SettingsLayout() -> std::string {
 	auto&           v = *Settings;
 	ui::PanelLayout layout("shimizoki-kill-counter/Settings", "Close", Frame);
-	v.chrome.Json(layout, SettingsIndex);
+	v.chrome.Json(layout);
 
 	// A row is a card with its name. `left` and `top` are of the parent.
 	const auto row = [](std::vector<std::string>& to, const std::string& name, int left, int top, const char* text) {
@@ -808,7 +815,7 @@ void SettingsCommand(std::string_view command) {
 auto ExcludesLayout() -> std::string {
 	auto&           v = *Excludes;
 	ui::PanelLayout layout("shimizoki-kill-counter/Excludes", "Close", Frame);
-	v.chrome.Json(layout, SettingsIndex);
+	v.chrome.Json(layout);
 	layout.Add(ui::TextBox("ExcludeTitle", { Left, Frame.y + 244, Width, 50 }, "", Heading));
 	layout.Add(ui::TextBox("ExcludeHint", { Left, Frame.y + 296, Width, 44 }, "Ids, super unique names, shown names or row numbers, divided by commas.", Small));
 	layout.Add(ui::Element("RectangleWidget", "EditorBack", ui::Fields(ui::Box { Left, EditorY - 8, ListRight - Left, EditorRows * EditorLine + 16 }).Raw("color", "[0.03,0.03,0.03,0.85]")));
@@ -943,10 +950,24 @@ auto OpenView() -> Chrome* {
 	return Rewards && Group->IsOpen(1) ? &Rewards->chrome : nullptr;
 }
 
+// The same, and the settings, which have tabs but no list.
+auto OpenChrome() -> Chrome* {
+	if (Group && Group->IsOpen(SettingsIndex)) return &Settings->chrome;
+	return OpenView();
+}
+
+// A click on the tab of the open view does nothing.
+void ShowTab(size_t tab) {
+	const size_t view = tab == SettingsTab ? SettingsIndex : tab;
+	if ((tab != RewardsTab || RewardsOn()) && !Group->IsOpen(view)) Group->Show(view);
+}
+
 }
 
 auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* resources) -> bool {
+	(void)TabPictures.Load(context, resources, app::PluginId); // without it the tabs have no art, and it logs why
 	Excludes = std::make_unique<ExcludesView>();
+	Excludes->chrome.tabs.AddSprites(TabPictures); // all views have tabs of the same sizes
 	(void)Excludes->chrome.window.Load(context, resources, app::PluginId);
 	Monsters = std::make_unique<MonsterView>();
 	(void)Monsters->chrome.window.Load(context, resources, app::PluginId);
@@ -1004,6 +1025,17 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	});
 	// Nothing needs Apply.
 	Group = std::make_unique<ui::PanelGroup>(std::move(views), ui::PanelChanges { .has = [](bool) { return false; }, .apply = [] {}, .discard = [](bool) {}, .ask = [](bool) {} }, app::Dirty);
+	const bool listening = Shoulders.Listen(context, app::Input, [](int direction) {
+		// Not from the excludes, where the player types.
+		Chrome* chrome = OpenChrome();
+		if (chrome == nullptr || Group->IsOpen(ExcludesIndex)) return false;
+		const auto tab = chrome->NextTab(direction);
+		if (!tab) return false;
+		ShowTab(*tab);
+		Group->Update();
+		return true;
+	});
+	if (!listening) context->LogInfo("This D2RLoader cannot switch tabs with a controller.");
 	return Group->Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = nullptr, .inGame = app::IsInGame });
 }
 
@@ -1017,10 +1049,9 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 	if (!Group || event->target == nullptr || event->command == nullptr || std::strcmp(event->target, app::PluginId) != 0) return UiMessageAction::Continue;
 
 	const std::string_view command = event->command;
-	// A click on the tab of the open view does nothing.
-	if (command.starts_with("TabMonsters") || command == "TabRewards" || command.starts_with("TabSettings")) {
-		const size_t view = command.starts_with("TabMonsters") ? 0 : command == "TabRewards" ? 1 : SettingsIndex;
-		if ((command != "TabRewards" || RewardsOn()) && !Group->IsOpen(view)) Group->Show(view);
+	Chrome* chrome = OpenChrome();
+	if (const auto tab = chrome != nullptr ? chrome->PickTab(command) : std::nullopt) {
+		ShowTab(*tab);
 	} else if (!Group->OnCommand(command)) {
 		// The monsters and the rewards have a scrollbar.
 		if (Group->IsOpen(ExcludesIndex)) {
