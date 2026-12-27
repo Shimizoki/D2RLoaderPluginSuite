@@ -22,6 +22,7 @@ struct Values {
 	bool chests      = true;
 	bool findItem    = true;
 	bool quests      = false; // quest drops off by default
+	bool pluginRolls = false; // rolls that other plugins ask for, such as rewards
 	bool logRolls    = false; // diagnostic drop-log.tsv
 
 	std::vector<clutter::Rule> clutter; // in the order of the panel
@@ -75,6 +76,7 @@ inline auto Parse(std::string_view toml) -> Values {
 			else if (key == "chests") out.chests = ParseBool(val, out.chests);
 			else if (key == "find_item") out.findItem = ParseBool(val, out.findItem);
 			else if (key == "quests") out.quests = ParseBool(val, out.quests);
+			else if (key == "plugin_rolls") out.pluginRolls = ParseBool(val, out.pluginRolls);
 		} else if (section == "rarity") {
 				for (size_t i = 0; i < rarity::Count; ++i) {
 					if (key == rarity::Keys[i]) out.odds[i] = rarity::Clamp(static_cast<rarity::Kind>(i), ParseInt(val, out.odds[i]));
@@ -97,6 +99,7 @@ inline auto Format(const Values& values) -> std::string {
 	text += "chests = " + std::string(b(values.chests)) + "\n";
 	text += "find_item = " + std::string(b(values.findItem)) + "\n";
 	text += "quests = " + std::string(b(values.quests)) + "\n";
+	text += "plugin_rolls = " + std::string(b(values.pluginRolls)) + "\n";
 	text += "\n# Multipliers of the odds, in extra tenths: -10 = never, 0 = 1.0x, 10 = 2.0x, 1000 = always. The _percent lines are a chance.\n";
 	text += "[rarity]\n";
 	for (size_t i = 0; i < rarity::Count; ++i) text += std::string(rarity::Keys[i]) + " = " + std::to_string(rarity::Clamp(static_cast<rarity::Kind>(i), values.odds[i])) + "\n";

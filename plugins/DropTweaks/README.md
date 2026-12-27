@@ -10,7 +10,10 @@ Open the panel with **L** (rebindable in D2RLoader Controls) or the console comm
   (1.5x gives a 50% chance). Below 1x it is the chance to drop at all, and 0x drops nothing.
   It follows the source checkboxes, so quest drops stay unless you tick them.
 - **Choose what it applies to:** monsters, chests and objects (including breakables such as urns,
-  barrels and jars), Find Item, and quest drops (off by default).
+  barrels and jars), Find Item, quest drops (off by default), and plugin rewards (off by default).
+- **Plugin rewards** repeats the rolls that other plugins ask for, such as Kill Counter rewards. The extra rolls
+  come one frame later, as normal rolls: the items stay on the ground, and a plugin's changes to its own roll (such as
+  Kill Counter's removal of "no drop") do not apply to them. Below 1x these rolls are never blocked.
 - **Rarity and quality:** multiply the odds of unique, set, rare, magic, superior, broken,
   items from never to 100x, or Always, and set the chance of ethereal and socketed items. See below.
 - **Declutter:** set the chance to keep each kind of item, such as potions, scrolls, gold or any
@@ -53,6 +56,7 @@ monsters = true
 chests = true         # chests and objects
 find_item = true
 quests = false
+plugin_rolls = false  # rolls that other plugins ask for
 
 [rarity]              # extra tenths of odds: -10 = never, 10 = 2.0x, 1000 = always
 unique = 0

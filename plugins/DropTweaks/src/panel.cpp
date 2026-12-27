@@ -78,6 +78,7 @@ ui::Checkbox Monsters { "Monsters", 0, 170 };
 ui::Checkbox Chests { "Chests", Column, 170 };
 ui::Checkbox FindItem { "FindItem", 0, 250 };
 ui::Checkbox Quests { "Quests", Column, 250 };
+ui::Checkbox PluginRolls { "PluginRolls", 0, 330 };
 ui::Button   Reset { "Reset", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
 
 // Page 2: the odds. One row for each roll, with a heading above each group.
@@ -213,6 +214,8 @@ auto BuildLayout() -> std::string {
 	    ui::TextBox("FindItemText", { TextX, 250, 310, 66 }, "Find Item"),
 	    Quests.Json(),
 	    ui::TextBox("QuestsText", { Column + TextX, 250, 320, 66 }, "Quest Drops"),
+	    PluginRolls.Json(),
+	    ui::TextBox("PluginRollsText", { TextX, 330, InnerWidth - TextX, 66 }, "Plugin Rewards"),
 	    Reset.Json(),
 	}));
 
@@ -265,8 +268,9 @@ void RefreshDrops(const settings::Values& cfg, const app::Stats& stats) {
 	Chests.Set(Gui, cfg.chests);
 	FindItem.Set(Gui, cfg.findItem);
 	Quests.Set(Gui, cfg.quests);
+	PluginRolls.Set(Gui, cfg.pluginRolls);
 	const auto def = settings::Defaults();
-	Reset.SetEnabled(Gui, cfg.extraTenths != def.extraTenths || cfg.monsters != def.monsters || cfg.chests != def.chests || cfg.findItem != def.findItem || cfg.quests != def.quests);
+	Reset.SetEnabled(Gui, cfg.extraTenths != def.extraTenths || cfg.monsters != def.monsters || cfg.chests != def.chests || cfg.findItem != def.findItem || cfg.quests != def.quests || cfg.pluginRolls != def.pluginRolls);
 
 	if (cfg.extraTenths < 0) {
 		Status.Set(Gui, "Drops blocked: " + std::to_string(stats.blocked));
@@ -343,7 +347,7 @@ void Bind(ui::WidgetHandle panel) {
 
 	DropsPage.Bind(Gui, panel);
 	Multiplier.Bind(Gui, panel);
-	for (auto* box : { &Monsters, &Chests, &FindItem, &Quests }) box->Bind(Gui, panel);
+	for (auto* box : { &Monsters, &Chests, &FindItem, &Quests, &PluginRolls }) box->Bind(Gui, panel);
 	Reset.Bind(Gui, panel);
 
 	RarityPage.Bind(Gui, panel);
@@ -506,6 +510,7 @@ auto OnSetting(std::string_view command) -> bool {
 	else if (command == "Chests") cfg.chests = !cfg.chests;
 	else if (command == "FindItem") cfg.findItem = !cfg.findItem;
 	else if (command == "Quests") cfg.quests = !cfg.quests;
+	else if (command == "PluginRolls") cfg.pluginRolls = !cfg.pluginRolls;
 	else if (command == "LogRolls") cfg.logRolls = !cfg.logRolls;
 	else if (command == "Reset") {
 		auto       rules = std::move(cfg.clutter); // the other pages have their own buttons
