@@ -21,7 +21,8 @@ public:
 	static constexpr int Height     = 56;
 	static constexpr int ListHeight = 600;
 
-	Dropdown(std::string name, int x, int y, std::vector<std::string> items);
+	// The closed box can be narrower than the one of the Options menu, which is the default.
+	Dropdown(std::string name, int x, int y, std::vector<std::string> items, int width = Width);
 
 	void SetItems(std::vector<std::string> items); // before Json()
 	auto Json() const -> std::string;

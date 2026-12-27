@@ -16,6 +16,8 @@ public:
 	auto Json() const -> std::string;
 	void Bind(const Ui& ui, WidgetHandle panel);
 
+	auto Checked(const Ui& ui, bool fallback) const -> bool; // the state on the screen
+
 	// D2R changes the box on a click, so this compares it with the value every time.
 	void Set(const Ui& ui, bool value) const;
 

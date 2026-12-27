@@ -443,6 +443,14 @@ static void Scrollbars(D2RL::WidgetService service) {
 	CHECK(Taken().empty());
 }
 
+void ScrollPositions() {
+	namespace scroll = ui::scroll;
+	CHECK(scroll::Max(10, 15) == 0 && scroll::Max(500, 15) == 485);
+	CHECK(scroll::ThumbY(0, 485, 700) == 0 && scroll::ThumbY(485, 485, 700) == 700 && scroll::ThumbY(3, 0, 700) == 0);
+	CHECK(scroll::FirstAt(-40, 485, 700) == 0 && scroll::FirstAt(350, 100, 700) == 50 && scroll::FirstAt(900, 485, 700) == 485);
+	CHECK(scroll::FirstAt(10, 485, 0) == 0);
+}
+
 int main() {
 	auto          service = Fake();
 	PluginContext context {};
@@ -454,6 +462,7 @@ int main() {
 	Sliders(gui);
 	SmallControls(gui);
 	State();
+	ScrollPositions();
 	Groups(service);
 	Scrollbars(service);
 

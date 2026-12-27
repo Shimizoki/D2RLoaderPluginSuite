@@ -26,5 +26,8 @@
 #include "mouse.hpp"
 #include "panel_group.hpp"
 #include "placeable.hpp"
+#include "scroll_bar.hpp"
 #include "slider.hpp"
+#include "sort_arrows.hpp"
+#include "tabs.hpp"
 #include "ui.hpp"

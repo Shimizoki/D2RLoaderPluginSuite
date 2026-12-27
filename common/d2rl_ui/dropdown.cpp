@@ -4,7 +4,7 @@
 
 namespace d2rl_ui {
 
-Dropdown::Dropdown(std::string name, int x, int y, std::vector<std::string> items) : name_(std::move(name)), box_ { x, y, Width, Height }, items_(std::move(items)) {}
+Dropdown::Dropdown(std::string name, int x, int y, std::vector<std::string> items, int width) : name_(std::move(name)), box_ { x, y, width, Height }, items_(std::move(items)) {}
 
 void Dropdown::SetItems(std::vector<std::string> items) { items_ = std::move(items); }
 
@@ -13,7 +13,7 @@ auto Dropdown::Json() const -> std::string {
 	for (const auto& item : items_) states.push_back(Quote(item));
 	return Element("DropdownListWidget", name_,
 	    Fields(box_)
-	        .Raw("background/rect", Fields::Json({ 0, 0, Width, Height }))
+	        .Raw("background/rect", Fields::Json({ 0, 0, box_.width, Height }))
 	        .Raw("background/leftCapOffset", R"({"x":0,"y":0})")
 	        .Raw("background/rightCapOffset", R"({"x":0,"y":0})")
 	        .Int("pressedFrame", 1)
@@ -44,7 +44,7 @@ void Dropdown::Update(const Ui& ui) {
 	const WidgetHandle        list = OpenList(ui);
 	D2RL::Widgets::ScreenRect box {};
 	if (list == NoItem) scrollbar_.Restore(ui);
-	else if (ui.widgets->getWidgetScreenRect(ui.context, widget_, &box) == Ok) scrollbar_.Correct(ui, list, box, box.width / Width);
+	else if (ui.widgets->getWidgetScreenRect(ui.context, widget_, &box) == Ok) scrollbar_.Correct(ui, list, box, box.width / static_cast<float>(box_.width));
 }
 
 void Dropdown::Closed(const Ui& ui) { scrollbar_.Restore(ui); }
@@ -57,7 +57,7 @@ auto Dropdown::MouseOnList(const Ui& ui, const Mouse& mouse) const -> bool {
 	const auto point = mouse.Position(ui);
 	if (!point) return false;
 	const float bottom = box.y + box.height;
-	return point->x >= box.x && point->x < box.x + box.width && point->y >= bottom && point->y < bottom + ListHeight * box.width / Width;
+	return point->x >= box.x && point->x < box.x + box.width && point->y >= bottom && point->y < bottom + ListHeight * box.width / static_cast<float>(box_.width);
 }
 
 auto Dropdown::OpenList(const Ui& ui) -> WidgetHandle {

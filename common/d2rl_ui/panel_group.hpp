@@ -26,6 +26,7 @@ struct PanelView {
 	std::function<void()>                                     refresh; // once a second, and after every change
 	std::function<void()>                                     frame;   // in every UI update, for the mouse. Can be empty
 	std::function<void()>                                     closed;  // after every close. Can be empty
+	bool textEntry = false; // the panel has a text box: no hotkeys while it has the focus
 };
 
 // Changes that need Apply. They belong to the first view. `open` tells if that view is open now.

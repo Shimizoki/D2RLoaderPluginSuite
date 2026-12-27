@@ -25,6 +25,11 @@ auto Checkbox::Json() const -> std::string {
 
 void Checkbox::Bind(const Ui& ui, WidgetHandle panel) { widget_ = ui.Connect(panel, name_); }
 
+auto Checkbox::Checked(const Ui& ui, bool fallback) const -> bool {
+	bool shown = false;
+	return ui.widgets->getToggleState(ui.context, widget_, &shown) == Ok ? shown : fallback;
+}
+
 void Checkbox::Set(const Ui& ui, bool value) const {
 	bool shown = false;
 	if (ui.widgets->getToggleState(ui.context, widget_, &shown) == Ok && shown != value) (void)ui.widgets->setToggleState(ui.context, widget_, value);
