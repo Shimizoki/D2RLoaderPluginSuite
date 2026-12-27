@@ -17,7 +17,7 @@ With **I Hate TOMLs** installed, the gear of a plugin in its menu opens the plug
 ## Requirements
 
 - D2RLoader 1.4.2 or newer.
-- D2R 3.4.0 (build 95032). Parts that use game addresses are tied to this build; see [CLAUDE.md](CLAUDE.md).
+- D2R 3.4.0 (build 95032). Parts that use game addresses are tied to this build.
 - To build: Windows, Visual Studio 2022, CMake 3.29 or newer, and the D2RLoader Plugin SDK 0.6.0 in
   `../PluginSDK/SDK-0.6.0/` (or set `D2RL_SDK_DIR`).
 
