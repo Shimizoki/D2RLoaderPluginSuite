@@ -60,6 +60,21 @@ auto CanRead(const D2RL::PluginContext* context, const D2RL::ResourceService* re
 	return false;
 }
 
+// Calls `callback` on the UI thread when the client has started and the game's archives are open, so that the art can
+// be made before a panel needs it. If this cannot be registered, the art is made on first use.
+void AtStartup(const D2RL::PluginContext* context, D2RL::Lifecycle::StartupCallback callback, void* userData) {
+	const D2RL::LifecycleService* lifecycle = nullptr;
+	if (context->QueryService(&lifecycle) != D2RL::ServiceQueryResult::Success
+	    || !D2RL::HasLifecycleServiceField(lifecycle, D2RL::LifecycleServiceRegisterStartupListenerFieldEnd) || lifecycle->registerStartupListener == nullptr) {
+		return;
+	}
+	const D2RL::Lifecycle::StartupListener listener { .structSize = D2RL::Lifecycle::StartupListenerSize, .callback = callback, .userData = userData };
+	D2RL::Lifecycle::ListenerHandle        handle = D2RL::Lifecycle::InvalidHandle; // D2RLoader removes it on unload
+	if (lifecycle->registerStartupListener(context, &listener, &handle) != D2RL::Lifecycle::Result::Success) {
+		context->LogWarn("Windows: could not register for the end of startup. The art is made on first use.");
+	}
+}
+
 }
 
 auto Windows::Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const char* pluginId) -> bool {
@@ -107,8 +122,16 @@ WindowImage::WindowImage(std::string name, const Box& box, const FrameStyle& sty
 
 auto WindowImage::Json() const -> std::string { return Element("ImageWidget", name_, Fields(box_).Text("filename", R"(PANEL\Modals\Modal_BG_XL)")); }
 
+auto WindowImage::Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const char* pluginId) -> bool {
+	if (!windows_.Load(context, resources, pluginId)) return false;
+	AtStartup(context, [](const D2RL::PluginContext*, const D2RL::Lifecycle::StartupEvent*, void* self) noexcept { (void)static_cast<WindowImage*>(self)->Make(); }, this);
+	return true;
+}
+
+auto WindowImage::Make() -> std::string { return windows_.Sprite(box_.width, box_.height, seed_, slots_); }
+
 void WindowImage::Bind(const Ui& ui, WidgetHandle panel) {
-	const std::string sprite = windows_.Sprite(box_.width, box_.height, seed_, slots_);
+	const std::string sprite = Make();
 	if (sprite.empty()) return; // the log says why
 	const D2RL::Widgets::Rect rect { box_.x, box_.y, box_.width, box_.height };
 	if (ui.widgets->setImageSprite(ui.context, ui.Find(panel, name_), sprite.c_str(), &rect) != Ok) ui.context->LogWarn(("Could not show the window of " + name_ + ".").c_str());
@@ -119,24 +142,29 @@ void ArtPiece::Load(const D2RL::PluginContext* context, const D2RL::ResourceServ
 	context_   = context;
 	resources_ = resources;
 	id_        = pluginId;
+	AtStartup(context, [](const D2RL::PluginContext*, const D2RL::Lifecycle::StartupEvent*, void* self) noexcept { (void)static_cast<ArtPiece*>(self)->Make(); }, this);
 }
 
 auto ArtPiece::Json() const -> std::string { return Element("ImageWidget", name_, Fields(box_).Text("filename", R"(PANEL\Waypoints\Waypoints_Base)").Bool("visible", false)); }
 
-void ArtPiece::Bind(const Ui& ui, WidgetHandle panel) {
+auto ArtPiece::Make() -> bool {
 	if (sprite_.empty()) {
-		if (context_ == nullptr) return;
+		if (context_ == nullptr) return false;
 		const Bitmap art = DecodeSprite(ReadFile(context_, resources_, art_));
 		if (left_ < 0 || top_ < 0 || left_ + box_.width > art.width || top_ + box_.height > art.height) {
 			context_->LogError((std::string("Windows: the game's ") + art_ + " could not be read, or is smaller than this plugin expects.").c_str());
-			return;
+			return false;
 		}
 		Bitmap piece(box_.width, box_.height);
 		for (int y = 0; y < piece.height; ++y) std::memcpy(piece.At(0, y), art.At(left_, top_ + y), static_cast<size_t>(piece.width) * 4);
 		const std::string file = name_ + "_" + std::to_string(left_) + "_" + std::to_string(top_) + "_" + std::to_string(box_.width) + "x" + std::to_string(box_.height);
 		sprite_                = Register(context_, resources_, id_, file, piece);
-		if (sprite_.empty()) return;
 	}
+	return !sprite_.empty();
+}
+
+void ArtPiece::Bind(const Ui& ui, WidgetHandle panel) {
+	if (!Make()) return; // the log says why
 	const D2RL::Widgets::Rect rect { box_.x, box_.y, box_.width, box_.height };
 	const WidgetHandle        widget = ui.Find(panel, name_);
 	if (ui.widgets->setImageSprite(ui.context, widget, sprite_.c_str(), &rect) != Ok || ui.widgets->setWidgetVisible(ui.context, widget, true) != Ok) {

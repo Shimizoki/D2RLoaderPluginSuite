@@ -1,6 +1,7 @@
 // Windows of any size in the look of the game, as sprites for a layout. The art is read from the player's own game
-// files at run time; a plugin ships none of it. The game opens its archives after the plugins load, so the art is read
-// on first use, not in Load.
+// files at run time; a plugin ships none of it. The game opens its archives after the plugins load, so the art is not
+// read in Load. WindowImage and ArtPiece make theirs when the client has started (the title screen), and on first use if
+// that did not work. Windows alone reads on first use.
 //
 //   d2rl_ui::Windows windows;                                // or windows { d2rl_ui::frames::ModalNoTitle }
 //   windows.Load(context, resources, PluginId);            // once, when the plugin loads
@@ -56,16 +57,18 @@ private:
 auto SlotButton(const Box& window, const FrameStyle& style, int middle) -> Position;
 
 // The window behind a panel, as a control. It is the game's titled modal, stretched, until the built one replaces it on
-// the first open. It needs WidgetServiceSetImageSpriteFieldEnd.
+// the first open. It needs WidgetServiceSetImageSpriteFieldEnd. It must not move after Load.
 class WindowImage {
 public:
 	WindowImage(std::string name, const Box& box, const FrameStyle& style, uint32_t seed, std::vector<int> slots = {});
 
-	auto Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const char* pluginId) -> bool { return windows_.Load(context, resources, pluginId); }
+	auto Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const char* pluginId) -> bool;
 	auto Json() const -> std::string;
 	void Bind(const Ui& ui, WidgetHandle panel); // call this after every open
 
 private:
+	auto Make() -> std::string; // the sprite of this window, built once
+
 	std::string      name_;
 	Box              box_;
 	uint32_t         seed_;
@@ -75,7 +78,8 @@ private:
 
 // A rectangle cut out of one of the game's pictures at run time, to use a part of a frame on a different one. `box` is
 // where it goes and how large it is, and `left` and `top` are its place in the picture. It is hidden until Bind() has
-// made it, and stays so if that is not possible. It needs WidgetServiceSetImageSpriteFieldEnd.
+// made it, and stays so if that is not possible. It needs WidgetServiceSetImageSpriteFieldEnd. It must not move after
+// Load.
 class ArtPiece {
 public:
 	ArtPiece(std::string name, const Box& box, const char* art, int left, int top) : name_(std::move(name)), box_(box), art_(art), left_(left), top_(top) {}
@@ -85,6 +89,8 @@ public:
 	void Bind(const Ui& ui, WidgetHandle panel); // call this after every open
 
 private:
+	auto Make() -> bool; // cuts and registers the piece, once
+
 	const D2RL::PluginContext*   context_   = nullptr;
 	const D2RL::ResourceService* resources_ = nullptr;
 	std::string                  id_;
