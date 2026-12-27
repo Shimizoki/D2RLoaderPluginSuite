@@ -69,6 +69,7 @@ public:
 	auto Json() const -> std::string;
 	void Bind(const Ui& ui, WidgetHandle panel);
 	void Set(const Ui& ui, int value);
+	void SetRange(const Range& range); // the next Set() moves the handle
 
 	// Handles a click on an arrow. Returns false if the command is not from this slider.
 	auto OnCommand(std::string_view command, int& value) const -> bool;
