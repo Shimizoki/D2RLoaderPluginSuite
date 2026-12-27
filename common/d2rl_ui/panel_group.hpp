@@ -61,6 +61,7 @@ public:
 	auto UpdateLayouts() -> bool;
 
 	auto Toggle() -> bool;    // for the hotkey
+	auto Reveal() -> bool;    // opens, and leaves an open panel as it is
 	void Show(size_t view);   // goes to a different view and keeps the changes
 	void Update();            // shows new values in the next UI update
 	auto IsOpen(size_t view) const -> bool;

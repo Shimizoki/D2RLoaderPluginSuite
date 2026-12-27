@@ -23,6 +23,7 @@ inline constexpr char PluginId[] = "shimizoki-kill-counter";
 inline d2rl_validate::Plugin Check { "Kill Counter" };
 
 inline const D2RL::PanelService*        Panels    = nullptr;
+inline const D2RL::InputService*        Input     = nullptr;
 inline const D2RL::ThreadService*       Threads   = nullptr;
 inline const D2RL::UnitService*         Units     = nullptr;
 inline const D2RL::InventoryService*    Inventory = nullptr;
@@ -35,6 +36,9 @@ inline ui::Ui                           Gui;
 inline D2RL::CoreExports::IsInGameFn IsInGame = nullptr;
 
 inline std::atomic_bool Dirty = false; // the open panel must show new values
+
+// Builds the monster list again after a change of the settings. UI thread only.
+inline void (*Rebuild)(const D2RL::PluginContext*) = nullptr;
 
 // Everything below is behind Lock. Do not call D2RLoader while you hold it.
 struct State {

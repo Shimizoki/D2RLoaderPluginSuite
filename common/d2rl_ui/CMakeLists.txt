@@ -12,6 +12,7 @@ add_library(d2rl_ui STATIC
 	panel_group.cpp
 	placeable.cpp
 	scroll_bar.cpp
+	settings_menu.cpp
 	slider.cpp
 	sort_arrows.cpp
 	tabs.cpp

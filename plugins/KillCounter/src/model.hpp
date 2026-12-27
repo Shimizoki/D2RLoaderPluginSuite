@@ -454,4 +454,44 @@ inline auto ParseSettings(std::string_view text) -> Settings {
 	return settings;
 }
 
+// A list of names as the panel shows and takes it: divided by commas or new lines.
+inline auto ParseNames(std::string_view text) -> std::vector<std::string> {
+	std::vector<std::string> names;
+	std::string              name;
+	const auto               end = [&] {
+		auto clean = Lower(Trim(name));
+		if (!clean.empty() && std::find(names.begin(), names.end(), clean) == names.end()) names.push_back(std::move(clean));
+		name.clear();
+	};
+	for (const char c : text) {
+		if (c == ',' || c == '\n' || c == '\r') end();
+		else if (c != '"' && c != '\\' && c != ']') name += c; // these would break the config file
+	}
+	end();
+	return names;
+}
+
+inline auto JoinNames(const std::vector<std::string>& names) -> std::string {
+	std::string text;
+	for (const auto& name : names) text += (text.empty() ? "" : ", ") + name;
+	return text;
+}
+
+// The whole config file, for what the panel saves.
+inline auto FormatSettings(const Settings& settings) -> std::string {
+	const auto list = [](const std::vector<std::string>& names) {
+		std::string text = "[";
+		for (size_t i = 0; i < names.size(); ++i) text += (i == 0 ? "\n\t\"" : i % 8 == 0 ? ",\n\t\"" : ", \"") + names[i] + "\"";
+		return text + (names.empty() ? "]" : "\n]");
+	};
+	std::string text = "# The panel key is set in the Controls menu of D2RLoader. It has none by default.\n";
+	text += "# The panel writes this file. These settings are in its Settings tab.\n[kill_counter]\n";
+	text += std::string("rewards_enabled = ") + (settings.rewards ? "true" : "false") + "\n";
+	text += "# Monsters with no dynamic repeatable reward, because they cannot be killed again and again.\n";
+	text += "dynamic_repeatable_exclude = " + list(settings.noRepeat) + "\n";
+	text += "# Monsters that are not counted: MonStats Id, superunique name, shown name, or row number.\n";
+	text += "excluded_monsters = " + list(settings.excluded) + "\n";
+	return text;
+}
+
 }

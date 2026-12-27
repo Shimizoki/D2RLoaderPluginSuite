@@ -75,6 +75,13 @@ auto PanelGroup::Toggle() -> bool {
 	return Open(0, false);
 }
 
+auto PanelGroup::Reveal() -> bool {
+	for (size_t i = 0; i < views_.size(); ++i) {
+		if (IsOpen(i)) return true;
+	}
+	return Toggle();
+}
+
 void PanelGroup::Show(size_t view) {
 	next_ = view;
 	QueueFrame();

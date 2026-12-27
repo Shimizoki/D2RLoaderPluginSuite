@@ -15,6 +15,8 @@
 
 #include <string>
 
+#include <d2rl_ui/settings_menu.hpp>
+
 namespace {
 
 using namespace app;
@@ -215,7 +217,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		.structSize       = D2RL::Input::ActionRegistrationSize,
 		.logicalId        = "toggle-panel",
 		.displayName      = "Drop Tweaks",
-		.category         = "Drop Tweaks",
+		.category         = "Shimizoki Suite",
 		.defaultPrimary   = { .key = D2RL::Input::Key::L },
 		.defaultSecondary = { .key = D2RL::Input::Key::None },
 		.callback         = OnHotkey,
@@ -226,8 +228,9 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	}
 
 	(void)context->RegisterConsoleCommand("droplog", OnLogConsole, "Show what Drop Tweaks counted since the start.");
+	d2rl_ui::settings_menu::Start(context, [] { (void)drop_panel::Reveal(); });
 	context->LogInfo("Drop Tweaks loaded.");
 	return context->RegisterConsoleCommand("drops", OnPanelConsole, "Open or close the Drop Tweaks panel.");
 }
 
-D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept {}
+D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept { d2rl_ui::settings_menu::Stop(); }

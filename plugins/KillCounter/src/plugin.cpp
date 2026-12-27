@@ -12,6 +12,8 @@
 #include <memory>
 #include <string>
 
+#include <d2rl_ui/settings_menu.hpp>
+
 namespace {
 
 using namespace app;
@@ -203,7 +205,6 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	const D2RL::WidgetService*      widgets   = nullptr;
 	const D2RL::ResourceService*    resources = nullptr;
 	const D2RL::SharedEventService* events    = nullptr;
-	const D2RL::InputService*       input     = nullptr;
 	const D2RL::LifecycleService*   lifecycle = nullptr;
 
 	Check.Export(IsInGame, D2RL::CoreExports::CoreDllName, D2RL::CoreExports::IsInGameInfo.name);
@@ -212,7 +213,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Check.Service(context, Threads, D2RL::ThreadServiceRunOnUiThreadAfterFieldEnd, "thread service");
 	Check.Service(context, resources, d2rl_validate::ResourceFields, "resource service");
 	Check.Service(context, events, D2RL::SharedEventServiceRequiredSize, "event service");
-	Check.Service(context, input, D2RL::InputServiceRequiredSize, "input service");
+	Check.Service(context, app::Input, D2RL::InputServiceEndTextSessionFieldEnd, "input service");
 	Check.Service(context, lifecycle, D2RL::LifecycleServiceRequiredSize, "lifecycle service");
 	Check.Service(context, Units, D2RL::UnitServiceRequiredSize, "unit service");
 	Check.Service(context, Inventory, D2RL::InventoryServiceGroundItemsFieldEnd, "inventory service");
@@ -223,18 +224,14 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Check.OptionalService(context, Strings, D2RL::LocalizationServiceRequiredSize, "This D2RLoader has no localization service, so the names are the ids of the tables.");
 	if (!Check.Passed(context)) return false;
 
-	Gui = { context, widgets, PluginId };
+	Gui     = { context, widgets, PluginId };
+	Rebuild = OnChecked;
 	if (!Gui.Usable()) return Fail(context, "widget functions.");
 	ReadSettings(context);
 	AddFiles();
 	if (!Check.Watch(context, { lifecycle, Threads, resources }, IsInGame, OnChecked)) return Fail(context, "table listener.");
 
-	bool withRewards = true;
-	{
-		const std::scoped_lock guard(Lock);
-		withRewards = Now.settings.rewards;
-	}
-	if (!panel::Register(context, resources, withRewards)) return Fail(context, "panel.");
+	if (!panel::Register(context, resources)) return Fail(context, "panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {
 		.structSize = D2RL::SharedEvents::UiMessageListenerSize,
@@ -252,26 +249,27 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		.events     = static_cast<uint32_t>(D2RL::Input::InputEventMask::Wheel),
 		.callback   = panel::OnWheel,
 	};
-	if (!D2RL::HasInputServiceField(input, D2RL::InputServiceRegisterInputListenerFieldEnd) || input->registerInputListener(context, &wheel, &wheelHandle) != D2RL::Input::Result::Success) {
+	if (!D2RL::HasInputServiceField(app::Input, D2RL::InputServiceRegisterInputListenerFieldEnd) || app::Input->registerInputListener(context, &wheel, &wheelHandle) != D2RL::Input::Result::Success) {
 		context->LogWarn("Could not use the mouse wheel. Scroll the lists with the scrollbar.");
 	}
 
 	const D2RL::Input::ActionRegistration action {
 		.structSize       = D2RL::Input::ActionRegistrationSize,
 		.logicalId        = "toggle-panel",
-		.displayName      = "Toggle Kill Counter",
-		.category         = "Kill Counter",
+		.displayName      = "Kill Counter",
+		.category         = "Shimizoki Suite",
 		.defaultPrimary   = { .key = D2RL::Input::Key::None },
 		.defaultSecondary = { .key = D2RL::Input::Key::None },
 		.callback         = OnHotkey,
 	};
 	D2RL::Input::ActionHandle actionHandle = D2RL::Input::InvalidHandle;
-	if (input->registerAction(context, &action, &actionHandle) != D2RL::Input::Result::Success) context->LogWarn("Could not register the hotkey. Use the console command killcounter.");
+	if (app::Input->registerAction(context, &action, &actionHandle) != D2RL::Input::Result::Success) context->LogWarn("Could not register the hotkey. Use the console command killcounter.");
 
 	(void)context->RegisterConsoleCommand("killcounter", OnPanelCommand, "Open or close the Kill Counter panel.");
 	(void)context->RegisterConsoleCommand("killcounts", OnCountsCommand, "Print the kills and deaths of each difficulty.");
+	d2rl_ui::settings_menu::Start(context, [] { (void)panel::Reveal(); });
 	context->LogInfo("Kill Counter loaded.");
 	return true;
 }
 
-D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept {}
+D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept { d2rl_ui::settings_menu::Stop(); }

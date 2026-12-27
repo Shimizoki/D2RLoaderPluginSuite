@@ -1,5 +1,6 @@
 #include "panel.hpp"
 
+#include "editor.hpp"
 #include "prefs.hpp"
 #include "rewards.hpp"
 
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -52,11 +54,23 @@ constexpr int ZoneX     = Left + TypeWidth + ActWidth + 2 * Gap;
 constexpr int ZoneWidth = Right - ZoneX;
 constexpr int ColumnY   = Frame.y + 495;
 
-constexpr int SettingRows = 5;
-constexpr int SettingY    = Frame.y + 260;
-constexpr int SettingRow  = 112;
-constexpr int SectionY    = SettingY + SettingRows * SettingRow + 30; // the heading of the dynamic rewards
-constexpr int ListWidth   = 440; // of the dropdowns of the settings
+// The settings are in two groups. A heading and a row have these heights.
+constexpr int SettingHead = 48;
+constexpr int SettingRow  = 90;
+constexpr int SettingCard = SettingRow - 10;
+constexpr int MonstersY   = Frame.y + 244;
+constexpr int RewardsY    = MonstersY + SettingHead + 3 * SettingRow + 4;
+constexpr int RewardMoreY = RewardsY + SettingHead + SettingRow; // hidden without rewards
+constexpr int ButtonY     = Frame.y + 1'310; // the buttons at the bottom of the excludes
+
+// The text of the excludes.
+constexpr int    EditorRows    = 19;
+constexpr int    EditorLine    = 46;
+constexpr int    EditorY       = Frame.y + 356;
+constexpr int    EditorWidth   = ListRight - Left - 40;
+constexpr size_t EditorColumns = 72;
+constexpr int    CharWidth     = 16; // about, to put the cursor at a click
+constexpr int    ListWidth     = 440; // of the dropdowns of the settings
 
 constexpr ui::TextStyle Heading { "$FontColorGoldYellow", "$MediumFontSize", "left" };
 constexpr ui::TextStyle Number { "$FontColorLightGold", "$MediumFontSize", "right" };
@@ -74,7 +88,6 @@ void ContentBox(ui::PanelLayout& layout) {
 	box("ContentRight", { Content.x + Content.width - 3, Content.y, 3, Content.height }, Edge);
 }
 
-bool      HasRewards = true;
 kc::Prefs Prefs; // UI thread only
 bool      PrefsRead = false;
 
@@ -113,18 +126,26 @@ auto Card(int width, int height) -> std::vector<std::string> {
 	return parts;
 }
 
-auto TabList() -> std::vector<ui::Tab> {
-	std::vector<ui::Tab> tabs { { "TabMonsters", "Monsters" } };
-	if (HasRewards) tabs.push_back({ "TabRewards", "Rewards" });
-	tabs.push_back({ "TabSettings", "Settings" });
-	return tabs;
+auto RewardsOn() -> bool {
+	const std::scoped_lock guard(Lock);
+	return Now.settings.rewards;
 }
+
+// With or without the Rewards tab.
+auto Tabs(bool rewards) -> ui::TabStrip {
+	std::vector<ui::Tab> tabs { { rewards ? "TabMonsters" : "TabMonstersOnly", "Monsters" } };
+	if (rewards) tabs.push_back({ "TabRewards", "Rewards" });
+	tabs.push_back({ rewards ? "TabSettings" : "TabSettingsOnly", "Settings" });
+	const int width = static_cast<int>(tabs.size()) * ui::Scaled(ui::TabStrip::Width, TabScale);
+	return { std::move(tabs), { (Frame.width - width) / 2, 0, TabScale } };
+}
+constexpr ui::Box TabPlace { Frame.x, TabY, Frame.width, ui::Scaled(ui::TabStrip::Height, TabScale) + 30 };
 
 // The same window and controls for all views. The widgets belong to one view each.
 struct Chrome {
 	Chrome(uint32_t seed, int scrollY, int scrollHeight)
 	    : window("Frame", Frame, Style, seed), close("Close", ui::SlotButton(Frame, Style, Frame.width - Style.mount.x)),
-	      tabs(TabList(), { -static_cast<int>(TabList().size()) * ui::Scaled(ui::TabStrip::Width, TabScale) / 2, TabY, TabScale }), scroll("Scroll", ScrollX, scrollY, scrollHeight) {}
+	      scroll("Scroll", ScrollX, scrollY, scrollHeight) {}
 
 	// The window, the title and the tabs. The controls of the view go on top.
 	void Json(ui::PanelLayout& layout, size_t tab) const {
@@ -132,15 +153,28 @@ struct Chrome {
 		layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, "Monster Kill Counter", ui::TitleStyle));
 		layout.Add(close.Json());
 		ContentBox(layout);
-		layout.Add(tabs.Json(tab));
+		// Both sets of tabs, because D2R keeps the layout that it has loaded. `tab` counts with the Rewards tab.
+		const bool rewards = RewardsOn();
+		layout.Add(placeAll.Json({ tabsAll.Json(tab) }, rewards));
+		layout.Add(placeTwo.Json({ tabsTwo.Json(tab == 0 ? 0 : 1) }, !rewards));
 	}
 
-	void Bind(ui::WidgetHandle panel, bool scrolls = true) {
+	void Bind(ui::WidgetHandle panel) {
 		window.Bind(Gui, panel);
 		close.Bind(Gui, panel);
-		tabs.Bind(Gui, panel);
-		if (scrolls) scroll.Bind(Gui, panel);
+		tabsAll.Bind(Gui, panel);
+		tabsTwo.Bind(Gui, panel);
+		placeAll.Bind(Gui, panel);
+		placeTwo.Bind(Gui, panel);
+		ShowTabs();
+		scroll.Bind(Gui, panel);
 		mouse.Reset();
+	}
+
+	void ShowTabs() {
+		const bool rewards = RewardsOn();
+		placeAll.Show(Gui, rewards);
+		placeTwo.Show(Gui, !rewards);
 	}
 
 	// True if the player dragged the handle of the scrollbar.
@@ -151,7 +185,10 @@ struct Chrome {
 
 	ui::WindowImage window;
 	ui::CloseButton close;
-	ui::TabStrip    tabs;
+	ui::TabStrip    tabsAll = Tabs(true);
+	ui::TabStrip    tabsTwo = Tabs(false);
+	ui::Placeable   placeAll { "TabsAll", TabPlace };
+	ui::Placeable   placeTwo { "TabsTwo", TabPlace };
 	ui::ScrollBar   scroll;
 	ui::Mouse       mouse;
 };
@@ -573,68 +610,136 @@ struct DynamicRow {
 };
 constexpr DynamicRow DynamicRows[] { { kc::Kind::Boss, "DynamicBoss", "Bosses (10)" }, { kc::Kind::SuperUnique, "DynamicSuperUnique", "Super Uniques (20)" }, { kc::Kind::Normal, "DynamicNormal", "Regular (100)" } };
 
-constexpr auto DynamicRowY(int row) -> int { return SectionY + 70 + row * SettingRow; }
-auto DynamicBox(int row) -> ui::Checkbox { return { DynamicRows[row].command, Right - 24 - ui::Checkbox::Size, DynamicRowY(row) + (SettingRow - 12 - ui::Checkbox::Size) / 2 }; }
+// The controls at the right of a row, for a row at `y`.
+constexpr int  CheckX    = Right - 24 - ui::Checkbox::Size;
+constexpr int  ListX     = Right - 24 - ListWidth;
+constexpr auto CheckY(int y) -> int { return y + (SettingCard - ui::Checkbox::Size) / 2; }
+constexpr auto ListY(int y) -> int { return y + (SettingCard - ui::Dropdown::Height) / 2; }
+auto           EditAt(int y) -> ui::Position { return { Right - 24 - ui::Scaled(ui::SmallButton.width, 0.6F), y + (SettingCard - ui::Scaled(ui::SmallButton.height, 0.6F)) / 2, 0.6F }; }
+
+// The rows below "Enable Rewards", from the top of their container.
+constexpr int MoreRewardSort = 0;
+constexpr int MoreFirst      = SettingRow;
+constexpr int MoreOthers     = 2 * SettingRow;
+constexpr int MoreHead       = 3 * SettingRow;
+constexpr int MoreDynamic    = MoreHead + SettingHead;
+constexpr int MoreNoRepeat   = MoreDynamic + 3 * SettingRow;
+constexpr int MoreHeight     = MoreNoRepeat + SettingRow;
+
+// The same place in the container as on the panel: its left edge is at x = 0.
+constexpr auto InMore(int x) -> int { return x - Left; }
+
+auto DynamicBox(int row) -> ui::Checkbox { return { DynamicRows[row].command, InMore(CheckX), CheckY(MoreDynamic + row * SettingRow) }; }
 
 struct SettingsView {
-	Chrome       chrome { 5, SettingY, SettingRows * SettingRow };
-	ui::Dropdown open { "OpenStyle", Right - 24 - ListWidth, RowY(0), { "Default", "Keep State", "Current Location" }, ListWidth };
-	ui::Checkbox others { "Others", Right - 24 - ui::Checkbox::Size, RowY(1) - 7 };
-	ui::Dropdown killSort { "KillSort", Right - 24 - ListWidth, RowY(2), { "Default", "Keep State", "Name Asc", "Name Dsc", "Count Asc", "Count Dsc" }, ListWidth };
-	ui::Dropdown rewardSort { "RewardSort", Right - 24 - ListWidth, RowY(3), { "Default", "Name Asc", "Name Dsc" }, ListWidth };
-	ui::Checkbox first { "ClaimFirst", Right - 24 - ui::Checkbox::Size, RowY(4) - 7 };
-	std::array<ui::Checkbox, 3> dynamic { DynamicBox(0), DynamicBox(1), DynamicBox(2) }; // in the order of DynamicRows
+	Chrome        chrome { 5, MonstersY, SettingRow };
+	ui::Placeable more { "MoreRewards", { Left, RewardMoreY, Width, MoreHeight } };
 
-	// The top of the dropdown of a row.
-	static constexpr auto RowY(int row) -> int { return SettingY + row * SettingRow + (SettingRow - 12 - ui::Dropdown::Height) / 2; }
+	ui::Dropdown open { "OpenStyle", ListX, ListY(MonstersY + SettingHead), { "Default", "Keep State", "Current Location" }, ListWidth };
+	ui::Dropdown killSort { "KillSort", ListX, ListY(MonstersY + SettingHead + SettingRow), { "Default", "Keep State", "Name Asc", "Name Dsc", "Count Asc", "Count Dsc" }, ListWidth };
+	ui::Button   excluded { "EditExcluded", "Edit", EditAt(MonstersY + SettingHead + 2 * SettingRow), ui::SmallButton };
+	ui::Checkbox rewards { "RewardsOn", CheckX, CheckY(RewardsY + SettingHead) };
+	ui::Dropdown rewardSort { "RewardSort", InMore(ListX), ListY(MoreRewardSort), { "Default", "Name Asc", "Name Dsc" }, ListWidth };
+	ui::Checkbox first { "ClaimFirst", InMore(CheckX), CheckY(MoreFirst) };
+	ui::Checkbox others { "Others", InMore(CheckX), CheckY(MoreOthers) };
+	std::array<ui::Checkbox, 3> dynamic { DynamicBox(0), DynamicBox(1), DynamicBox(2) }; // in the order of DynamicRows
+	ui::Button   noRepeat { "EditNoRepeat", "Edit", { InMore(EditAt(0).x), EditAt(MoreNoRepeat).y, 0.6F }, ui::SmallButton };
 };
 
 std::unique_ptr<SettingsView> Settings;
 
-auto SettingsIndex() -> size_t { return HasRewards ? 2 : 1; }
+// One list of the excludes at a time.
+struct ExcludesView {
+	ExcludesView() {
+		for (int i = 0; i < EditorRows; ++i) lines.emplace_back("Line" + std::to_string(i));
+	}
+
+	Chrome                  chrome { 6, EditorY, EditorRows * EditorLine };
+	ui::Button              save { "SaveExcludes", "Save", { -ui::SmallButton.width - 20, ButtonY }, ui::SmallButton };
+	ui::Button              back { "Back", "Back", { 20, ButtonY }, ui::SmallButton };
+	ui::Label               title { "ExcludeTitle" }, status { "ExcludeStatus" };
+	std::vector<ui::Label>  lines;
+	kc::Editor              editor { EditorColumns };
+	bool                    noRepeat = false; // which list
+	std::string             result;           // of the last save
+	D2RL::Input::TextSessionHandle session = D2RL::Input::InvalidTextSessionHandle;
+};
+
+std::unique_ptr<ExcludesView> Excludes;
+
+constexpr size_t SettingsIndex = 2;
+constexpr size_t ExcludesIndex = 3;
 
 auto SettingsLayout() -> std::string {
 	auto&           v = *Settings;
 	ui::PanelLayout layout("shimizoki-kill-counter/Settings", "Close", Frame);
-	v.chrome.Json(layout, SettingsIndex());
-	constexpr const char* Names[SettingRows] { "Open Style", "Show Claimable Rewards from other difficulties", "Kill Count Sort Order", "Rewards Sort Order", "Claimables at top" };
-	for (int i = 0; i < SettingRows; ++i) {
-		const int  y    = SettingY + i * SettingRow;
-		const auto name = "Setting" + std::to_string(i);
-		layout.Add(ui::Container(name + "Card", { Left, y, Width, SettingRow - 12 }, Card(Width, SettingRow - 12)));
-		layout.Add(ui::TextBox(name, { Left + 28, y, Width - ListWidth - 80, SettingRow - 12 }, Names[i]));
-	}
-	layout.Add(ui::TextBox("DynamicHeading", { Left, SectionY, Width, 60 }, "Dynamic Repeatable Rewards", Heading));
+	v.chrome.Json(layout, SettingsIndex);
+
+	// A row is a card with its name. `left` and `top` are of the parent.
+	const auto row = [](std::vector<std::string>& to, const std::string& name, int left, int top, const char* text) {
+		to.push_back(ui::Container(name + "Card", { left, top, Width, SettingCard }, Card(Width, SettingCard)));
+		to.push_back(ui::TextBox(name, { left + 28, top, Width - ListWidth - 80, SettingCard }, text));
+	};
+
+	std::vector<std::string> fixed;
+	fixed.push_back(ui::TextBox("MonstersHeading", { Left, MonstersY, Width, SettingHead }, "Monsters", Heading));
+	row(fixed, "OpenRow", Left, MonstersY + SettingHead, "Open Style");
+	row(fixed, "KillSortRow", Left, MonstersY + SettingHead + SettingRow, "Sort Order");
+	row(fixed, "ExcludedRow", Left, MonstersY + SettingHead + 2 * SettingRow, "Excluded Monsters");
+	fixed.push_back(ui::TextBox("RewardsHeading", { Left, RewardsY, Width, SettingHead }, "Rewards", Heading));
+	row(fixed, "EnableRow", Left, RewardsY + SettingHead, "Enable Rewards");
+	for (auto& element : fixed) layout.Add(std::move(element));
+	layout.Add(v.excluded.Json());
+	layout.Add(v.rewards.Json());
+
+	std::vector<std::string> more;
+	row(more, "RewardSortRow", 0, MoreRewardSort, "Sort Order");
+	row(more, "FirstRow", 0, MoreFirst, "Claimables at top");
+	row(more, "OthersRow", 0, MoreOthers, "Show other difficulties");
+	more.push_back(ui::TextBox("DynamicHeading", { 0, MoreHead, Width, SettingHead }, "Dynamic Repeatable", Heading));
 	for (int i = 0; i < 3; ++i) {
-		const auto name = "DynamicText" + std::to_string(i);
-		layout.Add(ui::Container(name + "Card", { Left, DynamicRowY(i), Width, SettingRow - 12 }, Card(Width, SettingRow - 12)));
-		layout.Add(ui::TextBox(name, { Left + 28, DynamicRowY(i), Width - 160, SettingRow - 12 }, DynamicRows[i].text));
-		layout.Add(v.dynamic[static_cast<size_t>(i)].Json());
+		row(more, "DynamicRow" + std::to_string(i), 0, MoreDynamic + i * SettingRow, DynamicRows[i].text);
+		more.push_back(v.dynamic[static_cast<size_t>(i)].Json());
 	}
-	layout.Add(v.others.Json());
-	layout.Add(v.first.Json());
+	row(more, "NoRepeatRow", 0, MoreNoRepeat, "No Repeatable Reward");
+	more.push_back(v.noRepeat.Json());
+	more.push_back(v.first.Json());
+	more.push_back(v.others.Json());
+	more.push_back(v.rewardSort.Json()); // its list opens over the rows below
+	layout.Add(v.more.Json(more, RewardsOn()));
+
 	// The lists open downwards, so the upper dropdown is the last.
-	layout.Add(v.rewardSort.Json());
 	layout.Add(v.killSort.Json());
 	layout.Add(v.open.Json());
 	return layout.Json();
 }
 
 void RefreshSettings() {
-	Settings->others.Set(Gui, Prefs.otherClaimable);
-	Settings->first.Set(Gui, Prefs.claimableFirst);
-	for (size_t i = 0; i < 3; ++i) Settings->dynamic[i].Set(Gui, Prefs.dynamic[static_cast<size_t>(DynamicRows[i].kind)]);
+	auto&      v  = *Settings;
+	const bool on = RewardsOn();
+	v.chrome.ShowTabs();
+	v.more.Show(Gui, on);
+	v.rewards.Set(Gui, on);
+	v.others.Set(Gui, Prefs.otherClaimable);
+	v.first.Set(Gui, Prefs.claimableFirst);
+	for (size_t i = 0; i < 3; ++i) v.dynamic[i].Set(Gui, Prefs.dynamic[static_cast<size_t>(DynamicRows[i].kind)]);
 }
 
 void BindSettings(ui::WidgetHandle panel) {
 	auto& v = *Settings;
 	ReadPrefs();
-	v.chrome.Bind(panel, false);
+	v.chrome.Bind(panel);
+	v.more.Bind(Gui, panel);
 	v.open.Bind(Gui, panel);
 	v.killSort.Bind(Gui, panel);
 	v.rewardSort.Bind(Gui, panel);
 	v.others.Bind(Gui, panel);
 	v.first.Bind(Gui, panel);
+	v.rewards.Bind(Gui, panel);
+	v.excluded.Bind(Gui, panel);
+	v.excluded.SetEnabled(Gui, true);
+	v.noRepeat.Bind(Gui, panel);
+	v.noRepeat.SetEnabled(Gui, true);
 	for (auto& box : v.dynamic) box.Bind(Gui, panel);
 	(void)v.open.Select(Gui, static_cast<int>(Prefs.open));
 	(void)v.killSort.Select(Gui, static_cast<int>(Prefs.killSort));
@@ -642,9 +747,37 @@ void BindSettings(ui::WidgetHandle panel) {
 	RefreshSettings();
 }
 
+// Changes the config file. Returns false if it could not be written.
+auto SaveSettings(const D2RL::PluginContext* context, const std::function<void(kc::Settings&)>& change) -> bool {
+	kc::Settings settings;
+	{
+		const std::scoped_lock guard(Lock);
+		settings = Now.settings;
+	}
+	change(settings);
+	if (!context->WriteConfig(kc::FormatSettings(settings).c_str())) {
+		context->LogWarn("Could not write the config file.");
+		return false;
+	}
+	const std::scoped_lock guard(Lock);
+	Now.settings = std::move(settings);
+	return true;
+}
+
 void SettingsCommand(std::string_view command) {
 	auto&      v        = *Settings;
 	const auto selected = [](const ui::Dropdown& list, auto value) { return static_cast<decltype(value)>(list.Selected(Gui).value_or(static_cast<int>(value))); };
+	if (command == "EditExcluded" || command == "EditNoRepeat") {
+		Excludes->noRepeat = command == "EditNoRepeat";
+		Group->Show(ExcludesIndex);
+		return;
+	}
+	if (command == "RewardsOn") {
+		const bool on     = RewardsOn();
+		const bool wanted = v.rewards.Checked(Gui, on);
+		if (wanted != on) (void)SaveSettings(Gui.context, [&](kc::Settings& settings) { settings.rewards = wanted; });
+		return;
+	}
 	// The values are read from the controls, so a message that a bind causes changes nothing.
 	const auto before = kc::Format(Prefs);
 	if (command == "OpenStyle") Prefs.open = selected(v.open, Prefs.open);
@@ -670,6 +803,132 @@ void SettingsCommand(std::string_view command) {
 	WritePrefs();
 }
 
+// ------------------------------------------------------------ excludes view
+
+auto ExcludesLayout() -> std::string {
+	auto&           v = *Excludes;
+	ui::PanelLayout layout("shimizoki-kill-counter/Excludes", "Close", Frame);
+	v.chrome.Json(layout, SettingsIndex);
+	layout.Add(ui::TextBox("ExcludeTitle", { Left, Frame.y + 244, Width, 50 }, "", Heading));
+	layout.Add(ui::TextBox("ExcludeHint", { Left, Frame.y + 296, Width, 44 }, "Ids, super unique names, shown names or row numbers, divided by commas.", Small));
+	layout.Add(ui::Element("RectangleWidget", "EditorBack", ui::Fields(ui::Box { Left, EditorY - 8, ListRight - Left, EditorRows * EditorLine + 16 }).Raw("color", "[0.03,0.03,0.03,0.85]")));
+	for (int i = 0; i < EditorRows; ++i) layout.Add(ui::TextBox("Line" + std::to_string(i), { Left + 20, EditorY + i * EditorLine, EditorWidth, EditorLine }, "", Small));
+	layout.Add(v.chrome.scroll.Json());
+	layout.Add(ui::TextBox("ExcludeStatus", { Left, ButtonY - 2, Width / 2 - ui::SmallButton.width, 90 }, "", Small));
+	layout.Add(v.save.Json());
+	layout.Add(v.back.Json());
+	return layout.Json();
+}
+
+void RefreshExcludes() {
+	auto& v = *Excludes;
+	v.chrome.scroll.SetContent(Gui, static_cast<int>(v.editor.Lines()), EditorRows);
+	for (int i = 0; i < EditorRows; ++i) v.lines[static_cast<size_t>(i)].Set(Gui, v.editor.Line(static_cast<size_t>(v.chrome.scroll.First() + i)));
+	v.status.Set(Gui, v.session == D2RL::Input::InvalidTextSessionHandle ? "Click the text to type." : v.result);
+}
+
+// Scrolls to the line of the cursor.
+void FollowCursor() {
+	auto& v = *Excludes;
+	v.chrome.scroll.SetContent(Gui, static_cast<int>(v.editor.Lines()), EditorRows);
+	const int line  = static_cast<int>(v.editor.CursorLine());
+	const int first = v.chrome.scroll.First();
+	if (line < first) (void)v.chrome.scroll.Scroll(line - first);
+	else if (line >= first + EditorRows) (void)v.chrome.scroll.Scroll(line - EditorRows + 1 - first);
+}
+
+void StopTyping() {
+	auto& v = *Excludes;
+	if (v.session != D2RL::Input::InvalidTextSessionHandle) (void)app::Input->endTextSession(Gui.context, v.session);
+	v.session = D2RL::Input::InvalidTextSessionHandle;
+}
+
+// The characters and the edit keys. While the session is open the game gets no key.
+void __cdecl OnText(const D2RL::PluginContext*, const D2RL::Input::TextEvent* event, void*) noexcept {
+	using Kind = D2RL::Input::TextEventKind;
+	auto& v    = *Excludes;
+	if (event->kind == Kind::Ended) {
+		v.session = D2RL::Input::InvalidTextSessionHandle;
+	} else if (!Group->IsOpen(ExcludesIndex)) {
+		StopTyping(); // never keep the keyboard without the text on the screen
+		return;
+	} else if (event->kind == Kind::EditKey && event->virtualKey == 0x1B) { // Escape
+		Group->Show(SettingsIndex);
+		return;
+	} else {
+		const bool used = event->kind == Kind::Character ? v.editor.Type(static_cast<char32_t>(event->codePoint))
+		                                                 : event->kind == Kind::EditKey && v.editor.Press(event->virtualKey);
+		if (!used) return;
+		v.result.clear();
+		FollowCursor();
+	}
+	Group->Update();
+}
+
+void StartTyping() {
+	auto& v = *Excludes;
+	if (v.session != D2RL::Input::InvalidTextSessionHandle) return;
+	const D2RL::Input::TextSessionRegistration registration {
+		.structSize = D2RL::Input::TextSessionRegistrationSize,
+		.callback   = OnText,
+	};
+	if (app::Input->beginTextSession(Gui.context, &registration, &v.session) != D2RL::Input::Result::Success) {
+		v.session = D2RL::Input::InvalidTextSessionHandle;
+		Gui.context->LogWarn("Could not take the keyboard for the text.");
+	}
+}
+
+void BindExcludes(ui::WidgetHandle panel) {
+	auto& v = *Excludes;
+	v.chrome.Bind(panel);
+	v.save.Bind(Gui, panel);
+	v.back.Bind(Gui, panel);
+	v.title.Bind(Gui, panel);
+	v.status.Bind(Gui, panel);
+	for (auto& line : v.lines) line.Bind(Gui, panel);
+	{
+		const std::scoped_lock guard(Lock);
+		v.editor.Set(kc::JoinNames(v.noRepeat ? Now.settings.noRepeat : Now.settings.excluded));
+	}
+	v.result.clear();
+	v.chrome.scroll.Reset();
+	v.save.SetEnabled(Gui, true);
+	v.back.SetEnabled(Gui, true);
+	v.title.Set(Gui, v.noRepeat ? "No Repeatable Reward" : "Excluded Monsters");
+	StartTyping();
+	RefreshExcludes();
+}
+
+// A click on a line puts the cursor there, about at the character below the mouse.
+void ExcludesFrame() {
+	auto& v = *Excludes;
+	if (v.chrome.Drag()) RefreshExcludes();
+	if (!v.chrome.mouse.Pressed()) return;
+	const auto point = v.chrome.mouse.Position(Gui);
+	ui::WidgetHandle panel = ui::NoItem;
+	if (!point || Gui.widgets->findPanel(Gui.context, "shimizoki-kill-counter/Excludes", &panel) != ui::Ok) return;
+	for (int i = 0; i < EditorRows; ++i) {
+		D2RL::Widgets::ScreenRect box {};
+		if (Gui.widgets->getWidgetScreenRect(Gui.context, Gui.Find(panel, "Line" + std::to_string(i)), &box) != ui::Ok || box.width <= 0 || point->x < box.x
+		    || point->x >= box.x + box.width || point->y < box.y || point->y >= box.y + box.height) {
+			continue;
+		}
+		const float character = static_cast<float>(box.width) * CharWidth / EditorWidth;
+		v.editor.Click(static_cast<size_t>(v.chrome.scroll.First() + i), static_cast<size_t>((point->x - box.x) / character));
+		StartTyping(); // again, if the game took the keyboard
+		RefreshExcludes();
+		return;
+	}
+}
+
+void SaveExcludes(const D2RL::PluginContext* context) {
+	auto&      v     = *Excludes;
+	const auto names = kc::ParseNames(v.editor.Text());
+	const bool saved = SaveSettings(context, [&](kc::Settings& settings) { (v.noRepeat ? settings.noRepeat : settings.excluded) = names; });
+	if (saved && app::Rebuild != nullptr) app::Rebuild(context);
+	v.result = saved ? "Saved." : "Not saved. See the log.";
+}
+
 // Keeps the view for the next time.
 void KeepView() {
 	Prefs.last = Monsters->view;
@@ -680,13 +939,15 @@ void KeepView() {
 auto OpenView() -> Chrome* {
 	if (!Group) return nullptr;
 	if (Group->IsOpen(0)) return &Monsters->chrome;
+	if (Group->IsOpen(ExcludesIndex)) return &Excludes->chrome;
 	return Rewards && Group->IsOpen(1) ? &Rewards->chrome : nullptr;
 }
 
 }
 
-auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, bool withRewards) -> bool {
-	HasRewards = withRewards;
+auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* resources) -> bool {
+	Excludes = std::make_unique<ExcludesView>();
+	(void)Excludes->chrome.window.Load(context, resources, app::PluginId);
 	Monsters = std::make_unique<MonsterView>();
 	(void)Monsters->chrome.window.Load(context, resources, app::PluginId);
 
@@ -705,7 +966,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 		    },
 		.textEntry = true,
 	} };
-	if (withRewards) {
+	{ // also without rewards, so the views keep their places
 		Rewards = std::make_unique<RewardView>();
 		(void)Rewards->chrome.window.Load(context, resources, app::PluginId);
 		views.push_back({
@@ -731,6 +992,16 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	    .frame   = {},
 	    .closed  = {},
 	});
+	views.push_back({
+	    .id        = "Excludes",
+	    .name      = "shimizoki-kill-counter/Excludes",
+	    .path      = "data/global/ui/layouts/shimizoki-kill-counter/Excludeshd.json",
+	    .layout    = ExcludesLayout,
+	    .bind      = [](ui::WidgetHandle panel, bool) { BindExcludes(panel); },
+	    .refresh   = RefreshExcludes,
+	    .frame     = ExcludesFrame,
+	    .closed    = StopTyping,
+	});
 	// Nothing needs Apply.
 	Group = std::make_unique<ui::PanelGroup>(std::move(views), ui::PanelChanges { .has = [](bool) { return false; }, .apply = [] {}, .discard = [](bool) {}, .ask = [](bool) {} }, app::Dirty);
 	return Group->Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = nullptr, .inGame = app::IsInGame });
@@ -739,6 +1010,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 auto UpdateLayouts() -> bool { return Group && Group->UpdateLayouts(); }
 
 auto Toggle() -> bool { return Group && app::IsInGame() && Group->Toggle(); }
+auto Reveal() -> bool { return Group && app::IsInGame() && Group->Reveal(); }
 
 auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedEvents::UiMessageEvent* event, void*) noexcept -> D2RL::SharedEvents::UiMessageAction {
 	using D2RL::SharedEvents::UiMessageAction;
@@ -746,12 +1018,15 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 
 	const std::string_view command = event->command;
 	// A click on the tab of the open view does nothing.
-	if (command == "TabMonsters" || command == "TabRewards" || command == "TabSettings") {
-		const size_t view = command == "TabMonsters" ? 0 : command == "TabRewards" ? 1 : SettingsIndex();
-		if ((command != "TabRewards" || Rewards) && !Group->IsOpen(view)) Group->Show(view);
+	if (command.starts_with("TabMonsters") || command == "TabRewards" || command.starts_with("TabSettings")) {
+		const size_t view = command.starts_with("TabMonsters") ? 0 : command == "TabRewards" ? 1 : SettingsIndex;
+		if ((command != "TabRewards" || RewardsOn()) && !Group->IsOpen(view)) Group->Show(view);
 	} else if (!Group->OnCommand(command)) {
 		// The monsters and the rewards have a scrollbar.
-		if (Group->IsOpen(SettingsIndex())) SettingsCommand(command);
+		if (Group->IsOpen(ExcludesIndex)) {
+			if (command == "SaveExcludes") SaveExcludes(context);
+			else if (command == "Back") Group->Show(SettingsIndex);
+		} else if (Group->IsOpen(SettingsIndex)) SettingsCommand(command);
 		else if (Rewards && Group->IsOpen(1)) (void)RewardCommand(context, command);
 		else (void)MonsterCommand(command);
 	}
@@ -770,7 +1045,9 @@ auto __cdecl OnWheel(const D2RL::PluginContext* context, D2RL::Input::InputEvent
 	D2RL::Widgets::Point       point {};
 	D2RL::Widgets::ScreenRect  box {};
 	ui::WidgetHandle           panel = ui::NoItem;
-	const char*                name  = Group->IsOpen(0) ? "shimizoki-kill-counter/Monsters" : "shimizoki-kill-counter/Rewards";
+	const char*                name  = Group->IsOpen(0)              ? "shimizoki-kill-counter/Monsters"
+	                                 : Group->IsOpen(ExcludesIndex) ? "shimizoki-kill-counter/Excludes"
+	                                                                : "shimizoki-kill-counter/Rewards";
 	if (Gui.widgets->findPanel(context, name, &panel) != ui::Ok || Gui.widgets->getWidgetScreenRect(context, Gui.Find(panel, "Frame"), &box) != ui::Ok
 	    || Gui.widgets->overlayToUiPoint(context, &pixel, &point) != ui::Ok) {
 		return InputEventResult::Native;

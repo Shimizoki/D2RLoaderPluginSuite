@@ -557,6 +557,7 @@ auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationSe
 }
 
 auto Toggle() -> bool { return Group.Toggle(); }
+auto Reveal() -> bool { return Group.Reveal(); }
 
 auto __cdecl OnUiMessage(const D2RL::PluginContext*, const D2RL::SharedEvents::UiMessageEvent* event, void*) noexcept -> D2RL::SharedEvents::UiMessageAction {
 	using D2RL::SharedEvents::UiMessageAction;

@@ -12,6 +12,8 @@
 
 #include <string>
 
+#include <d2rl_ui/settings_menu.hpp>
+
 namespace {
 
 using namespace app;
@@ -120,7 +122,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		.structSize       = D2RL::Input::ActionRegistrationSize,
 		.logicalId        = "toggle-panel",
 		.displayName      = "Terror Zone Tweaks",
-		.category         = "Terror Zone Tweaks",
+		.category         = "Shimizoki Suite",
 		.defaultPrimary   = { .key = D2RL::Input::Key::J },
 		.defaultSecondary = { .key = D2RL::Input::Key::None },
 		.callback         = OnHotkey,
@@ -131,7 +133,8 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	}
 
 	context->LogInfo("Terror Zone Tweaks loaded.");
+	d2rl_ui::settings_menu::Start(context, [] { (void)panels::Reveal(); });
 	return context->RegisterConsoleCommand("tztweaks", OnConsole, "Open or close the Terror Zone Tweaks panel.");
 }
 
-D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept {}
+D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept { d2rl_ui::settings_menu::Stop(); }

@@ -11,6 +11,8 @@
 
 #include <string>
 
+#include <d2rl_ui/settings_menu.hpp>
+
 namespace {
 
 using namespace app;
@@ -90,7 +92,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		.structSize       = D2RL::Input::ActionRegistrationSize,
 		.logicalId        = "toggle-panel",
 		.displayName      = "Reposition POI",
-		.category         = "Reposition POI",
+		.category         = "Shimizoki Suite",
 		.defaultPrimary   = { .key = D2RL::Input::Key::K },
 		.defaultSecondary = { .key = D2RL::Input::Key::None },
 		.callback         = OnHotkey,
@@ -100,8 +102,9 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		context->LogWarn("Could not register the hotkey. Use the console command poi.");
 	}
 
+	d2rl_ui::settings_menu::Start(context, [] { (void)poi_panel::Reveal(); });
 	context->LogInfo("Reposition POI loaded.");
 	return context->RegisterConsoleCommand("poi", OnConsole, "Open or close the Reposition POI panel.");
 }
 
-D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept {}
+D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept { d2rl_ui::settings_menu::Stop(); }

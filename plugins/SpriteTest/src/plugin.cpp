@@ -384,7 +384,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		.structSize       = D2RL::Input::ActionRegistrationSize,
 		.logicalId        = "toggle-panel",
 		.displayName      = "Sprite Test",
-		.category         = "Sprite Test",
+		.category         = "Shimizoki Suite",
 		.defaultPrimary   = { .key = D2RL::Input::Key::U },
 		.defaultSecondary = { .key = D2RL::Input::Key::None },
 		.callback         = OnHotkey,

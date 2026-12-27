@@ -1,8 +1,12 @@
 # Kill Counter
 
-Counts monster kills and player deaths per difficulty, and gives rewards for them. A rewrite of the
-feature set of **Monster Kill Counter** 1.3.5 by yinyin333333, which is no longer updated. It reads
-and writes the same `<character>.abs` files, so kill counts and claimed rewards carry over.
+Counts monster kills and player deaths per difficulty, and gives rewards for them.
+
+## Credits
+
+This plugin is based on **Monster Kill Counter** by **yinyin333333**. The idea, the feature set, the save
+format and the reward table format are from that mod. It is no longer updated, so this is a rewrite with
+new source code, matching the features of version 1.3.5.
 
 Open the panel with the console command `killcounter`, or set a key in D2RLoader Controls (none by
 default). `killcounts` prints the totals.
@@ -10,11 +14,19 @@ default). `killcounts` prints the totals.
 ## Install
 
 ```powershell
-.\install.ps1 KillCounter -ReplaceOriginal
+.\install.ps1 KillCounter
 ```
 
-This renames the original DLL to `.disabled` (both would write the same files, so this plugin does not
-load next to it), and copies its reward tables and settings if you have none yet.
+This also copies the default reward tables, if the mod has none yet.
+
+## Coming from Monster Kill Counter
+
+- **Kills and claims** carry over: this plugin reads and writes the same `<character>.abs` files.
+- **Remove** `d2rl-monster-kill-counter.dll`. This plugin does not load next to it.
+- **Reward tables:** to keep yours, copy `monsterkillcounter.txt` and `monsterkillcounterhc.txt` (in `d2rl-monster-kill-counter.mpq`, under `data\global\excel\d2rloader\monster-kill-counter`) over
+  `rewards.txt` and `rewardshc.txt`.
+- **Settings:** to keep yours, copy `monster-kill-counter.toml` to `shimizoki-kill-counter.toml` in the
+  mod's `d2rloader\config` folder.
 
 ## Monsters view
 
@@ -53,15 +65,24 @@ claimed again.
 
 ## Settings tab
 
-| Setting | Values |
-|---|---|
-| Open Style | `Default`: all types, acts and zones. `Keep State`: as closed. `Current Location`: your act and zone, all in a town |
-| Claimable rewards from other difficulties | also lists those that are ready, tagged with their difficulty |
-| Kill Count Sort Order | unsorted, keep state, name or count, up or down |
-| Rewards Sort Order | table order, or by name |
-| Claimables at top | ready rewards first |
+| Group | Setting | Values |
+|---|---|---|
+| Monsters | Open Style | `Default`: all types, acts and zones. `Keep State`: as closed. `Current Location`: your act and zone, all in a town |
+| | Sort Order | unsorted, keep state, name or count, up or down |
+| | Excluded Monsters | **Edit** opens the list |
+| Rewards | Enable Rewards | off: no Rewards tab, and the settings below are hidden |
+| | Sort Order | table order, or by name |
+| | Claimables at top | ready rewards first |
+| | Show other difficulties | also lists rewards of other difficulties that are ready, tagged with theirs |
+| Dynamic Repeatable | Bosses, Super Uniques, Regular | see below |
+| | No Repeatable Reward | **Edit** opens the list |
 
-They are saved in `shimizoki-kill-counter.prefs` in the save folder.
+Enable Rewards and the two lists are in the config file. The rest is saved in `shimizoki-kill-counter.prefs` in
+the save folder.
+
+A list is names divided by commas. Click the text to type; the arrow keys, Home, End, Backspace, Delete and Enter
+work. **Save** writes it, **Back** or Escape drops the changes. While you type, the game gets no keys. There is no
+selection or paste.
 
 ## Dynamic repeatable rewards
 
@@ -77,6 +98,8 @@ normal one and the log says so. A roll that still gives nothing is made again, u
 Monsters that cannot be killed again and again are in `dynamic_repeatable_exclude` of the config file.
 
 ## Config file
+
+The Settings tab has all three. The panel rewrites the file when it saves, so comments of your own are not kept.
 
 ```toml
 rewards_enabled = true    # false: no Rewards tab

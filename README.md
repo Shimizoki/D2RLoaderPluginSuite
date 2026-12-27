@@ -10,7 +10,9 @@ Plugins for Diablo II: Resurrected, built on the D2RLoader Plugin SDK.
 | [Terror Zone Tweaks](plugins/TZTweaks/README.md) | picks the terror zone, its level cap, length and rotation | J | `tztweaks` |
 | SpriteTest | developer test of the windows built by `d2rl_ui` | U | `spritetest` |
 
-Keys can be changed in D2RLoader Controls.
+Keys can be changed in D2RLoader Controls. All are under **Shimizoki Suite**.
+
+With **I Hate TOMLs** installed, the gear of a plugin in its menu opens the plugin's own panel (not SpriteTest).
 
 ## Requirements
 
@@ -51,7 +53,6 @@ Each plugin also has its own `install.ps1`, which the one above runs:
 |---|---|---|
 | `-Mod` | `Test` | the mod to install into, under `mods\` |
 | `-GameDir` | `C:\Program Files (x86)\Diablo II Resurrected` | the game folder |
-| `-ReplaceOriginal` | off | Kill Counter only: turns off Monster Kill Counter |
 
 The mod must already have a `d2rloader\plugins` folder. Saved settings are not touched.
 
