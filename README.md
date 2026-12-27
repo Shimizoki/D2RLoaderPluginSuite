@@ -56,6 +56,22 @@ Each plugin also has its own `install.ps1`, which the one above runs:
 
 The mod must already have a `d2rloader\plugins` folder. Saved settings are not touched.
 
+## Releases
+
+`package.ps1` builds, tests and zips each plugin into `dist/<Plugin>-v<version>.zip`. A zip is extracted into the
+`d2rloader` folder of a mod. The version is the one in the plugin's `CMakeLists.txt`.
+
+```powershell
+.\package.ps1
+```
+
+With the GitHub CLI logged in, `-Publish` also makes a GitHub release with the tag `<Plugin>-v<version>` for each
+plugin. SpriteTest is not released.
+
+```powershell
+.\package.ps1 -Publish
+```
+
 ## Layout
 
 | Folder | Contents |
