@@ -4,6 +4,7 @@
 #include "zones.hpp"
 
 #include <d2rl_ui/d2rl_ui.hpp>
+#include <d2rl_ui/window.hpp>
 
 #include <algorithm>
 #include <utility>
@@ -28,9 +29,12 @@ auto ZoneNames() -> std::vector<std::string> {
 	return names;
 }
 
-// The frame is Modal_BG_XL at 1.45 times its size, with a 134 unit title band. The dropdown is in the last row, because
-// its list opens below it.
-constexpr ui::Box Frame { -903, -373, 1'805, 747 };
+// The titled modal, with the close button in the top right slot and the zone list button right beside it. The dropdown is
+// in the last row, because its list opens below it.
+constexpr ui::Box               Frame { -903, -373, 1'805, 747 };
+constexpr const ui::FrameStyle& Style      = ui::frames::ModalXlOneSlot;
+constexpr int                   CloseSlot  = Frame.width - Style.mount.x;
+constexpr int                   ListSlot   = CloseSlot - Style.mount.beside;
 constexpr int     LabelsX  = -725;
 constexpr int     ControlX = 80;
 constexpr int     ForceY   = -218;
@@ -42,8 +46,9 @@ constexpr int     ButtonsY = 196;
 // The Options menu has its three buttons in columns of 500 units.
 constexpr auto ButtonAt(int column) -> ui::Position { return { -750 + column * 500 + (500 - ui::OptionsButton.width) / 2, ButtonsY }; }
 
-ui::CloseButton  Close { "Close", { Frame.x + Frame.width - 107, Frame.y + 26 } };
-ui::SquareButton OpenList { "OpenList", { Frame.x + Frame.width - 175, Frame.y + 26 }, { R"(PANEL\Waypoints\terror_zone_icon)", { 19, 16, 0.51F }, 1, 1, 0 }, "Allowed Zones" };
+ui::WindowImage  Window { "Frame", Frame, Style, 1, { ListSlot } };
+ui::CloseButton  Close { "Close", ui::SlotButton(Frame, Style, CloseSlot) };
+ui::SquareButton OpenList { "OpenList", ui::SlotButton(Frame, Style, ListSlot), { R"(PANEL\Waypoints\terror_zone_icon)", { 19, 16, 0.51F }, 1, 1, 0 }, "Allowed Zones" };
 ui::Checkbox     Force { "Force", ControlX + (ui::slider::Width - ui::Checkbox::Size) / 2, ForceY };
 ui::Slider       Cap { "Cap", { ControlX, CapY }, { tz::CapScale.min, tz::CapScale.max, 0 }, CapText, CapTooltip };
 ui::Slider       Length { "Length", { ControlX, LengthY }, { tz::LengthScale.min, tz::LengthScale.max, 0 }, LengthText, LengthTooltip };
@@ -67,11 +72,13 @@ void ShowZone() { (void)Zone.Select(Gui, Choices.edit.zone); }
 
 }
 
+void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources) { (void)Window.Load(context, resources, app::PluginId); }
+
 auto BuildLayout() -> std::string {
 	Zone.SetItems(ZoneNames());
 	ui::PanelLayout layout(Name, "Zone", Frame);
-	layout.Add(ui::Image("Frame", { Frame.x, Frame.y, 1.45F }, R"(PANEL\Modals\Modal_BG_XL)"));
-	layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 62, Frame.width - 300, 64 }, "Terror Zone Tweaks", ui::TitleStyle));
+	layout.Add(Window.Json());
+	layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, "Terror Zone Tweaks", ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(OpenList.Json());
 
@@ -90,6 +97,7 @@ auto BuildLayout() -> std::string {
 }
 
 void Bind(const D2RL::PluginContext* context, ui::WidgetHandle panel, bool keepDraft) {
+	Window.Bind(Gui, panel);
 	Close.Bind(Gui, panel);
 	OpenList.Bind(Gui, panel);
 	Force.Bind(Gui, panel);

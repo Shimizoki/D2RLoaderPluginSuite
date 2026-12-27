@@ -1,4 +1,4 @@
-project(ShimizokiTZTweaks VERSION 0.13.0 LANGUAGES CXX RC)
+project(ShimizokiTZTweaks VERSION 0.14.0 LANGUAGES CXX RC)
 
 add_library(tz_tweaks SHARED
 	src/allowed_zones_panel.cpp

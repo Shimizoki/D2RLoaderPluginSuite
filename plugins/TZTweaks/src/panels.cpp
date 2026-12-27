@@ -53,6 +53,9 @@ ui::PanelGroup Group {
 }
 
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings) -> bool {
+	// If D2RLoader cannot read the art, the panels keep the stretched modal of the game.
+	settings_panel::Load(Gui.context, resources);
+	allowed_zones_panel::Load(Gui.context, resources);
 	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame });
 }
 
