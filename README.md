@@ -65,3 +65,7 @@ The mod must already have a `d2rloader\plugins` folder. Saved settings are not t
 | `common/d2rl_data` | reading of game data tables |
 | `common/d2rl_validate` | checks for what a plugin needs from the loader and the game |
 | `common/tests` | tests of the shared code |
+
+## License
+
+MIT, see [LICENSE](LICENSE). Code from other projects is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
