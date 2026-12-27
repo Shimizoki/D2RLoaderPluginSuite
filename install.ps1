@@ -2,12 +2,13 @@
 #   .\install.ps1 TZTweaks
 #   .\install.ps1 TZTweaks -Mod Test
 param(
-	[Parameter(Mandatory)][ValidateSet('TZTweaks')][string]$Plugin,
+	[Parameter(Mandatory)][ValidateSet('TZTweaks', 'SpriteTest')][string]$Plugin,
 	[string]$Mod = 'Test'
 )
 $ErrorActionPreference = 'Stop'
 $dll = @{
-	TZTweaks = 'd2rl-shimizoki-tz-tweaks.dll'
+	TZTweaks   = 'd2rl-shimizoki-tz-tweaks.dll'
+	SpriteTest = 'd2rl-shimizoki-sprite-test.dll'
 }[$Plugin]
 $from = Join-Path $PSScriptRoot "build\plugins\$Plugin\Release\$dll"
 $to = "C:\Program Files (x86)\Diablo II Resurrected\mods\$Mod\d2rloader\plugins"

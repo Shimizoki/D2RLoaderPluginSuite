@@ -1,0 +1,95 @@
+// Reads and makes D2R .sprite files in memory, to take game art apart and to register new art. No game or SDK
+// dependencies.
+//
+// A sprite is a 40-byte header and then the pixels, RGBA with straight alpha, top row first:
+//   0  "SpA1"
+//   4  uint16  version, 31
+//   6  uint16  width of one frame
+//   8  uint32  width of all frames
+//   12 uint32  height
+//   20 uint32  number of frames
+//   32 uint32  bytes of pixels
+//   36 uint32  bytes per pixel, 4
+// A game sprite has a second file, name.lowend.sprite, at half the size.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace d2rl_ui {
+
+inline constexpr size_t SpriteHeaderSize = 40;
+
+struct Bitmap {
+	int                  width  = 0;
+	int                  height = 0;
+	std::vector<uint8_t> pixels; // RGBA, width * height * 4
+
+	Bitmap() = default;
+	Bitmap(int w, int h) : width(w), height(h), pixels(static_cast<size_t>(w) * static_cast<size_t>(h) * 4) {}
+
+	auto At(int x, int y) -> uint8_t* { return pixels.data() + (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 4; }
+	auto At(int x, int y) const -> const uint8_t* { return pixels.data() + (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 4; }
+};
+
+// Half the size, for the lowend file. An odd last row or column is dropped, as the game's own sprites do.
+inline auto HalfSize(const Bitmap& source) -> Bitmap {
+	Bitmap half(source.width / 2, source.height / 2);
+	for (int y = 0; y < half.height; ++y) {
+		for (int x = 0; x < half.width; ++x) {
+			const uint8_t* four[] { source.At(x * 2, y * 2), source.At(x * 2 + 1, y * 2), source.At(x * 2, y * 2 + 1), source.At(x * 2 + 1, y * 2 + 1) };
+			int color[3] {};
+			int alpha = 0;
+			for (const auto* pixel : four) {
+				alpha += pixel[3];
+				for (int c = 0; c < 3; ++c) color[c] += pixel[c] * pixel[3]; // a transparent pixel gives no color
+			}
+			uint8_t* out = half.At(x, y);
+			for (int c = 0; c < 3; ++c) out[c] = static_cast<uint8_t>(alpha == 0 ? 0 : (color[c] + alpha / 2) / alpha);
+			out[3] = static_cast<uint8_t>((alpha + 2) / 4);
+		}
+	}
+	return half;
+}
+
+// The pixels of a sprite with one frame. Empty for anything else.
+inline auto DecodeSprite(const std::vector<uint8_t>& file) -> Bitmap {
+	if (file.size() < SpriteHeaderSize || file[0] != 'S' || file[1] != 'p' || file[2] != 'A' || file[3] != '1') return {};
+	const auto get = [&](size_t at, int bytes) {
+		uint32_t value = 0;
+		for (int i = 0; i < bytes; ++i) value |= static_cast<uint32_t>(file[at + static_cast<size_t>(i)]) << (8 * i);
+		return value;
+	};
+	const uint32_t width = get(8, 4), height = get(12, 4);
+	if (get(4, 2) != 31 || get(20, 4) != 1 || get(36, 4) != 4 || width == 0 || height == 0 || width > 0xFFFF || height > 0xFFFF) return {};
+	const uint64_t pixels = static_cast<uint64_t>(width) * height * 4;
+	if (get(32, 4) != pixels || file.size() - SpriteHeaderSize != pixels) return {};
+	Bitmap bitmap(static_cast<int>(width), static_cast<int>(height));
+	bitmap.pixels.assign(file.begin() + static_cast<std::ptrdiff_t>(SpriteHeaderSize), file.end());
+	return bitmap;
+}
+
+// A sprite with one frame. Empty for a bitmap with no pixels, or one too wide for the header.
+inline auto EncodeSprite(const Bitmap& bitmap) -> std::vector<uint8_t> {
+	if (bitmap.width <= 0 || bitmap.height <= 0 || bitmap.width > 0xFFFF) return {};
+	std::vector<uint8_t> file(SpriteHeaderSize);
+	const auto put = [&](size_t at, uint32_t value, int bytes) {
+		for (int i = 0; i < bytes; ++i) file[at + static_cast<size_t>(i)] = static_cast<uint8_t>(value >> (8 * i));
+	};
+	file[0] = 'S';
+	file[1] = 'p';
+	file[2] = 'A';
+	file[3] = '1';
+	put(4, 31, 2);
+	put(6, static_cast<uint32_t>(bitmap.width), 2);
+	put(8, static_cast<uint32_t>(bitmap.width), 4);
+	put(12, static_cast<uint32_t>(bitmap.height), 4);
+	put(20, 1, 4);
+	put(32, static_cast<uint32_t>(bitmap.pixels.size()), 4);
+	put(36, 4, 4);
+	file.insert(file.end(), bitmap.pixels.begin(), bitmap.pixels.end());
+	return file;
+}
+
+}

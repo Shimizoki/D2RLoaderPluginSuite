@@ -5,6 +5,7 @@ add_library(d2rl_ui STATIC
 	confirm.cpp
 	dropdown.cpp
 	dropdown_scrollbar.cpp
+	frame.cpp
 	icon_button.cpp
 	label.cpp
 	mouse.cpp
@@ -12,6 +13,7 @@ add_library(d2rl_ui STATIC
 	placeable.cpp
 	slider.cpp
 	ui.cpp
+	window.cpp
 )
 target_link_libraries(d2rl_ui PUBLIC D2RLPlugin::D2RLPlugin user32)
 target_include_directories(d2rl_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

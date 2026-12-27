@@ -14,6 +14,14 @@ if(BUILD_TESTING)
 	target_link_libraries(ui_test PRIVATE shimizoki_build d2rl_ui)
 	add_test(NAME common.ui COMMAND ui_test)
 
+	add_executable(sprite_test tests/sprite_test.cpp)
+	target_link_libraries(sprite_test PRIVATE shimizoki_build d2rl_ui)
+	add_test(NAME common.sprite COMMAND sprite_test)
+
+	add_executable(frame_test tests/frame_test.cpp)
+	target_link_libraries(frame_test PRIVATE shimizoki_build d2rl_ui)
+	add_test(NAME common.frame COMMAND frame_test)
+
 	add_executable(validate_test tests/validate_test.cpp)
 	target_link_libraries(validate_test PRIVATE shimizoki_build d2rl_data d2rl_validate)
 	add_test(NAME common.validate COMMAND validate_test)
