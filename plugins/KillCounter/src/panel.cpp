@@ -298,8 +298,8 @@ auto MonsterLayout() -> std::string {
 	layout.Add(ui::TextBox("TotalAll", { Left + 400, Frame.y + 248, 200, 40 }, "", Number));
 	layout.Add(ui::TextBox("AllDeaths", { Left, Frame.y + 292, 420, 40 }, Text.Ref("AllDeaths"), Heading));
 	layout.Add(ui::TextBox("DeathsAll", { Left + 400, Frame.y + 292, 200, 40 }, "", Number));
-	pair("TotalName", "", Right - 600, Frame.y + 248);
-	pair("DeathsName", "", Right - 600, Frame.y + 292);
+	pair("TotalName", "Total", Right - 600, Frame.y + 248);
+	pair("DeathsName", "Deaths", Right - 600, Frame.y + 292);
 
 	layout.Add(ui::TextBox("SearchLabel", { Left, Frame.y + 345, 160, 50 }, Text.Ref("Search"), Heading));
 	layout.Add(ui::Element("RectangleWidget", "SearchBack", ui::Fields(ui::Box { Left + 170, Frame.y + 345, Width - 170, 50 }).Raw("color", "[0.03,0.03,0.03,0.85]")));
