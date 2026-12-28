@@ -283,12 +283,10 @@ form::Form Experience { "Xp", { 0, 0, InnerWidth, ButtonsY - 40 }, {
         form::Action("EditLevel", "Vanilla", "Edit", [] { Show(View::Level); }).Title([] { return std::string(CurveName(app::ReadSettings().shape.curve)); }),
     }),
     form::Section("Falloff by monster level", {
-        form::Action("EditGap", "Lower and higher", "Edit", [] { Higher = false; Show(View::Gap); })
-            .Title([] {
-	            const auto cfg = app::ReadSettings();
-	            return std::string("Lower: ") + CurveName(cfg.gaps.lower.shape.curve) + "\nHigher: " + CurveName(cfg.gaps.higher.shape.curve);
-            })
-            .LabelLines(2),
+        form::Action("EditLower", "Lower: Vanilla", "Edit", [] { Higher = false; Show(View::Gap); })
+            .Title([] { return std::string("Lower: ") + CurveName(app::ReadSettings().gaps.lower.shape.curve); }),
+        form::Action("EditHigher", "Higher: Vanilla", "Edit", [] { Higher = true; Show(View::Gap); })
+            .Title([] { return std::string("Higher: ") + CurveName(app::ReadSettings().gaps.higher.shape.curve); }),
     }),
 } };
 
@@ -460,7 +458,7 @@ void BindGap(ui::WidgetHandle panel) {
 	(void)TabPictures.Make();
 	(void)Borders.Make();
 	SideTabs.Bind(Gui, panel);
-	SideTabs.Choose(Gui, Higher ? 1 : 0); // Edit starts at the lower side
+	SideTabs.Choose(Gui, Higher ? 1 : 0); // the side of the Edit that was used
 	Gap.Bind(Gui, panel);
 	GapTable.Bind(panel);
 	Refresh();
