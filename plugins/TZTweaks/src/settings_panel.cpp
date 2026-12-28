@@ -16,16 +16,13 @@ namespace {
 
 using app::Gui;
 
-constexpr char CapTooltip[]    = "The highest monster level in the zone that you\nchoose here, in every difficulty. The right end\nkeeps the game's own limit.";
-constexpr char LengthTooltip[] = "The time until the terror zone changes.\nThe right end keeps the game's own rotation.";
-
-auto CapText(int value) -> std::string { return value > 0 ? std::to_string(value) : "Game default"; }
-auto LengthText(int value) -> std::string { return value > 0 ? std::to_string(value) + " min" : "Game default"; }
+auto CapText(int value) -> std::string { return value > 0 ? std::to_string(value) : app::Text.Get("GameDefault"); }
+auto LengthText(int value) -> std::string { return value > 0 ? app::Text.Get("Minutes", { std::to_string(value) }) : app::Text.Get("GameDefault"); }
 
 auto ZoneNames() -> std::vector<std::string> {
 	std::vector<std::string> names;
-	for (const auto& zone : tz::Zones()) names.emplace_back(zone.name);
-	if (names.empty()) names.emplace_back("Not available");
+	for (size_t i = 0; i < tz::Zones().size(); ++i) names.push_back(rotation::ZoneName(static_cast<int>(i)));
+	if (names.empty()) names.push_back(app::Text.Get("NotAvailable"));
 	return names;
 }
 
@@ -48,10 +45,10 @@ constexpr auto ButtonAt(int column) -> ui::Position { return { -750 + column * 5
 
 ui::WindowImage  Window { "Frame", Frame, Style, 1, { ListSlot } };
 ui::CloseButton  Close { "Close", ui::SlotButton(Frame, Style, CloseSlot) };
-ui::SquareButton OpenList { "OpenList", ui::SlotButton(Frame, Style, ListSlot), { R"(PANEL\Waypoints\terror_zone_icon)", { 19, 16, 0.51F }, 1, 1, 0 }, "Allowed Zones" };
+ui::SquareButton OpenList { "OpenList", ui::SlotButton(Frame, Style, ListSlot), { R"(PANEL\Waypoints\terror_zone_icon)", { 19, 16, 0.51F }, 1, 1, 0 }, app::Text.Ref("AllowedZones") };
 ui::Checkbox     Force { "Force", ControlX + (ui::slider::Width - ui::Checkbox::Size) / 2, ForceY };
-ui::Slider       Cap { "Cap", { ControlX, CapY }, { tz::CapScale.min, tz::CapScale.max, 0 }, CapText, CapTooltip };
-ui::Slider       Length { "Length", { ControlX, LengthY }, { tz::LengthScale.min, tz::LengthScale.max, 0 }, LengthText, LengthTooltip };
+ui::Slider       Cap { "Cap", { ControlX, CapY }, { tz::CapScale.min, tz::CapScale.max, 0 }, CapText, app::Text.Ref("CapTooltip") };
+ui::Slider       Length { "Length", { ControlX, LengthY }, { tz::LengthScale.min, tz::LengthScale.max, 0 }, LengthText, app::Text.Ref("LengthTooltip") };
 ui::Dropdown     Zone { "Zone", ControlX - 3, ZoneY, {} }; // BuildLayout sets the items
 ui::Label        Status { "Status" };
 ui::Button       Apply { "Apply", "@d2r:SettingsChangedConfirmationApply", ButtonAt(0) };
@@ -78,14 +75,14 @@ auto BuildLayout() -> std::string {
 	Zone.SetItems(ZoneNames());
 	ui::PanelLayout layout(Name, "Zone", Frame);
 	layout.Add(Window.Json());
-	layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, "Terror Zone Tweaks", ui::TitleStyle));
+	layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(OpenList.Json());
 
-	const auto label = [&](const char* name, int y, int height, const char* text) { layout.Add(ui::TextBox(name, { LabelsX, y, 440, height }, text)); };
-	label("ForceLabel", ForceY, ui::Checkbox::Size, "Force zone");
-	label("CapLabel", CapY, ui::slider::Height, "Level cap");
-	label("LengthLabel", LengthY, ui::slider::Height, "Zone length");
+	const auto label = [&](const char* name, int y, int height, const char* key) { layout.Add(ui::TextBox(name, { LabelsX, y, 440, height }, app::Text.Ref(key))); };
+	label("ForceLabel", ForceY, ui::Checkbox::Size, "ForceZone");
+	label("CapLabel", CapY, ui::slider::Height, "LevelCap");
+	label("LengthLabel", LengthY, ui::slider::Height, "ZoneLength");
 	label("ZoneLabel", ZoneY, ui::Dropdown::Height, "Zone");
 	layout.Add(Force.Json());
 	layout.Add(Cap.Json());
@@ -130,7 +127,7 @@ void Refresh() {
 	const bool works   = now.problem.empty();
 	const bool changed = works && Choices.Changed();
 	if (!changed) Asking = false;
-	Status.Set(Gui, Asking ? "Press Apply or Discard before you close this panel." : changed ? "Press Apply to use these changes." : now.status);
+	Status.Set(Gui, Asking ? app::Text.Get("ApplyOrDiscard") : changed ? app::Text.Get("PressApply") : now.status);
 	Apply.SetEnabled(Gui, changed, !OverList);
 	Default.SetEnabled(Gui, works && !(Choices.edit == tz::DefaultChoice(Choices.edit, now.allowedNative)), !OverList);
 	Discard.SetEnabled(Gui, changed, !OverList);

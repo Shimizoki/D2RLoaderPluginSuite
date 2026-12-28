@@ -174,9 +174,9 @@ auto LoadHome(const D2RL::PluginContext* context, const poi::Poi& what, const Se
 	return self;
 }
 
-// Moves the unit if it is not where it must be, and returns the text for the player. `units` are the units of its town,
+// Moves the unit if it is not where it must be, and returns the message for the player. `units` are the units of its town,
 // and this updates them after a change.
-auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi::Settings& settings, Tracked& state, Units& units) -> std::string {
+auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi::Settings& settings, Tracked& state, Units& units) -> poi::Status {
 	const std::string name   = what.name;
 	const auto        player = FindPlayer(units);
 	auto              self   = FindUnit(units, D2RL::Lifecycle::UnitType::Monster, what.monster);
@@ -196,15 +196,15 @@ auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi:
 	}
 	if (unit != D2RL::InvalidUnitHandle) state.loads = 0;
 	if (unit == D2RL::InvalidUnitHandle) {
-		if (!player) return name + " is not here. Go to the town of this act.";
-		return what.absent != nullptr ? what.absent : name + " is not here yet. Walk to the usual place.";
+		if (!player) return { { "NotInTown" }, {} };
+		return { { what.absent != nullptr ? what.absent : "NotYet" }, {} };
 	}
 
 	state.identity = self->identity;
 	Point at       = self->at;
 	if (!state.home) state.home = at;
 	state.playerNear = std::ranges::any_of(units, [&](const Seen& seen) { return seen.identity.type == D2RL::Lifecycle::UnitType::Player && Distance(seen.at, at) <= PlayerNear; });
-	if (!stash) return "Cannot move " + name + ": the stash was not found.";
+	if (!stash) return { { "NoStash" }, {} };
 
 	std::optional<Point> wanted;
 	if (settings.custom) wanted = Point { stash->x + settings.x, stash->y + settings.y };
@@ -229,21 +229,21 @@ auto Follow(const D2RL::PluginContext* context, const poi::Poi& what, const poi:
 	state.frames += EveryFrames;
 	if (what.walks && state.frames == ThinkFrames && state.thinks == 0) context->LogWarn(("The AI of " + name + " was not seen, so Wander has no effect.").c_str());
 
-	std::string text = name + " is at X " + std::to_string(at.x - stash->x) + ", Y " + std::to_string(at.y - stash->y) + ".";
-	if (!CanMove) return "Only Wander works in this version of the game.";
-	if (wanted && !state.placed && state.tries >= MaxTries) text += " The place is blocked.";
-	return text;
+	if (!CanMove) return { { "OnlyWander" }, {} };
+	poi::Status status { { "PlacedAt", at.x - stash->x, at.y - stash->y }, {} };
+	if (wanted && !state.placed && state.tries >= MaxTries) status.extra = { "Blocked" };
+	return status;
 }
 
 // Portals and arriving players do not move later. arrival.cpp gives them their place at the start.
-auto ArrivalStatus(const poi::Poi& what, const poi::Settings& settings, std::optional<poi::Offset> player) -> std::string {
+auto ArrivalStatus(const poi::Poi& what, const poi::Settings& settings, std::optional<poi::Offset> player) -> poi::Status {
 	const bool portal = what.kind == poi::Kind::Portal;
-	if (!arrival::Works(what.kind)) return "This does not work in this version of the game.";
-	std::string text = !settings.custom ? (portal ? "Portals open at the usual place." : "You arrive at the usual place.")
-	                                    : (portal ? "The next portal opens here." : "You arrive here next time.");
-	if (what.kind == poi::Kind::RedPortal) text = settings.custom ? "It opens here next game." : "It opens next to Anya.";
-	if (player) text += " (You: X " + std::to_string(player->x) + ", Y " + std::to_string(player->y) + ")";
-	return text;
+	if (!arrival::Works(what.kind)) return { { "Unsupported" }, {} };
+	poi::Status status;
+	status.main.key = !settings.custom ? (portal ? "PortalUsual" : "ArriveUsual") : (portal ? "PortalNext" : "ArriveNext");
+	if (what.kind == poi::Kind::RedPortal) status.main.key = settings.custom ? "RedNext" : "RedUsual";
+	if (player) status.extra = { "You", player->x, player->y };
+	return status;
 }
 
 // Every event on the game thread starts with this.
@@ -330,7 +330,7 @@ void __cdecl OnFrame(const D2RL::PluginContext* context, const D2RL::Threads::Ho
 	// Until everything is there, look in every frame. The game updates the clients after this, so an NPC does not show at
 	// its old place first. One that is still missing after that, like Cain before his rescue, does not need this.
 	if (event->frame % EveryFrames != 0 && !IsMissing(context)) return;
-	std::array<std::string, poi::Pois.size()>                 status;
+	std::array<poi::Status, poi::Pois.size()>                 status;
 	std::array<std::optional<poi::Offset>, poi::Towns.size()>  player;
 	auto                                                       towns = UnitsInTowns(context, AllKinds);
 	for (size_t i = 0; i < towns.size(); ++i) {

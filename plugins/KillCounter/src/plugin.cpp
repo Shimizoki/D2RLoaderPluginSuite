@@ -37,6 +37,7 @@ rewards_enabled = true
 dynamic_repeatable_exclude = ["izual", "ancientbarb1", "ancientbarb2", "ancientbarb3"]
 # Monsters that are not counted: MonStats Id, superunique name, shown name, or row number.
 excluded_monsters = [
+	"injuredbarb1", "injuredbarb2", "injuredbarb3", "worldstoneeffect",
 	"cain1", "gheed", "akara", "kashya", "rogue1", "charsi", "warriv1", "warriv2", "atma", "drognan",
 	"fara", "camel", "act2male", "act2female", "act2child", "greiz", "elzix", "geglash", "jerhyn", "lysander",
 	"act2guard1", "act2vendor1", "act2vendor2", "meshif1", "cain2", "cain3", "cain4", "tyrael1", "asheara", "hratli",
@@ -74,7 +75,7 @@ auto Shown(const D2RL::PluginContext* context, std::string_view key) -> std::str
 	char              text[256] {};
 	uint32_t          size = 0;
 	if (Strings == nullptr || Strings->getStringByKey(context, full.c_str(), text, sizeof(text), &size) != D2RL::Localization::Result::Success) return {};
-	return text;
+	return kc::PlainName(text);
 }
 
 auto KeepTable(std::string kc::GameTables::* member) {
@@ -107,6 +108,17 @@ void AddFiles() {
 	Check.OptionalFile("data/global/excel/superuniques.txt", KeepTable(&kc::GameTables::superuniques), "Super uniques are not listed.");
 	Check.OptionalFile("data/global/excel/levels.txt", KeepTable(&kc::GameTables::levels), "The act and zone filters are empty.");
 	Check.OptionalFile("data/global/excel/monpreset.txt", KeepTable(&kc::GameTables::monpreset), "Some monsters have no act.");
+	// The first file with a name gives the English one.
+	constexpr const char* NameFiles[] { "monsters", "npcs", "levels", "ui", "objects", "skills", "item-names" };
+	static_assert(std::size(NameFiles) == std::tuple_size_v<decltype(kc::GameTables::names)>);
+	for (size_t i = 0; i < std::size(NameFiles); ++i) {
+		Check.OptionalFile(std::string("data/local/lng/strings/") + NameFiles[i] + ".json",
+		    [i](const std::string& text) {
+			    Next.tables.names[i] = text;
+			    return std::string {};
+		    },
+		    "Names in other languages may not match.");
+	}
 	for (const char* items : { "data/global/excel/weapons.txt", "data/global/excel/armor.txt", "data/global/excel/misc.txt" }) {
 		Check.OptionalFile(items, ReadItemNames, "Rewards show item codes.");
 	}
@@ -173,14 +185,18 @@ auto __cdecl OnPanelCommand(D2R::Game::Client*, const D2RL::ConsoleCommandContex
 
 auto __cdecl OnCountsCommand(D2R::Game::Client*, const D2RL::ConsoleCommandContext* command, void*) noexcept -> D2RL::ConsoleCommandResult {
 	if (command == nullptr || command->plugin == nullptr) return D2RL::ConsoleCommandResult::Failed;
-	std::vector<std::string> lines;
+	std::vector<std::string>                   lines;
+	std::vector<std::pair<uint64_t, uint64_t>> counts; // kills and deaths of each difficulty
 	{
 		const std::scoped_lock guard(Lock);
-		if (Now.character.empty()) lines.emplace_back("No character is loaded.");
 		for (int difficulty = 0; difficulty < kc::DifficultyCount && !Now.character.empty(); ++difficulty) {
-			constexpr const char* Names[] { "Normal", "Nightmare", "Hell" };
-			lines.push_back(std::string(Names[difficulty]) + ": " + std::to_string(Now.progress.Sum(difficulty, false)) + " kills, " + std::to_string(Now.progress.Sum(difficulty, true)) + " deaths");
+			counts.emplace_back(Now.progress.Sum(difficulty, false), Now.progress.Sum(difficulty, true));
 		}
+	}
+	if (counts.empty()) lines.push_back(Text.Get("NoCharacter"));
+	const std::string names[] { Text.Get("DifficultyNormal"), Text.Get("DifficultyNightmare"), Text.Get("DifficultyHell") };
+	for (size_t difficulty = 0; difficulty < counts.size(); ++difficulty) {
+		lines.push_back(Text.Get("CountsLine", { names[difficulty], std::to_string(counts[difficulty].first), std::to_string(counts[difficulty].second) }));
 	}
 	for (const auto& line : lines) command->plugin->WriteConsoleMessage(line.c_str());
 	return D2RL::ConsoleCommandResult::Handled;
@@ -221,7 +237,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Check.Service(context, Tables, D2RL::DataTableServiceFindRowByNameFieldEnd, "data table service");
 	Check.OptionalService(context, World, D2RL::WorldServiceRollTreasureClassFieldEnd, "This D2RLoader has no treasure roll, so tc= rewards do not work.");
 	Check.OptionalService(context, Network, D2RL::NetworkServiceRequiredSize, "This D2RLoader has no network service, so players who join a game get no kills.");
-	Check.OptionalService(context, Strings, D2RL::LocalizationServiceRequiredSize, "This D2RLoader has no localization service, so the names are the ids of the tables.");
+	Check.OptionalService(context, Strings, D2RL::LocalizationServiceRequiredSize, "This D2RLoader has no localization service, so the panel is in English and the names are the ids of the tables.");
 	if (!Check.Passed(context)) return false;
 
 	Gui     = { context, widgets, PluginId };
@@ -231,6 +247,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	AddFiles();
 	if (!Check.Watch(context, { lifecycle, Threads, resources }, IsInGame, OnChecked)) return Fail(context, "table listener.");
 
+	if (!Text.Load(context, resources, Strings)) return Fail(context, "strings.");
 	if (!panel::Register(context, resources)) return Fail(context, "panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {
@@ -262,8 +279,11 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		.defaultSecondary = { .key = D2RL::Input::Key::None },
 		.callback         = OnHotkey,
 	};
+	const std::string               actionKey = Text.Ref("Name"); // the at sign is needed
+	D2RL::Input::ActionRegistration named     = action;
+	named.displayNameKey                      = actionKey.c_str();
 	D2RL::Input::ActionHandle actionHandle = D2RL::Input::InvalidHandle;
-	if (app::Input->registerAction(context, &action, &actionHandle) != D2RL::Input::Result::Success) context->LogWarn("Could not register the hotkey. Use the console command killcounter.");
+	if (app::Input->registerAction(context, &named, &actionHandle) != D2RL::Input::Result::Success) context->LogWarn("Could not register the hotkey. Use the console command killcounter.");
 
 	(void)context->RegisterConsoleCommand("killcounter", OnPanelCommand, "Open or close the Kill Counter panel.");
 	(void)context->RegisterConsoleCommand("killcounts", OnCountsCommand, "Print the kills and deaths of each difficulty.");

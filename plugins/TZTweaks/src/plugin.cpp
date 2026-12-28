@@ -83,7 +83,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Check.Service(context, network, D2RL::NetworkServiceUnobserveServerCommandsFieldEnd, "network service");
 	Check.Service(context, lifecycle, D2RL::LifecycleServiceRequiredSize, "lifecycle service");
 	Check.OptionalService(context, Units, D2RL::UnitServiceRequiredSize, "This D2RLoader has no unit service, so the expected levels are not shown.");
-	Check.OptionalService(context, strings, D2RL::LocalizationServiceRequiredSize, "This D2RLoader has no localization service, so the question about changes is in English.");
+	Check.OptionalService(context, strings, D2RL::LocalizationServiceRequiredSize, "This D2RLoader has no localization service, so the text that the plugin sets is in English.");
 	if (!Check.Passed(context)) return false;
 
 	Gui = { context, widgets, PluginId };
@@ -91,6 +91,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	game_data::AddFiles();
 	if (!Check.Watch(context, { lifecycle, Threads, resources }, IsInGame, OnChecked)) return Fail(context, "table listener.");
 
+	if (!Text.Load(context, resources, strings)) return Fail(context, "strings.");
 	if (!panels::Register(resources, strings)) return Fail(context, "panels.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {
@@ -128,7 +129,10 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		.callback         = OnHotkey,
 	};
 	D2RL::Input::ActionHandle actionHandle = D2RL::Input::InvalidHandle;
-	if (input->registerAction(context, &action, &actionHandle) != D2RL::Input::Result::Success) {
+	const std::string                     actionKey = Text.Ref("Title"); // the at sign is needed
+	D2RL::Input::ActionRegistration       named     = action;
+	named.displayNameKey                            = actionKey.c_str();
+	if (input->registerAction(context, &named, &actionHandle) != D2RL::Input::Result::Success) {
 		context->LogWarn("Could not register the hotkey. Use the console command tztweaks.");
 	}
 

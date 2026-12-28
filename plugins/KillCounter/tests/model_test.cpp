@@ -198,6 +198,57 @@ void NoDrop() {
 	Check(rows[1].noDrop == 100 && rows[2].noDrop == 60, "no drop restored");
 }
 
+// The same character in an English and a Japanese game.
+void Languages() {
+	kc::GameTables files;
+	files.monstats = "Id\tNameStr\tboss\tTreasureClass\nfallen1\tFallen\t\tF\nfallen2\tFallenB\t\tF\nboss1\tBig\t1\tB\n";
+	files.levels   = "Name\tId\tAct\tLevelName\tmon1\nStony Field\t4\t0\tStony Field\tfallen1\n";
+	// Two keys with one English name, and a translation that tells them apart.
+	files.names[0] = "\xEF\xBB\xBF[{\"Key\":\"Fallen\",\"enUS\":\"Fallen\",\"jaJP\":\"\xE5\xA0\x95\xE8\x90\xBD\",\"deDE\":\"[ms]Gefallener\"},"
+	                 "{\"Key\":\"FallenB\",\"enUS\":\"Fallen\",\"jaJP\":\"\xE9\xAC\xBC\"},{\"Key\":\"Big\",\"enUS\":\"Big\",\"jaJP\":\"\xE5\xA4\xA7\"}]";
+	files.names[1] = "[{\"Key\":\"Stony Field\",\"enUS\":\"Stony Field\",\"jaJP\":\"\xE5\x8E\x9F\"}]";
+	const auto english  = [](std::string_view key) { return std::string(key == "FallenB" ? "Fallen" : key); };
+	const auto japanese = [](std::string_view key) {
+		return std::string(key == "Fallen" ? "\xE5\xA0\x95\xE8\x90\xBD" : key == "FallenB" ? "\xE9\xAC\xBC" : key == "Big" ? "\xE5\xA4\xA7" : "\xE5\x8E\x9F");
+	};
+	kc::Catalog en, ja;
+	(void)kc::Catalog::Build(files, english, { "gefallener" }, en);
+	(void)kc::Catalog::Build(files, japanese, { "gefallener" }, ja);
+	Check(en.monsters[0].excluded && ja.monsters[0].excluded && !ja.monsters[1].excluded, "a name of a third language excludes");
+	(void)kc::Catalog::Build(files, japanese, { "fallen" }, ja);
+	Check(ja.monsters[0].excluded && ja.monsters[1].excluded && !ja.monsters[2].excluded, "an English name excludes in every language");
+	(void)kc::Catalog::Build(files, japanese, {}, ja);
+	(void)kc::Catalog::Build(files, english, {}, en);
+	Check(ja.Resolve("Fallen")->key == 0 && ja.Resolve("\xE9\xAC\xBC")->key == 1 && en.Resolve("\xE9\xAC\xBC")->key == 1, "names of any language resolve");
+
+	const auto one = kc::DynamicRewards(en), other = kc::DynamicRewards(ja);
+	bool       same = one.size() == other.size();
+	for (size_t i = 0; same && i < one.size(); ++i) same = one[i].hash == other[i].hash && one[i].monsters == other[i].monsters;
+	Check(same && !one.empty(), "dynamic rewards do not depend on the language");
+
+	kc::Progress progress;
+	progress.Add({ 0, 0, false }, 2);
+	progress.Add({ 1, 0, false }, 3);
+	kc::View view;
+	const auto rows = kc::BuildRows(ja, progress, 0, view);
+	Check(rows.size() == kc::BuildRows(en, progress, 0, view).size() && rows[0].kills == 5, "the same rows");
+	view.search = "fallen";
+	Check(kc::BuildRows(ja, progress, 0, view).size() == 1, "the English name is found");
+	view.search = "zone:stony";
+	Check(kc::BuildRows(ja, progress, 0, view).size() == 1, "the English zone is found");
+	view.search.clear();
+	view.zone = "Stony Field";
+	Check(kc::ZoneKey(ja, "\xE5\x8E\x9F") == "Stony Field" && kc::ZoneName(ja, view.zone) == "\xE5\x8E\x9F" && kc::BuildRows(ja, progress, 0, view).size() == 1, "a kept zone");
+
+	Check(kc::Lower("\xC3\x89" "A \xD0\x94") == "\xC3\xA9" "a \xD0\xB4", "lower case of other letters");
+	Check(kc::Before("\xC3\x89mile", "Zed") && kc::Before("abc", "ABD"), "order of accented names");
+	// What a claim is saved as must not change with the case of other letters.
+	const auto upper = kc::ParseRewards("Id\tkillcount\toutput\tdifficulty\n\xC3\x89\t1\tr01\tnormal\n");
+	const auto lower = kc::ParseRewards("Id\tkillcount\toutput\tdifficulty\n\xC3\xA9\t1\tr01\tnormal\n");
+	Check(upper.rewards[0].hash != lower.rewards[0].hash, "reward hashes lower only A to Z");
+	Check(kc::PlainName("[fs]Axt[ms]Beil") == "Axt", "gender tags");
+}
+
 }
 
 // With a save file and a reward table as arguments, it also checks real files.
@@ -209,6 +260,7 @@ int main(int argc, char** argv) {
 	Editing();
 	NoDrop();
 	Catalog();
+	Languages();
 	if (argc >= 3) {
 		const auto read = [](const char* path) {
 			std::ifstream in(path, std::ios::binary);

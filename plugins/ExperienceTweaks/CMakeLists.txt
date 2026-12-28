@@ -1,4 +1,4 @@
-project(ShimizokiExperienceTweaks VERSION 0.1.0 LANGUAGES CXX RC)
+project(ShimizokiExperienceTweaks VERSION 0.2.0 LANGUAGES CXX RC)
 
 add_library(experience_tweaks SHARED
 	src/kills.cpp

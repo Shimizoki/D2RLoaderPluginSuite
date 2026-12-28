@@ -3,6 +3,7 @@
 
 #include "settings.hpp"
 
+#include <d2rl_ui/strings.hpp>
 #include <d2rl_ui/ui.hpp>
 #include <d2rl_validate/validate.hpp>
 
@@ -18,6 +19,7 @@ namespace app {
 inline constexpr char PluginId[] = "shimizoki-experience-tweaks";
 
 inline d2rl_validate::Plugin Check { "Experience Tweaks" };
+inline ui::Strings           Text { PluginId };
 
 inline const D2RL::PanelService*     Panels  = nullptr;
 inline const D2RL::ThreadService*    Threads = nullptr;

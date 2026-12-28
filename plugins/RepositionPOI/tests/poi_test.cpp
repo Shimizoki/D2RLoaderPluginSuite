@@ -13,6 +13,14 @@ static int failures = 0;
 	} while (false)
 
 int main() {
+	// The names that are not simply the English name of the game.
+	for (const auto& what : poi::Pois) {
+		const auto key = poi::NameKey(what);
+		CHECK(key.starts_with("d2r:") == (what.kind == poi::Kind::Npc));
+		if (std::string_view(what.name) == "Cain") CHECK(key == "d2r:DeckardCain");
+		if (std::string_view(what.name) == "Anya") CHECK(key == "d2r:Drehya");
+	}
+
 	const auto defaults = poi::Defaults();
 	for (const auto& settings : defaults) CHECK(!settings.custom && settings.wander); // a new install changes nothing
 

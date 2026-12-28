@@ -40,9 +40,9 @@ constexpr float   SliderScale = 0.8F;
 struct Block {
 	explicit Block(int blockRow)
 	    : row(blockRow), number(std::to_string(blockRow)), place("Block" + number, { Inner, BlocksY + blockRow * BlockHeight, InnerWidth, BlockHeight }), name("Name" + number),
-	      here("Here" + number, "Here", { HereX, 0, HereScale }, ui::SmallButton), custom("Custom" + number, 0, 58), wander("Wander" + number, 0, 0), wanderPlace("WanderPlace" + number, { WanderX, 58, InnerWidth - WanderX, ui::Checkbox::Size }),
-	      x("X" + number, { SliderX, 136, SliderScale }, {}, [](int value) { return "X:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the right on the screen."),
-	      y("Y" + number, { SliderX, 196, SliderScale }, {}, [](int value) { return "Y:  " + std::to_string(value); }, "Distance from the stash.\nHigher is down and to the left on the screen."), status("Status" + number) {}
+	      here("Here" + number, app::Text.Ref("Here"), { HereX, 0, HereScale }, ui::SmallButton), custom("Custom" + number, 0, 58), wander("Wander" + number, 0, 0), wanderPlace("WanderPlace" + number, { WanderX, 58, InnerWidth - WanderX, ui::Checkbox::Size }),
+	      x("X" + number, { SliderX, 136, SliderScale }, {}, [](int value) { return "X:  " + std::to_string(value); }, app::Text.Ref("TooltipX")),
+	      y("Y" + number, { SliderX, 196, SliderScale }, {}, [](int value) { return "Y:  " + std::to_string(value); }, app::Text.Ref("TooltipY")), status("Status" + number) {}
 
 	static constexpr int   SliderX   = InnerWidth - 495; // the scaled width of the track
 	static constexpr int   WanderX   = 510;
@@ -55,11 +55,11 @@ struct Block {
 		    ui::TextBox("Name" + number, { 0, 0, HereX - 16, 56 }, "", { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
 		    here.Json(),
 		    custom.Json(),
-		    ui::TextBox("CustomText" + number, { TextX, 58, WanderX - TextX, 66 }, "Use my position"),
+		    ui::TextBox("CustomText" + number, { TextX, 58, WanderX - TextX, 66 }, app::Text.Ref("Enable")),
 		    x.Json(),
 		    y.Json(),
 		    ui::TextBox("Status" + number, { 0, 254, InnerWidth, 44 }, "", { "$FontColorWhite", "$SmallFontSize", "left" }),
-		    wanderPlace.Json({ wander.Json(), ui::TextBox("WanderText" + number, { TextX, 0, InnerWidth - WanderX - TextX, 66 }, "Wander") }),
+		    wanderPlace.Json({ wander.Json(), ui::TextBox("WanderText" + number, { TextX, 0, InnerWidth - WanderX - TextX, 66 }, app::Text.Ref("Wander")) }),
 		});
 	}
 
@@ -123,7 +123,7 @@ auto LastPage() -> int {
 auto BuildLayout() -> std::string {
 	ui::PanelLayout layout(Name, "Close", Frame);
 	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
-	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, "Reposition POI", ui::TitleStyle));
+	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(Tabs.Json());
 	layout.Add(ui::TextBox("Town", { Inner + ArrowWidth, TownY, InnerWidth - 2 * ArrowWidth, 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center" }));
@@ -133,12 +133,23 @@ auto BuildLayout() -> std::string {
 	return layout.Json();
 }
 
+// A name, from the game or from the plugin.
+auto Shown(const std::string& key, const char* english) -> std::string {
+	return key.starts_with("d2r:") ? app::Text.Game(key, english) : app::Text.Get(key);
+}
+
+auto StatusText(const poi::Status& status, const std::string& name) -> std::string {
+	if (status.main.key.empty()) return app::Text.Get("HostOnly");
+	const auto text = [&](const poi::Message& message) { return app::Text.Get(message.key, { name, std::to_string(message.x), std::to_string(message.y) }); };
+	return status.extra.key.empty() ? text(status.main) : text(status.main) + " " + text(status.extra);
+}
+
 void Refresh() {
 	const auto  now  = mover::Read();
 	const auto& town = poi::Towns[static_cast<size_t>(ShownAct - 1)];
 	Tabs.Set(Gui, ShownAct);
 	const int last = LastPage();
-	Town.Set(Gui, town.name + (last > 0 ? " " + std::to_string(Page + 1) + "/" + std::to_string(last + 1) : std::string {}));
+	Town.Set(Gui, app::Text.Game(town.nameKey, town.name) + (last > 0 ? " " + std::to_string(Page + 1) + "/" + std::to_string(last + 1) : std::string {}));
 	PreviousPlace.Show(Gui, Page > 0);
 	NextPlace.Show(Gui, Page < last);
 	for (auto& block : Blocks) {
@@ -146,7 +157,8 @@ void Refresh() {
 		block.place.Show(Gui, shown.has_value());
 		if (!shown) continue;
 		const auto& settings = now.settings[*shown];
-		block.name.Set(Gui, poi::Pois[*shown].name);
+		const auto  name     = Shown(poi::NameKey(poi::Pois[*shown]), poi::Pois[*shown].name);
+		block.name.Set(Gui, name);
 		block.here.SetEnabled(Gui, now.player[static_cast<size_t>(ShownAct - 1)].has_value());
 		block.custom.Set(Gui, settings.custom);
 		block.wanderPlace.Show(Gui, poi::CanWander(poi::Pois[*shown]));
@@ -154,8 +166,7 @@ void Refresh() {
 		block.SetTown(town);
 		block.x.Set(Gui, settings.x);
 		block.y.Set(Gui, settings.y);
-		const auto& status = now.status[*shown];
-		block.status.Set(Gui, status.empty() ? "Changes show in a game that you host." : status);
+		block.status.Set(Gui, StatusText(now.status[*shown], name));
 	}
 }
 

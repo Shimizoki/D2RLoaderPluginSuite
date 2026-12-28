@@ -100,8 +100,8 @@ D2RL::DataTables::Bank Bank = D2RL::DataTables::Bank::Rotw;
 
 // A setting: its name on one line, the value and the slider on the next.
 struct Setting {
-	Setting(std::string id, int y, const ui::Range& range, ui::Slider::Format format, const char* tooltip)
-	    : id(std::move(id)), place(this->id + "Row", { 0, y, InnerWidth, SettingHeight }), name(this->id + "Name"), slider(this->id, { SliderX, 52, 0.6F }, range, std::move(format), tooltip), range(range) {}
+	Setting(std::string id, int y, const ui::Range& range, ui::Slider::Format format, std::string tooltip)
+	    : id(std::move(id)), place(this->id + "Row", { 0, y, InnerWidth, SettingHeight }), name(this->id + "Name"), slider(this->id, { SliderX, 52, 0.6F }, range, std::move(format), std::move(tooltip)), range(range) {}
 
 	auto Json() const -> std::string { return place.Json({ ui::TextBox(id + "Name", { 16, 0, InnerWidth - 16, 46 }, ""), slider.Json() }); }
 	void Bind(ui::WidgetHandle panel) {
@@ -127,24 +127,31 @@ auto IsShaped(xp::Curve curve) -> bool { return curve == xp::Curve::Linear || cu
 // "70 -> 71": the XP that a character of level 70 earns towards level 71.
 auto LevelUp(int level) -> std::string { return std::to_string(level) + " -> " + std::to_string(level + 1); }
 
-auto Levels(int count) -> std::string { return std::to_string(count) + (count == 1 ? " level " : " levels ") + (Higher ? "above" : "below"); }
+auto Levels(int count) -> std::string {
+	const auto number = std::to_string(count);
+	if (Higher) return app::Text.Get(count == 1 ? "LevelAbove" : "LevelsAbove", { number });
+	return app::Text.Get(count == 1 ? "LevelBelow" : "LevelsBelow", { number });
+}
+
+auto FormatTiming(int timing) -> std::string {
+	if (timing == 0) return app::Text.Get("TimingEven");
+	return app::Text.Get(timing < 0 ? "TimingEarly" : "TimingLate", { std::to_string(timing < 0 ? -timing : timing) });
+}
 
 // The curve of a sub panel. `hasEnd` adds the slider for where the falloff ends.
 struct Editor {
-	Editor(const std::string& id, const SubLayout& at, bool hasEnd, ui::Slider::Format startFormat, const char* startTip, const char* keptTip)
+	Editor(const std::string& id, const SubLayout& at, bool hasEnd, ui::Slider::Format startFormat, const std::string& startTip, const std::string& keptTip)
 	    : id(id), hasEnd(hasEnd), page(id + "Page", { InnerX, at.editor, InnerWidth, at.reset }),
-	      curve(id + "Curve", InnerWidth - 440, 0, { "Vanilla", "None", "Linear", "Exponential", "Ease In/Out" }, 440), note(id + "Note"),
+	      curve(id + "Curve", InnerWidth - 440, 0, { app::Text.Ref("CurveVanilla"), app::Text.Ref("CurveNone"), app::Text.Ref("CurveLinear"), app::Text.Ref("CurveExponential"), app::Text.Ref("CurveEase") }, 440), note(id + "Note"),
 	      start(id + "Start", SettingsY, { 1, settings::MaxOffset }, std::move(startFormat), startTip),
-	      end(id + "End", SettingsY + SettingHeight, { 1, settings::MaxOffset }, [](int v) { return Levels(v); }, "Monsters even further away give the same XP as here."),
+	      end(id + "End", SettingsY + SettingHeight, { 1, settings::MaxOffset }, [](int v) { return Levels(v); }, app::Text.Ref("EndTip")),
 	      kept(id + "Kept", SettingsY + (hasEnd ? 2 : 1) * SettingHeight, { 0, 100 }, [](int v) { return std::to_string(v) + "%"; }, keptTip),
-	      timing(id + "Timing", SettingsY + (hasEnd ? 3 : 2) * SettingHeight, { -settings::MaxTiming, settings::MaxTiming }, [](int v) { return settings::FormatTiming(v); },
-	          "Early: a big drop at first, then slow.\nLate: slow at first, then a big drop.\nEven: the same at every step."),
-	      sharpness(id + "Sharpness", SettingsY + (hasEnd ? 3 : 2) * SettingHeight, { settings::MinSharpness, settings::MaxSharpness }, [](int v) { return settings::FormatTenths(v); },
-	          "Slow at both ends, faster in the middle.\nHigher is a sharper drop. 1.0 is a straight line.") {}
+	      timing(id + "Timing", SettingsY + (hasEnd ? 3 : 2) * SettingHeight, { -settings::MaxTiming, settings::MaxTiming }, [](int v) { return FormatTiming(v); }, app::Text.Ref("TimingTip")),
+	      sharpness(id + "Sharpness", SettingsY + (hasEnd ? 3 : 2) * SettingHeight, { settings::MinSharpness, settings::MaxSharpness }, [](int v) { return settings::FormatTenths(v); }, app::Text.Ref("SharpnessTip")) {}
 
 	auto Json() const -> std::string {
 		std::vector<std::string> items {
-			ui::TextBox(id + "CurveName", { 0, 0, 350, 56 }, "XP falloff", Section),
+			ui::TextBox(id + "CurveName", { 0, 0, 350, 56 }, app::Text.Ref("CurveName"), Section),
 			ui::TextBox(id + "Note", { 0, 72, InnerWidth, 44 }, "", Small),
 			start.Json(),
 		};
@@ -172,15 +179,15 @@ struct Editor {
 	}
 
 	// `endValue` is null without an end slider.
-	void Refresh(const xp::CurveShape& shape, const int* endValue, const char* noteText, const std::string& startText, const std::string& keptText) {
+	void Refresh(const xp::CurveShape& shape, const int* endValue, const std::string& noteText, const std::string& startText, const std::string& keptText) {
 		if (!ListOpen) (void)curve.Select(Gui, static_cast<int>(shape.curve));
 		note.Set(Gui, noteText);
 		const bool shaped = IsShaped(shape.curve);
 		start.Show(shaped, startText, shape.start);
-		if (hasEnd) end.Show(shaped, "Falloff ends at monsters", endValue != nullptr ? *endValue : 0);
+		if (hasEnd) end.Show(shaped, app::Text.Get("FalloffEndsAt"), endValue != nullptr ? *endValue : 0);
 		kept.Show(shaped, keptText, shape.endPercent);
-		timing.Show(shape.curve == xp::Curve::Exponential, "Curve shape", shape.timing);
-		sharpness.Show(shape.curve == xp::Curve::Ease, "How sharp the drop in the middle is", shape.sharpness);
+		timing.Show(shape.curve == xp::Curve::Exponential, app::Text.Get("CurveShape"), shape.timing);
+		sharpness.Show(shape.curve == xp::Curve::Ease, app::Text.Get("Sharpness"), shape.sharpness);
 	}
 
 	void Drag(xp::CurveShape& shape, int* endValue) {
@@ -267,7 +274,7 @@ ui::CloseButton Close { "Close", { Frame.x + Frame.width - 87, Frame.y + 9 } };
 // The tabs share the width inside of the gold border of the waypoint art, which is drawn over the unchosen ones.
 constexpr int     TabY = Frame.y + 201;
 constexpr ui::Box TabBorder { Frame.x + 150, TabY + ui::TabArt::Height - 1, 862, 1'112 }; // the painted one
-ui::TabList       Tabs { "Tabs", { "XP", "Logs" }, Frame.x + 148, TabY, 865 };
+ui::TabList       Tabs { "Tabs", { app::Text.Ref("TabXp"), app::Text.Ref("TabLogs") }, Frame.x + 148, TabY, 865 };
 ui::TabSprites    TabPictures;
 ui::BorderSprites Borders;
 ui::Bumpers       Shoulders; // of a controller
@@ -276,13 +283,13 @@ auto Tab() -> MainTab { return static_cast<MainTab>(Tabs.Chosen().value_or(0)); 
 
 Setting       Multiplier {
 	"Multiplier", 80, { settings::MinExtraTenths, settings::MaxExtraTenths },
-	[](int value) { return settings::FormatMultiplier(value); }, "1.0x is the normal game, 0x is no XP."
+	[](int value) { return settings::FormatMultiplier(value); }, app::Text.Ref("MultiplierTip")
 };
 constexpr int LevelRowY = 260;
 constexpr int GapRowY   = 430;
 // In the page, so they leave the screen with it.
-ui::Button    EditLevel { "EditLevel", "Edit", { InnerWidth - 275, LevelRowY + 62, 0.75F }, ui::SmallButton };
-ui::Button    EditGap { "EditGap", "Edit", { InnerWidth - 275, GapRowY + 74, 0.75F }, ui::SmallButton };
+ui::Button    EditLevel { "EditLevel", app::Text.Ref("Edit"), { InnerWidth - 275, LevelRowY + 62, 0.75F }, ui::SmallButton };
+ui::Button    EditGap { "EditGap", app::Text.Ref("Edit"), { InnerWidth - 275, GapRowY + 74, 0.75F }, ui::SmallButton };
 ui::Label     LevelSummary { "LevelSummary" };
 ui::Label     LowerSummary { "LowerSummary" };
 ui::Label     HigherSummary { "HigherSummary" };
@@ -298,8 +305,8 @@ ui::ArtPiece     LevelFoot { "LevelFoot", { LevelFrame.x + PaneLeft, LevelFrame.
 ui::CloseButton  LevelClose { "Close", ui::SlotButton(LevelFrame, SubStyle, LevelFrame.width - SubStyle.mount.x) };
 ui::SquareButton LevelBack { "Back", ui::SlotButton(LevelFrame, SubStyle, SubStyle.mount.x), ui::BackIcon };
 ui::Button       LevelReset { "LevelReset", "@d2r:CfgDefault", { InnerX, LevelLayout.editor + LevelLayout.reset }, ui::SmallButton };
-Editor           Level { "Level", LevelLayout, false, [](int v) { return LevelUp(v); }, "The first level-up that gives less than 100% XP.\n70 -> 71 means everything up to level 70 is full XP.",
-    "How much XP you still get on the way to the max level." };
+Editor           Level { "Level", LevelLayout, false, [](int v) { return LevelUp(v); }, app::Text.Ref("LevelStartTip"),
+    app::Text.Ref("LevelKeptTip") };
 Table            LevelTable { "LevelTable" };
 
 ui::WindowImage  GapWindow { "GapFrame", GapFrame, SubStyle, 2 };
@@ -308,16 +315,16 @@ ui::ArtPiece     GapFoot { "GapFoot", { GapFrame.x + PaneLeft, GapFrame.y + GapS
 ui::CloseButton  GapClose { "Close", ui::SlotButton(GapFrame, SubStyle, GapFrame.width - SubStyle.mount.x) };
 ui::SquareButton GapBack { "Back", ui::SlotButton(GapFrame, SubStyle, SubStyle.mount.x), ui::BackIcon };
 ui::Button       GapReset { "GapReset", "@d2r:CfgDefault", { InnerX, GapLayout.editor + GapLayout.reset }, ui::SmallButton }; // of the shown side
-Editor           Gap { "Gap", GapLayout, true, [](int v) { return Levels(v); }, "The first monster level away from yours that gives less than 100% XP.",
-    "The XP from monsters at the end of the falloff, and further away." };
+Editor           Gap { "Gap", GapLayout, true, [](int v) { return Levels(v); }, app::Text.Ref("GapStartTip"),
+    app::Text.Ref("GapKeptTip") };
 constexpr int     SideTabY = GapFrame.y + 150;
 constexpr ui::Box SideBorder { GapFrame.x + 150, SideTabY + ui::TabArt::Height - 1, 862, 997 }; // down to the painted line of GapFoot
-ui::TabList       SideTabs { "SideTabs", { "Lower", "Higher" }, GapFrame.x + 148, SideTabY, 865 };
+ui::TabList       SideTabs { "SideTabs", { app::Text.Ref("SideLower"), app::Text.Ref("SideHigher") }, GapFrame.x + 148, SideTabY, 865 };
 Table            GapTable { "GapTable" };
 
-auto CurveName(xp::Curve curve) -> const char* {
-	constexpr const char* Names[] { "Vanilla", "None", "Linear", "Exponential", "Ease In/Out" };
-	return Names[static_cast<size_t>(curve)];
+auto CurveName(xp::Curve curve) -> std::string {
+	constexpr const char* Keys[] { "CurveVanilla", "CurveNone", "CurveLinear", "CurveExponential", "CurveEase" };
+	return app::Text.Get(Keys[static_cast<size_t>(curve)]);
 }
 
 // A change of one end of the falloff moves the other one out of its way.
@@ -347,10 +354,10 @@ void ReadGame() {
 void RefreshMain(const settings::Values& cfg) {
 	const settings::Values def;
 	if (Tab() == MainTab::Experience) {
-		Multiplier.Show(true, "XP from each kill", cfg.extraTenths);
+		Multiplier.Show(true, app::Text.Get("MultiplierName"), cfg.extraTenths);
 		LevelSummary.Set(Gui, CurveName(cfg.shape.curve));
-		LowerSummary.Set(Gui, std::string("Lower: ") + CurveName(cfg.gaps.lower.shape.curve));
-		HigherSummary.Set(Gui, std::string("Higher: ") + CurveName(cfg.gaps.higher.shape.curve));
+		LowerSummary.Set(Gui, app::Text.Get("SummaryLower", { CurveName(cfg.gaps.lower.shape.curve) }));
+		HigherSummary.Set(Gui, app::Text.Get("SummaryHigher", { CurveName(cfg.gaps.higher.shape.curve) }));
 		Reset.SetEnabled(Gui, cfg.extraTenths != def.extraTenths);
 	} else {
 		LogKills.Set(Gui, cfg.logKills);
@@ -360,10 +367,9 @@ void RefreshMain(const settings::Values& cfg) {
 
 void RefreshLevel(const settings::Values& cfg) {
 	const auto&           shape = cfg.shape;
-	constexpr const char* Notes[] { "By your level. The normal game.", "By your level. Full XP at every level.", "By your level. An even drop each level.",
-		"By your level. You pick when it drops most.", "By your level. Gentle ends, steep middle." };
+	constexpr const char* Notes[] { "LevelNoteVanilla", "LevelNoteNone", "LevelNoteLinear", "LevelNoteExponential", "LevelNoteEase" };
 	const int last = MaxLevel - 1; // the last level that still gains XP
-	Level.Refresh(shape, nullptr, Notes[static_cast<size_t>(shape.curve)], "Falloff starts at", "XP kept from " + LevelUp(last));
+	Level.Refresh(shape, nullptr, app::Text.Get(Notes[static_cast<size_t>(shape.curve)]), app::Text.Get("FalloffStartsAt"), app::Text.Get("KeptFrom", { LevelUp(last) }));
 	LevelReset.SetEnabled(Gui, shape != settings::Values {}.shape);
 
 	// The table starts where the XP starts to drop. Without a curve, that is where the game's table does.
@@ -374,8 +380,8 @@ void RefreshLevel(const settings::Values& cfg) {
 		}
 		if (first >= last) first = 1;
 	}
-	LevelTable.title.Set(Gui, "XP kept at each level-up");
-	LevelTable.hint.Set(Gui, "The max level is " + std::to_string(MaxLevel) + ".");
+	LevelTable.title.Set(Gui, app::Text.Get("TableByLevel"));
+	LevelTable.hint.Set(Gui, app::Text.Get("MaxLevelIs", { std::to_string(MaxLevel) }));
 	const auto levels = xp::SampleRange(std::min(first, last), last);
 	for (size_t i = 0; i < LevelTable.samples.size(); ++i) {
 		if (i >= levels.size()) {
@@ -392,15 +398,15 @@ void RefreshLevel(const settings::Values& cfg) {
 // The first row has the monsters below the player, the second one those above. Both rise from left to right.
 void RefreshGapTable(const xp::Gaps& gaps) {
 	const int level = PlayerLevel();
-	GapTable.title.Set(Gui, "XP kept by monster level");
-	GapTable.hint.Set(Gui, level > 0 ? "You are level " + std::to_string(level) + "." : "");
+	GapTable.title.Set(Gui, app::Text.Get("TableByMonster"));
+	GapTable.hint.Set(Gui, level > 0 ? app::Text.Get("YouAreLevel", { std::to_string(level) }) : std::string {});
 	for (const bool higher : { false, true }) {
 		const auto& side = higher ? gaps.higher : gaps.lower;
-		int         far  = IsShaped(side.shape.curve) ? std::max(side.end, side.shape.start) : higher ? 20 : 10;
-		far              = std::min(far, higher ? MaxLevel - level : level - 1); // no monster is past the max level
+		int         reach  = IsShaped(side.shape.curve) ? std::max(side.end, side.shape.start) : higher ? 20 : 10;
+		reach              = std::min(reach, higher ? MaxLevel - level : level - 1); // no monster is past the max level
 		std::vector<int> monsters;
-		if (level > 0 && far > 0) {
-			for (const int step : xp::SampleRange(1, far, SamplesPerRow)) monsters.push_back(higher ? level + step : level - step);
+		if (level > 0 && reach > 0) {
+			for (const int step : xp::SampleRange(1, reach, SamplesPerRow)) monsters.push_back(higher ? level + step : level - step);
 		}
 		std::sort(monsters.begin(), monsters.end());
 		const size_t first = higher ? SamplesPerRow : 0;
@@ -413,11 +419,9 @@ void RefreshGapTable(const xp::Gaps& gaps) {
 
 void RefreshGap(const settings::Values& cfg) {
 	const auto&           side = Higher ? cfg.gaps.higher : cfg.gaps.lower;
-	constexpr const char* Lower[] { "Monsters below you. The normal game.", "Monsters below you give full XP.", "Monsters below you. An even drop each level.",
-		"Monsters below you. You pick the big drop.", "Monsters below you. Gentle ends, steep middle." };
-	constexpr const char* Above[] { "Monsters above you. The normal game.", "Monsters above you give full XP.", "Monsters above you. An even drop each level.",
-		"Monsters above you. You pick the big drop.", "Monsters above you. Gentle ends, steep middle." };
-	Gap.Refresh(side.shape, &side.end, (Higher ? Above : Lower)[static_cast<size_t>(side.shape.curve)], "Falloff starts at monsters", "XP kept where it ends");
+	constexpr const char* Lower[] { "LowerNoteVanilla", "LowerNoteNone", "LowerNoteLinear", "LowerNoteExponential", "LowerNoteEase" };
+	constexpr const char* Above[] { "HigherNoteVanilla", "HigherNoteNone", "HigherNoteLinear", "HigherNoteExponential", "HigherNoteEase" };
+	Gap.Refresh(side.shape, &side.end, app::Text.Get((Higher ? Above : Lower)[static_cast<size_t>(side.shape.curve)]), app::Text.Get("FalloffStartsAtMonsters"), app::Text.Get("KeptWhereEnds"));
 	const settings::Values def;
 	GapReset.SetEnabled(Gui, side != (Higher ? def.gaps.higher : def.gaps.lower));
 	RefreshGapTable(cfg.gaps);
@@ -442,6 +446,9 @@ void BindMain(ui::WidgetHandle panel) {
 	(void)TabPictures.Make(); // only if it did not happen at startup
 	(void)Borders.Make();
 	Tabs.Bind(Gui, panel); // and the pages
+	// Bind sets the label references as text, which the game shows as they are.
+	Tabs.SetText(Gui, static_cast<size_t>(MainTab::Experience), app::Text.Get("TabXp"));
+	Tabs.SetText(Gui, static_cast<size_t>(MainTab::Logs), app::Text.Get("TabLogs"));
 	Multiplier.Bind(panel);
 	EditLevel.Bind(Gui, panel);
 	EditGap.Bind(Gui, panel);
@@ -480,6 +487,8 @@ void BindGap(ui::WidgetHandle panel) {
 	(void)TabPictures.Make();
 	(void)Borders.Make();
 	SideTabs.Bind(Gui, panel);
+	SideTabs.SetText(Gui, 0, app::Text.Get("SideLower"));
+	SideTabs.SetText(Gui, 1, app::Text.Get("SideHigher"));
 	SideTabs.Choose(Gui, Higher ? 1 : 0); // Edit starts at the lower side
 	Gap.Bind(panel);
 	GapTable.Bind(panel);
@@ -489,16 +498,16 @@ void BindGap(ui::WidgetHandle panel) {
 auto BuildMain() -> std::string {
 	ui::PanelLayout layout(Name, "Close", Frame);
 	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
-	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, "Experience Tweaks", ui::TitleStyle));
+	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(Tabs.Json(TabPictures, { Borders.Image(ui::BorderStyle::Gold, "TabBorder", TabBorder) }));
 
 	layout.Add(Tabs.PageJson(static_cast<size_t>(MainTab::Experience), {
-	    ui::TextBox("MultiplierSection", { 0, 15, InnerWidth, 56 }, "Experience", Section),
+	    ui::TextBox("MultiplierSection", { 0, 15, InnerWidth, 56 }, app::Text.Ref("SectionExperience"), Section),
 	    Multiplier.Json(),
-	    ui::TextBox("LevelRow", { 0, LevelRowY, InnerWidth, 56 }, "Falloff by your level", Section),
+	    ui::TextBox("LevelRow", { 0, LevelRowY, InnerWidth, 56 }, app::Text.Ref("SectionLevel"), Section),
 	    ui::TextBox("LevelSummary", { 16, LevelRowY + 74, InnerWidth - 300, 44 }, "", Small),
-	    ui::TextBox("GapRow", { 0, GapRowY, InnerWidth, 56 }, "Falloff by monster level", Section),
+	    ui::TextBox("GapRow", { 0, GapRowY, InnerWidth, 56 }, app::Text.Ref("SectionGap"), Section),
 	    ui::TextBox("LowerSummary", { 16, GapRowY + 64, InnerWidth - 300, 44 }, "", Small),
 	    ui::TextBox("HigherSummary", { 16, GapRowY + 108, InnerWidth - 300, 44 }, "", Small),
 	    EditLevel.Json(),
@@ -506,10 +515,10 @@ auto BuildMain() -> std::string {
 	}));
 	layout.Add(Tabs.PageJson(static_cast<size_t>(MainTab::Logs),
 	    {
-	        ui::TextBox("LogsSection", { 0, 15, InnerWidth, 56 }, "Diagnostics", Section),
+	        ui::TextBox("LogsSection", { 0, 15, InnerWidth, 56 }, app::Text.Ref("SectionLogs"), Section),
 	        LogKills.Json(),
-	        ui::TextBox("LogKillsText", { 85, 85, InnerWidth - 85, 66 }, "Write kills to d2rloader.log"),
-	        ui::TextBox("LogHint", { 0, 180, InnerWidth, 44 }, "Each line has the XP of the monster before and after.", Small),
+	        ui::TextBox("LogKillsText", { 85, 85, InnerWidth - 85, 66 }, app::Text.Ref("LogKillsText")),
+	        ui::TextBox("LogHint", { 0, 180, InnerWidth, 44 }, app::Text.Ref("LogHint"), Small),
 	    }));
 
 	layout.Add(Reset.Json());
@@ -520,7 +529,7 @@ auto BuildLevel() -> std::string {
 	ui::PanelLayout layout(LevelName, "Back", LevelFrame);
 	layout.Add(LevelWindow.Json());
 	for (const auto* piece : { &LevelStone, &LevelBody, &LevelFoot }) layout.Add(piece->Json());
-	layout.Add(ui::TextBox("Heading", { LevelFrame.x + 91, LevelFrame.y + 30, 972, 71 }, "XP by Your Level", ui::TitleStyle));
+	layout.Add(ui::TextBox("Heading", { LevelFrame.x + 91, LevelFrame.y + 30, 972, 71 }, app::Text.Ref("HeadingLevel"), ui::TitleStyle));
 	layout.Add(LevelClose.Json());
 	layout.Add(LevelBack.Json());
 	LevelTable.Add(layout, LevelLayout);
@@ -533,7 +542,7 @@ auto BuildGap() -> std::string {
 	ui::PanelLayout layout(GapName, "Back", GapFrame);
 	layout.Add(GapWindow.Json());
 	for (const auto* piece : { &GapHead, &GapFoot }) layout.Add(piece->Json());
-	layout.Add(ui::TextBox("Heading", { GapFrame.x + 91, GapFrame.y + 30, 972, 71 }, "XP by Monster Level", ui::TitleStyle));
+	layout.Add(ui::TextBox("Heading", { GapFrame.x + 91, GapFrame.y + 30, 972, 71 }, app::Text.Ref("HeadingGap"), ui::TitleStyle));
 	layout.Add(GapClose.Json());
 	layout.Add(GapBack.Json());
 	layout.Add(SideTabs.Json(TabPictures, { Borders.Image(ui::BorderStyle::Gold, "SideBorder", SideBorder) }));
