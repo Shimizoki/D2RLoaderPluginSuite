@@ -604,7 +604,7 @@ static void Forms(D2RL::WidgetService service) {
 	page.Bind(gui, 1);
 	auto got = Taken();
 	// The slider is hidden, so the select is where it would be.
-	CHECK(has(got, "rect F_ExtraRow 10100,200") && has(got, "rect F_PickRow 100,400") && has(got, "rect F_EditRow 100,500"));
+	CHECK(has(got, "rect F_ExtraRow 10100,400") && has(got, "rect F_PickRow 100,400") && has(got, "rect F_EditRow 100,500"));
 	CHECK(has(got, "rect F_Section1") == false);
 	CHECK(has(got, "show F_PickLabel") && has(got, "hide F_PickLabelOff") && selection == 1);
 	CHECK(has(got, "hide F_PickShade") && !has(got, "show F_PickShade"));
@@ -633,6 +633,13 @@ static void Forms(D2RL::WidgetService service) {
 	CHECK(page.OnCommand(gui, "F_Pick") && choice == 0);
 
 	// Lower rows, a text row, a label and a slider range that change, and items that are set late.
+	// A form can be a global object, so making one and its layout must not call into the plugin.
+	static int asked = 0;
+	form::Form quiet { "Q", { 0, 0, 815, 1000 }, { form::Toggle("On", "On", { [] { return on; }, [](bool v) { on = v; } }).Visible([] { ++asked; return false; }) } };
+	CHECK(quiet.Json().find("Q_OnRow") != std::string::npos && asked == 0);
+	quiet.Bind(gui, 1);
+	CHECK(asked > 0 && quiet.Height() == 0);
+
 	static int top = 10;
 	form::Form low { "G", { 0, 0, 815, 1000 }, {
 		form::Section("Title", {

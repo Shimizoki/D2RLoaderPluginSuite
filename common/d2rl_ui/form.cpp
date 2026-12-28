@@ -154,7 +154,8 @@ Form::Form(std::string id, const Box& box, std::vector<Node> nodes, const Metric
 			for (Row& row : entry.rows) Build(row, entry.columns == 1 ? column : 0);
 		}
 	}
-	Arrange();
+	// A form can be a global object, made while the DLL loads. Asking for visibility then can crash the load.
+	Arrange(false);
 }
 
 // Makes the control and the label of a row, at places relative to the row.
@@ -243,12 +244,12 @@ void Form::Build(Row& row, int controlColumn) {
 	}
 }
 
-void Form::Arrange() {
+void Form::Arrange(bool ask) {
 	int y = 0;
 	for (Block& block : blocks_) {
-		const bool blockShown = !block.visible || block.visible();
+		const bool blockShown = !ask || !block.visible || block.visible();
 		for (Entry& entry : block.entries) {
-			for (Row& row : entry.rows) row.shown = blockShown && Both(entry.visible, row.node.visible);
+			for (Row& row : entry.rows) row.shown = blockShown && (!ask || Both(entry.visible, row.node.visible));
 		}
 		const bool any = std::ranges::any_of(block.entries, [](const Entry& entry) { return std::ranges::any_of(entry.rows, &Row::shown); });
 		if (!any) continue;

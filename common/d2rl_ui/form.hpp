@@ -163,7 +163,8 @@ private:
 	};
 
 	void Build(Row& row, int controlColumn);
-	void Arrange(); // places the rows that are shown
+	// Places the rows that are shown. With `ask` off all of them are, and no function of the plugin is called.
+	void Arrange(bool ask = true);
 	void CutArt(const Ui& ui, WidgetHandle panel, const std::string& widget, const char* file, const Box& place, const std::string& name, std::string& sprite) const;
 
 	std::string        id_;
