@@ -1,6 +1,7 @@
 // What every part of the plugin shares: the services of D2RLoader. The entry point sets them once at load.
 #pragma once
 
+#include <d2rl_ui/strings.hpp>
 #include <d2rl_ui/ui.hpp>
 #include <d2rl_validate/validate.hpp>
 
@@ -23,6 +24,7 @@ inline const D2RL::UnitService*         Units     = nullptr;
 inline const D2RL::GameFunctionService* Functions = nullptr;
 inline const D2RL::EncounterService*    Encounters = nullptr; // can be null
 inline ui::Ui                           Gui; // has the widget service
+inline ui::Strings                      Text { PluginId };
 
 inline D2RL::CoreExports::IsInGameFn IsInGame = nullptr;
 

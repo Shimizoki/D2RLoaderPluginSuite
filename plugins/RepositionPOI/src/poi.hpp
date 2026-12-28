@@ -25,14 +25,15 @@ struct Town {
 	uint32_t    level; // the row in Levels.txt
 	Span        x;     // the positions that the settings can have. In Acts II to V, this is the whole map of the town
 	Span        y;
+	const char* nameKey; // the game's string
 };
 
 inline constexpr std::array<Town, 5> Towns { {
-	{ "Rogue Encampment", 1, { -70, 70 }, { -70, 70 } },
-	{ "Lut Gholein", 40, { -121, 163 }, { -76, 211 } },
-	{ "Kurast Docks", 75, { -141, 183 }, { -57, 187 } },
-	{ "Pandemonium Fortress", 103, { -19, 145 }, { -40, 84 } },
-	{ "Harrogath", 109, { -124, 80 }, { -57, 147 } },
+	{ "Rogue Encampment", 1, { -70, 70 }, { -70, 70 }, "d2r:Rogue Encampment" },
+	{ "Lut Gholein", 40, { -121, 163 }, { -76, 211 }, "d2r:Lut Gholein" },
+	{ "Kurast Docks", 75, { -141, 183 }, { -57, 187 }, "d2r:Kurast Docktown" },
+	{ "Pandemonium Fortress", 103, { -19, 145 }, { -40, 84 }, "d2r:The Pandemonium Fortress" },
+	{ "Harrogath", 109, { -124, 80 }, { -57, 147 }, "d2r:Harrogath" },
 } };
 
 struct Offset {
@@ -68,12 +69,12 @@ enum class Kind {
 
 struct Poi {
 	const char* key; // in the config file
-	const char* name;
+	const char* name; // English, for the log
 	int         act;
 	uint32_t    monster; // *hcIdx in MonStats.txt, only for an NPC. After the Expansion line, this is one less than the row
 	Homes       homes;   // where the game puts it, from the stash
 	Settings    defaults;
-	const char* absent = nullptr; // for the player, if it can be missing in its town
+	const char* absent = nullptr; // the string key for the player, if it can be missing in its town
 	Kind        kind   = Kind::Npc;
 	bool        walks  = true; // false for an NPC that the game never lets walk
 };
@@ -82,7 +83,7 @@ constexpr auto CanWander(const Poi& what) -> bool { return what.kind == Kind::Np
 
 constexpr auto TownOf(const Poi& what) -> const Town& { return Towns[static_cast<size_t>(what.act - 1)]; }
 
-inline constexpr char NoCain[] = "Cain is not in town. He comes after you rescue him.";
+inline constexpr char NoCain[] = "NoCain";
 
 // The panel shows them in this order.
 inline constexpr std::array<Poi, 45> Pois { {
@@ -117,7 +118,7 @@ inline constexpr std::array<Poi, 45> Pois { {
 	{ "hratli", "Hratli", 3, 253, { { { 78, -19 }, { -19, 108 }, { 78, -19 }, { -19, 108 } } }, { false, 1, 14, true } },
 	{ "cain_act3", "Cain", 3, 245, Always(-2, 6), { false, -2, 6, true }, NoCain },
 	{ "meshif_act3", "Meshif", 3, 264, Always(-30, 108), { false, -30, 108, true } },
-	{ "natalya", "Natalya", 3, 297, Always(80, 54), { false, 80, 54, true }, "Natalya is not in town. She leaves during the act." },
+	{ "natalya", "Natalya", 3, 297, Always(80, 54), { false, 80, 54, true }, "NoNatalya" },
 	{ "portal_act3", "Town Portal", 3, 0, Always(17, 11), { false, 17, 11, true }, nullptr, Kind::Portal },
 	{ "spawn_act3", "Player Spawn", 3, 0, Always(-23, 111), { false, 7, 1, true }, nullptr, Kind::Spawn },
 
@@ -134,12 +135,53 @@ inline constexpr std::array<Poi, 45> Pois { {
 	{ "larzuk", "Larzuk", 5, 511, { { { 19, -29 }, { -21, -26 }, { 19, -29 }, { -21, -26 } } }, { false, 19, -29, true } },
 	{ "qual_kehk", "Qual-Kehk", 5, 515, Always(-66, 24), { false, 22, 6, true } },
 	{ "cain_act5", "Cain", 5, 520, Always(-47, 29), { false, 16, 9, true }, NoCain },
-	{ "anya", "Anya", 5, 512, Always(-17, 57), { false, 14, 9, true }, "Anya is not in town. Rescue her first." },
-	{ "nihlathak", "Nihlathak", 5, 514, Always(-48, 69), { false, 14, 9, true }, "Nihlathak is gone. He leaves after Anya's rescue." },
+	{ "anya", "Anya", 5, 512, Always(-17, 57), { false, 14, 9, true }, "NoAnya" },
+	{ "nihlathak", "Nihlathak", 5, 514, Always(-48, 69), { false, 14, 9, true }, "NoNihlathak" },
 	{ "portal_act5", "Town Portal", 5, 0, Always(-26, -34), { false, 9, -9, true }, nullptr, Kind::Portal },
 	{ "red_portal", "Anya's Red Portal", 5, 0, Always(-7, 62), { false, -7, 62, true }, nullptr, Kind::RedPortal },
 	{ "spawn_act5", "Player Spawn", 5, 0, Always(-26, -34), { false, 14, 1, true }, nullptr, Kind::Spawn },
 } };
+
+// The string key of the name: the game's own for an NPC, the plugin's for the rest.
+inline auto NameKey(const Poi& what) -> std::string {
+	if (what.kind == Kind::Portal) return "TownPortal";
+	if (what.kind == Kind::Spawn) return "PlayerSpawn";
+	if (what.kind == Kind::RedPortal) return "RedPortal";
+	switch (what.monster) {
+	case 244:
+	case 245:
+	case 246:
+	case 265:
+	case 520: return "d2r:DeckardCain";
+	case 252: return "d2r:asheara";
+	case 253: return "d2r:hratli";
+	case 254: return "d2r:alkor";
+	case 255: return "d2r:ormus";
+	case 257: return "d2r:halbu";
+	case 264: return "d2r:meshif";
+	case 367: return "d2r:tyrael";
+	case 512: return "d2r:Drehya";
+	case 514: return "d2r:Nihlathak Town";
+	default: return std::string("d2r:") + what.name;
+	}
+}
+
+// A message for the player, as the panel gets it from the game thread. In its string, {0} is the name of the thing and
+// {1} and {2} are the numbers.
+struct Message {
+	std::string_view key; // empty: no message
+	int              x = 0;
+	int              y = 0;
+
+	auto operator==(const Message&) const -> bool = default;
+};
+
+struct Status {
+	Message main;
+	Message extra; // a second sentence
+
+	auto operator==(const Status&) const -> bool = default;
+};
 
 using AllSettings = std::array<Settings, Pois.size()>;
 

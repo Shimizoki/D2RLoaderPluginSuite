@@ -79,6 +79,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	if (!Gui.Usable()) return Fail(context, "widget functions.");
 	if (!mover::Register(context)) return Fail(context, "game callbacks.");
 	if (!arrival::Register(context, mutations)) context->LogWarn("Reposition POI cannot move the portals and the player spawn in this version of the game.");
+	if (!Text.Load(context, resources, strings)) return Fail(context, "strings.");
 	if (!poi_panel::Register(resources, strings)) return Fail(context, "panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {
@@ -97,8 +98,11 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		.defaultSecondary = { .key = D2RL::Input::Key::None },
 		.callback         = OnHotkey,
 	};
+	const std::string                     actionKey = std::string(PluginId) + ":Title";
+	D2RL::Input::ActionRegistration       named     = action;
+	named.displayNameKey                            = actionKey.c_str();
 	D2RL::Input::ActionHandle actionHandle = D2RL::Input::InvalidHandle;
-	if (input->registerAction(context, &action, &actionHandle) != D2RL::Input::Result::Success) {
+	if (input->registerAction(context, &named, &actionHandle) != D2RL::Input::Result::Success) {
 		context->LogWarn("Could not register the hotkey. Use the console command poi.");
 	}
 

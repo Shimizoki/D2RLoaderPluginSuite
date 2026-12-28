@@ -1,0 +1,33 @@
+[
+	{ "Key": "Title", "enUS": "Reposition POI" },
+	{ "Key": "Here", "enUS": "Here" },
+	{ "Key": "UseMyPosition", "enUS": "Use my position" },
+	{ "Key": "Wander", "enUS": "Wander" },
+	{ "Key": "TooltipX", "enUS": "Distance from the stash.\nHigher is down and to the right on the screen." },
+	{ "Key": "TooltipY", "enUS": "Distance from the stash.\nHigher is down and to the left on the screen." },
+
+	{ "Key": "TownPortal", "enUS": "Town Portal" },
+	{ "Key": "PlayerSpawn", "enUS": "Player Spawn" },
+	{ "Key": "RedPortal", "enUS": "Anya's Red Portal" },
+
+	{ "Key": "HostOnly", "enUS": "Changes show in a game that you host." },
+	{ "Key": "NotInTown", "enUS": "{0} is not here. Go to the town of this act." },
+	{ "Key": "NotYet", "enUS": "{0} is not here yet. Walk to the usual place." },
+	{ "Key": "NoStash", "enUS": "Cannot move {0}: the stash was not found." },
+	{ "Key": "PlacedAt", "enUS": "{0} is at X {1}, Y {2}." },
+	{ "Key": "Blocked", "enUS": "The place is blocked." },
+	{ "Key": "OnlyWander", "enUS": "Only Wander works in this version of the game." },
+	{ "Key": "Unsupported", "enUS": "This does not work in this version of the game." },
+	{ "Key": "PortalUsual", "enUS": "Portals open at the usual place." },
+	{ "Key": "ArriveUsual", "enUS": "You arrive at the usual place." },
+	{ "Key": "PortalNext", "enUS": "The next portal opens here." },
+	{ "Key": "ArriveNext", "enUS": "You arrive here next time." },
+	{ "Key": "RedNext", "enUS": "It opens here next game." },
+	{ "Key": "RedUsual", "enUS": "It opens next to Anya." },
+	{ "Key": "You", "enUS": "(You: X {1}, Y {2})" },
+
+	{ "Key": "NoCain", "enUS": "Cain is not in town. He comes after you rescue him." },
+	{ "Key": "NoNatalya", "enUS": "Natalya is not in town. She leaves during the act." },
+	{ "Key": "NoAnya", "enUS": "Anya is not in town. Rescue her first." },
+	{ "Key": "NoNihlathak", "enUS": "Nihlathak is gone. He leaves after Anya's rescue." }
+]
