@@ -607,6 +607,7 @@ static void Forms(D2RL::WidgetService service) {
 	CHECK(has(got, "rect F_ExtraRow 10100,200") && has(got, "rect F_PickRow 100,400") && has(got, "rect F_EditRow 100,500"));
 	CHECK(has(got, "rect F_Section1") == false);
 	CHECK(has(got, "show F_PickLabel") && has(got, "hide F_PickLabelOff") && selection == 1);
+	CHECK(has(got, "hide F_PickShade") && !has(got, "show F_PickShade"));
 	CHECK(page.Height() == 100 * 4 + 24 + 90);
 
 	// Showing a row moves the ones below it.
@@ -627,7 +628,7 @@ static void Forms(D2RL::WidgetService service) {
 	toggled = false;
 	CHECK(page.OnCommand(gui, "F_On") && !on);
 	got = Taken();
-	CHECK(has(got, "show F_PickLabelOff") && has(got, "hide F_PickLabel") && has(got, "enabled F_Pick 0"));
+	CHECK(has(got, "show F_PickLabelOff") && has(got, "hide F_PickLabel") && has(got, "enabled F_Pick 0") && has(got, "show F_PickShade"));
 	selection = 1;
 	CHECK(page.OnCommand(gui, "F_Pick") && choice == 0);
 }

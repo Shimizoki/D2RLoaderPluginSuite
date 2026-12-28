@@ -81,6 +81,8 @@ visible rows are.
 
 - `PauseMenu\Divider` (1663 x 16) and `$StyleSettings*` resolve in a plugin panel.
 - `setWidgetEnabled` grays a checkbox. A disabled checked box still shows its check mark.
+- It does not visibly gray a dropdown or the handle of a slider, so `Form` puts a translucent black rectangle over
+  those while they are disabled.
 - D2R scales a picture by its width: the list-item art made 815 wide was only about 60 high, too low for a checkbox.
   So `card` cuts the left and right end of the art to the wanted width at run time (`game_art`), and does not scale.
 

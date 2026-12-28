@@ -29,4 +29,7 @@ inline constexpr float SliderScale    = 0.7F;
 inline constexpr float SliderMinScale = 0.6F;
 inline constexpr float ButtonScale    = 0.7F;
 
+// Black over a disabled slider or dropdown: the SDK cannot gray their text or handle.
+inline constexpr float DisabledShade = 0.55F;
+
 }

@@ -35,6 +35,11 @@ auto SizeOf(Node::Kind kind) -> ControlSize {
 
 auto Both(const When& first, const When& second) -> bool { return (!first || first()) && (!second || second()); }
 
+// Put after the control, so that it is above it.
+auto Shade(const std::string& name, const Box& box) -> std::string {
+	return Element("RectangleWidget", name, Fields(box).Raw("color", "[0,0,0," + Number(theme::DisabledShade) + "]").Bool("visible", false));
+}
+
 auto Leaf(Node::Kind kind, std::string id, std::string label) -> Node {
 	Node node;
 	node.kind  = kind;
@@ -202,12 +207,15 @@ void Form::Build(Row& row, int controlColumn) {
 		const int   left  = row.variant == flex::Variant::Inline ? x + (width - theme::SliderValue - track) / 2 : x;
 		row.slider.emplace(row.name, Position { left + theme::SliderValue, y, scale }, node.range, node.format, node.tooltip, theme::SliderValue);
 		row.children.push_back(row.slider->Json());
+		// The value on the left, too.
+		row.children.push_back(Shade(row.name + "Shade", { left, y, theme::SliderValue + Scaled(slider::Width, scale), Scaled(slider::Height, scale) }));
 		break;
 	}
 	case Node::Kind::Select:
 		row.dropdown.emplace(row.name, x, y, node.items, width);
 		row.dropdown->SetTooltip(node.tooltip);
 		row.children.push_back(row.dropdown->Json());
+		row.children.push_back(Shade(row.name + "Shade", { x, y, width, d2rl_ui::Dropdown::Height }));
 		break;
 	case Node::Kind::Action:
 		row.button.emplace(row.name, node.button, Position { x, y, theme::ButtonScale }, SmallButton);
@@ -307,6 +315,7 @@ void Form::Bind(const Ui& ui, WidgetHandle panel) {
 				row.place->Bind(ui, panel);
 				row.label    = ui.Find(panel, row.name + "Label");
 				row.labelOff = ui.Find(panel, row.name + "LabelOff");
+				if (row.slider || row.dropdown) row.shade = ui.Find(panel, row.name + "Shade");
 				row.enabled.reset();
 				if (row.checkbox) row.checkbox->Bind(ui, panel);
 				if (row.slider) row.slider->Bind(ui, panel);
@@ -335,6 +344,7 @@ void Form::Refresh(const Ui& ui) {
 					(void)ui.widgets->setWidgetVisible(ui.context, row.labelOff, !enabled);
 					if (row.checkbox) row.checkbox->SetEnabled(ui, enabled);
 					if (row.dropdown) row.dropdown->SetEnabled(ui, enabled);
+					if (row.shade != NoItem) (void)ui.widgets->setWidgetVisible(ui.context, row.shade, !enabled);
 					row.enabled = enabled;
 				}
 				if (row.slider) row.slider->SetEnabled(ui, enabled);
