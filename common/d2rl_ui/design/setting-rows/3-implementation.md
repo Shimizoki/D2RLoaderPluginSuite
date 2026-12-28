@@ -122,8 +122,8 @@ Counter (Settings). Not seen in game yet. None needed the scroll area: a form ca
 For them `form` also got `form::Text`, `.Title(fn)` and `.Limits(fn)` for labels and ranges that change,
 `.ValueWidth(n)`, `SetItems`, `Reformat`, `ListOpen` and `MouseOnList`.
 
-Left as they are: lists (allowed zones, declutter, monsters, rewards, excludes). Waiting for a decision: Reposition
-POI.
+Left as they are: lists (allowed zones, declutter, monsters, rewards, excludes). Reposition POI followed: three
+blocks still fit a page, with rows of 70 and inline sliders.
 
 ## Build order
 
