@@ -68,6 +68,51 @@ inline constexpr std::pair<std::string_view, std::string_view> StockNames[] {
 	{ "Act5-WorldstoneKeep", "Worldstone Keep" },
 };
 
+// The parts of the shown name of a stock zone, joined with " / ". A "d2r:" part is the name of a level in the game, so it
+// has every language of the game. The other parts are in strings.json. A zone of a mod has no parts.
+inline auto NameKeys(std::string_view id) -> std::vector<std::string_view> {
+	static const std::pair<std::string_view, std::vector<std::string_view>> Keys[] {
+		{ "Act1-BloodMoor", { "d2r:Blood Moor" } },
+		{ "Act1-ColdPlains", { "d2r:Cold Plains" } },
+		{ "Act1-BurialGrounds", { "d2r:Burial Grounds" } },
+		{ "Act1-Tristram", { "d2r:Stony Field", "d2r:Tristram" } },
+		{ "Act1-DarkWood", { "d2r:Dark Wood" } },
+		{ "Act1-Tower", { "ZoneTower" } },
+		{ "Act1-Monastery", { "ZoneMonastery" } },
+		{ "Act1-Jail", { "ZoneJail" } },
+		{ "Act1-Catacombs", { "ZoneCatacombs" } },
+		{ "Act1-MooMooFarm", { "d2r:Moo Moo Farm" } },
+		{ "Act2-Sewers", { "ZoneSewers" } },
+		{ "Act2-RockyWaste", { "d2r:Rocky Waste" } },
+		{ "Act2-DryHills", { "d2r:Dry Hills" } },
+		{ "Act2-FarOasis", { "d2r:Far Oasis" } },
+		{ "Act2-LostCity", { "d2r:Lost City" } },
+		{ "Act2-ArcaneSanctuary", { "d2r:Arcane Sanctuary" } },
+		{ "Act2-TalRashas", { "ZoneTombs" } },
+		{ "Act3-SpiderForest", { "d2r:Spider Forest" } },
+		{ "Act3-GreatMarsh", { "d2r:Great Marsh" } },
+		{ "Act3-FlayerJungle", { "d2r:Flayer Jungle" } },
+		{ "Act3-Kurast", { "ZoneKurast" } },
+		{ "Act3-Travincal", { "d2r:Travincal" } },
+		{ "Act3-DuranceOfHate", { "ZoneDurance" } },
+		{ "Act4_OuterSteppes", { "d2r:Outer Steppes" } },
+		{ "Act4-RiverOfFlame", { "d2r:River of Flame" } },
+		{ "Act4-ChaosSanctuary", { "d2r:Chaos Sanctum" } },
+		{ "Act5-BloodyFoothils", { "d2r:Bloody Foothills" } },
+		{ "Act5-ArreatPlateau", { "d2r:Arreat Plateau" } },
+		{ "Act5-CrystallinePassage", { "d2r:Crystalized Cavern Level 1" } },
+		{ "Act5-GlacialTrail", { "d2r:Crystalized Cavern Level 2" } },
+		{ "Act5-FrozenTundra", { "d2r:Tundra Wastelands" } },
+		{ "Act5-AncientsWay", { "d2r:Glacial Caves Level 1" } },
+		{ "Act5-Halls", { "ZoneHalls" } },
+		{ "Act5-WorldstoneKeep", { "ZoneKeep" } },
+	};
+	for (const auto& [zone, keys] : Keys) {
+		if (zone == id) return keys;
+	}
+	return {};
+}
+
 inline auto StockIndex(std::string_view id) -> size_t {
 	return static_cast<size_t>(std::find_if(std::begin(StockNames), std::end(StockNames), [&](const auto& entry) { return entry.first == id; }) - std::begin(StockNames));
 }

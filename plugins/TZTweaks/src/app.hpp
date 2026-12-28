@@ -1,6 +1,7 @@
 // What every part of the plugin shares: the services of D2RLoader. The entry point sets them once at load.
 #pragma once
 
+#include <d2rl_ui/strings.hpp>
 #include <d2rl_ui/ui.hpp>
 #include <d2rl_validate/validate.hpp>
 
@@ -14,6 +15,8 @@ namespace ui = d2rl_ui;
 namespace app {
 
 inline constexpr char PluginId[] = "shimizoki-tz-tweaks";
+
+inline ui::Strings Text { PluginId };
 
 // While Check.Ok() is false, the plugin runs no commands and writes no settings.
 inline d2rl_validate::Plugin Check { "Terror Zone Tweaks" };
