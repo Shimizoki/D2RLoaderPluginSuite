@@ -4,6 +4,7 @@
 #include "catalog.hpp"
 #include "model.hpp"
 
+#include <d2rl_ui/strings.hpp>
 #include <d2rl_ui/ui.hpp>
 #include <d2rl_validate/validate.hpp>
 
@@ -33,6 +34,9 @@ inline const D2RL::DataTableService*    Tables    = nullptr;
 inline const D2RL::NetworkService*      Network   = nullptr; // optional, for TCP/IP games
 inline ui::Ui                           Gui;
 
+// The text of the plugin. Get and Game call D2RLoader, so not while Lock is held.
+inline ui::Strings Text { PluginId };
+
 inline D2RL::CoreExports::IsInGameFn IsInGame = nullptr;
 
 inline std::atomic_bool Dirty = false; // the open panel must show new values
@@ -52,7 +56,7 @@ struct State {
 	std::string     character;       // empty = none loaded
 	int             difficulty = 0;
 	bool            hardcore   = false;
-	std::string     message;         // the result of the last claim
+	std::string     message;         // string key for the result of the last claim, or empty
 
 	auto Rewards() const -> const kc::RewardTable& { return hardcore ? hardcoreRewards : rewards; }
 	auto FindReward(uint64_t hash) const -> const kc::Reward* {

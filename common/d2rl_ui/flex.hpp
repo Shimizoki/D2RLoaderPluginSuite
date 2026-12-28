@@ -27,23 +27,43 @@ constexpr auto Resolve(int width, int preferred, int least) -> Fit {
 	return { Variant::Stacked, std::min(preferred, width - theme::Indent) };
 }
 
-// The lines that a text takes in a box of this width, by counting characters. An "@" key of a string table counts as
-// one line, because its text is not known.
+// The lines that a text takes in a box of this width, by counting characters. Chinese, Japanese and Korean characters
+// are wider, and a line can break between any two of them. An "@" key of a string table counts as one line, because its
+// text is not known: translate it first, as Form::Localize does.
 constexpr auto Lines(std::string_view text, int width) -> int {
 	if (text.starts_with('@')) return 1;
-	const auto fit   = static_cast<size_t>(std::max(1, width / theme::CharWidth));
-	int        lines = 1;
-	size_t     used  = 0;
-	for (size_t start = 0; start < text.size();) {
-		const size_t end    = std::min(text.find(' ', start), text.size());
-		const size_t length = end - start;
-		if (used > 0 && used + 1 + length > fit) {
+	int  lines = 1, used = 0;
+	bool space = false; // before the next word
+	for (size_t i = 0; i < text.size();) {
+		const auto lead = static_cast<unsigned char>(text[i]);
+		if (lead == '\n') {
+			++lines;
+			used  = 0;
+			space = false;
+			++i;
+			continue;
+		}
+		if (lead == ' ') {
+			space = used > 0;
+			++i;
+			continue;
+		}
+		// One wide character, or a word of the other ones. In UTF-8, the wide scripts start at the byte 0xE2.
+		const bool wide   = lead >= 0xE3;
+		int        length = 0;
+		do {
+			const auto first = static_cast<unsigned char>(text[i]);
+			i += first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : first >= 0xC0 ? 2 : 1;
+			length += wide ? theme::WideCharWidth : theme::CharWidth;
+		} while (!wide && i < text.size() && text[i] != ' ' && text[i] != '\n' && static_cast<unsigned char>(text[i]) < 0xE3);
+		const int gap = space ? theme::CharWidth : 0;
+		if (used > 0 && used + gap + length > width) {
 			++lines;
 			used = length;
 		} else {
-			used += (used > 0 ? 1 : 0) + length;
+			used += gap + length;
 		}
-		start = end + 1;
+		space = false;
 	}
 	return lines;
 }

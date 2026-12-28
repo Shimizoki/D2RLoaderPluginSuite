@@ -96,7 +96,6 @@ int main() {
 	Check(settings::FormatShare(0.059) == "5.9%", "small share");
 	Check(settings::FormatShare(0.55) == "55%", "large share");
 	Check(settings::FormatShare(0.9996) == "99%", "almost full");
-	Check(settings::FormatTiming(-3) == "Early 3", "timing text");
 
 	return Failed == 0 ? 0 : 1;
 }

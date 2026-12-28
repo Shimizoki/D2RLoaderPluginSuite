@@ -9,6 +9,8 @@
 //       }),
 //   } };
 //
+// Labels, tooltips, buttons and dropdown items can be keys of the plugin's strings: call Localize before Json.
+//
 // Put Json() in the layout, and call Bind, Frame, OnCommand and Closed from the panel. The values are on the screen
 // after Bind; call Refresh when they change from outside. The id of a row is unique in its form, and the id of a form
 // in its panel.
@@ -92,6 +94,11 @@ auto Action(std::string id, std::string label, std::string button, std::function
 auto Value(std::string id, std::string label, std::function<std::string()> text) -> Node; // read only
 auto Text(std::string id, std::string text) -> Node; // small text across the form, for a hint
 
+// A text as a layout wants it, and as it reads in the language of the game.
+struct Words {
+	std::string ref, text;
+};
+
 // The heights of a form. The defaults are those of the Options menu; lower them for a panel with many rows.
 struct Metrics {
 	int row  = theme::Row;
@@ -106,6 +113,13 @@ public:
 
 	// For the art that is cut to width: section dividers and Card(). Call once when the plugin loads.
 	void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const char* pluginId);
+
+	// Takes the texts of the form that are keys of these strings from them, and sizes the rows for the language of the
+	// game. Call it in the function that builds the layout, before Json(). `from` must live as long as the form.
+	template <class Strings> void Localize(const Strings& from) {
+		SetTranslation([&from](const std::string& key) { return from.Has(key) ? Words { from.Ref(key), from.Get(key) } : Words { key, key }; });
+	}
+	void SetTranslation(std::function<Words(const std::string&)> translate);
 
 	void SetItems(std::string_view row, std::vector<std::string> items); // of a select, before Json()
 	auto Json() const -> std::string;
@@ -144,7 +158,6 @@ private:
 		std::vector<std::string>         children; // of its layout
 		WidgetHandle                     label = NoItem, labelOff = NoItem;
 		WidgetHandle                     shade = NoItem; // over a slider or dropdown, while it is disabled
-		std::size_t                      listAt = 0; // of the dropdown in the children
 		std::optional<bool>              enabled; // as on the screen
 		bool                             shown = true;
 		std::string                      sprite; // of the card, once made
@@ -162,10 +175,14 @@ private:
 		When                     visible, enabled;
 	};
 
+	void Layout(); // makes the controls of all rows
 	void Build(Row& row, int controlColumn);
+	auto Translated(const std::string& key) const -> Words;
 	// Places the rows that are shown. With `ask` off all of them are, and no function of the plugin is called.
 	void Arrange(bool ask = true);
 	void CutArt(const Ui& ui, WidgetHandle panel, const std::string& widget, const char* file, const Box& place, const std::string& name, std::string& sprite) const;
+
+	std::function<Words(const std::string&)> translate_;
 
 	std::string        id_;
 	Box                box_;

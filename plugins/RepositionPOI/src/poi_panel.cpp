@@ -34,7 +34,7 @@ constexpr int     Inner       = Frame.x + 175; // the content starts here
 constexpr int     InnerWidth  = 815;
 constexpr int     TownY       = Frame.y + 282;
 constexpr int     BlocksY     = Frame.y + 372;
-constexpr int     BlockHeight = 328;
+constexpr int     BlockHeight = 342;
 constexpr int     PageRows    = 3;
 constexpr int     ArrowWidth  = 72;
 
@@ -81,32 +81,27 @@ auto Axis(int row, const char* id, int poi::Settings::* member, const char* tool
 	    .ValueWidth(100);
 }
 
-auto StatusOf(int row) -> std::string {
-	const auto shown = ShownIn(row);
-	if (!shown) return {};
-	const auto status = mover::Read().status[*shown];
-	return status.empty() ? "Changes show in a game that you host." : status;
-}
+auto StatusOf(int row) -> std::string;
 
 // The settings of one thing. The panel has one block for each row, which shows the thing of the current page. Positions of the controls are inside of the block, so Placeable can hide all of them.
 struct Block {
 	explicit Block(int blockRow)
 	    : row(blockRow), number(std::to_string(blockRow)), place("Block" + number, { Inner, BlocksY + blockRow * BlockHeight, InnerWidth, BlockHeight }), name("Name" + number),
-	      here("Here" + number, "Here", { HereX, 0, HereScale }, ui::SmallButton),
+	      here("Here" + number, app::Text.Ref("Here"), { HereX, 0, HereScale }, ui::SmallButton),
 	      rows("Poi" + number, { 0, HeadHeight, InnerWidth, BlockHeight - HeadHeight }, {
 	          form::Group(2, {
-	              form::Toggle("Custom", "Use my position", Flag(blockRow, &poi::Settings::custom)),
+	              form::Toggle("Custom", "Enable", Flag(blockRow, &poi::Settings::custom)),
 	              form::Toggle("Wander", "Wander", Flag(blockRow, &poi::Settings::wander)).Visible([blockRow] {
 		              const auto shown = ShownIn(blockRow);
 		              return shown && poi::CanWander(poi::Pois[*shown]);
 	              }),
 	          }),
-	          Axis(blockRow, "X", &poi::Settings::x, "Distance from the stash.\nHigher is down and to the right on the screen.",
+	          Axis(blockRow, "X", &poi::Settings::x, "TooltipX",
 	              [] { return ui::Range { TownNow().x.min, TownNow().x.max }; }),
-	          Axis(blockRow, "Y", &poi::Settings::y, "Distance from the stash.\nHigher is down and to the left on the screen.",
+	          Axis(blockRow, "Y", &poi::Settings::y, "TooltipY",
 	              [] { return ui::Range { TownNow().y.min, TownNow().y.max }; }),
-	          form::Text("Status", "Changes show in a game that you host.").Title([blockRow] { return StatusOf(blockRow); }),
-	      }, { 70, 70, 0 }) {}
+	          form::Text("Status", "HostOnly").Title([blockRow] { return StatusOf(blockRow); }).LabelLines(2), // room for a long one
+	      }, { 66, 66, 0 }) {}
 
 	static constexpr int   HeadHeight = 58;
 	static constexpr float HereScale  = 0.6F;
@@ -160,14 +155,34 @@ auto LastPage() -> int {
 auto BuildLayout() -> std::string {
 	ui::PanelLayout layout(Name, "Close", Frame);
 	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
-	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, "Reposition POI", ui::TitleStyle));
+	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(Tabs.Json());
 	layout.Add(ui::TextBox("Town", { Inner + ArrowWidth, TownY, InnerWidth - 2 * ArrowWidth, 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center" }));
 	layout.Add(PreviousPlace.Json({ Previous.Json() }));
 	layout.Add(NextPlace.Json({ Next.Json() }));
-	for (const auto& block : Blocks) layout.Add(block.Json());
+	for (auto& block : Blocks) {
+		block.rows.Localize(app::Text);
+		layout.Add(block.Json());
+	}
 	return layout.Json();
+}
+
+// A name, from the game or from the plugin.
+auto Shown(const std::string& key, const char* english) -> std::string {
+	return key.starts_with("d2r:") ? app::Text.Game(key, english) : app::Text.Get(key);
+}
+
+auto StatusText(const poi::Status& status, const std::string& name) -> std::string {
+	if (status.main.key.empty()) return app::Text.Get("HostOnly");
+	const auto text = [&](const poi::Message& message) { return app::Text.Get(message.key, { name, std::to_string(message.x), std::to_string(message.y) }); };
+	return status.extra.key.empty() ? text(status.main) : text(status.main) + " " + text(status.extra);
+}
+
+auto StatusOf(int row) -> std::string {
+	const auto shown = ShownIn(row);
+	if (!shown) return {};
+	return StatusText(mover::Read().status[*shown], Shown(poi::NameKey(poi::Pois[*shown]), poi::Pois[*shown].name));
 }
 
 void Refresh() {
@@ -175,14 +190,15 @@ void Refresh() {
 	const auto& town = TownNow();
 	Tabs.Set(Gui, ShownAct);
 	const int last = LastPage();
-	Town.Set(Gui, town.name + (last > 0 ? " " + std::to_string(Page + 1) + "/" + std::to_string(last + 1) : std::string {}));
+	Town.Set(Gui, app::Text.Game(town.nameKey, town.name) + (last > 0 ? " " + std::to_string(Page + 1) + "/" + std::to_string(last + 1) : std::string {}));
 	PreviousPlace.Show(Gui, Page > 0);
 	NextPlace.Show(Gui, Page < last);
 	for (auto& block : Blocks) {
 		const auto shown = ShownIn(block.row);
 		block.place.Show(Gui, shown.has_value());
 		if (!shown) continue;
-		block.name.Set(Gui, poi::Pois[*shown].name);
+		const auto name = Shown(poi::NameKey(poi::Pois[*shown]), poi::Pois[*shown].name);
+		block.name.Set(Gui, name);
 		block.here.SetEnabled(Gui, now.player[static_cast<size_t>(ShownAct - 1)].has_value());
 		block.rows.Refresh(Gui);
 	}

@@ -22,6 +22,7 @@ inline constexpr int SliderValue = 150; // the value left of a slider
 
 // Of $MediumFontSize, estimated on the screen. Text cannot be measured while a layout is built.
 inline constexpr int CharWidth  = 19;
+inline constexpr int WideCharWidth = 34; // Chinese, Japanese, Korean
 inline constexpr int LineHeight = 38;
 inline constexpr int LabelPad   = 12; // above and below a label of several lines
 

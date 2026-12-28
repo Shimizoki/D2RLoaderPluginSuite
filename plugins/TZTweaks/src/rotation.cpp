@@ -1,5 +1,7 @@
 #include "rotation.hpp"
 
+#include "zone_data.hpp"
+
 #include <d2rl_ui/alarm.hpp>
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -56,9 +58,29 @@ Job               Pending          = Job::None;
 DWORD64           PendingAt        = 0;
 DWORD64           LastCommandAt    = 0;
 int               Attempts         = 0;
-std::string       Message;
+std::string_view  Message; // a key of strings.json, or empty
 
 ui::Alarm         Timer; // for the next pending job or the end of a rotation period
+
+// The English name, for the log.
+auto LogName(int zone) -> std::string {
+	return tz::IsZone(zone) ? tz::Zones()[static_cast<size_t>(zone)].name : "none";
+}
+
+// A status text before translation. It is made under Lock and translated after it.
+struct Line {
+	std::string_view key;        // of strings.json, or empty for no text
+	std::vector<int> zones = {}; // the first values of the text
+	std::string      value = {}; // the value after them
+};
+
+auto Translate(const Line& line) -> std::string {
+	if (line.key.empty()) return {};
+	if (line.zones.empty()) return app::Text.Get(line.key, { line.value });
+	const auto first = ZoneName(line.zones[0]);
+	if (line.zones.size() == 1) return app::Text.Get(line.key, { first, line.value });
+	return app::Text.Get(line.key, { first, ZoneName(line.zones[1]), line.value });
+}
 
 auto LevelList(const tz::LevelSet& levels) -> std::string {
 	std::string text;
@@ -110,16 +132,16 @@ auto Countdown() -> std::string {
 }
 
 // The caller holds Lock.
-auto StatusText() -> std::string {
-	if (!app::Check.Ok()) return app::Check.Problem();
-	if (!IsInGame()) return "Not in a game. Your choice applies when you join one.";
-	if (!Message.empty()) return Message;
-	if (!Readable) return "Could not read the active zone.";
-	if (Pending == Job::Verify && Active != Target()) return "Changing the terror zone...";
-	if (!Settings.enabled && OneOff) return ZoneName(Replacement) + " stays for " + Countdown() + ".";
-	if (!Settings.enabled && Settings.minutes == 0 && Replacement >= 0) return ZoneName(tz::ZoneOf(Native)) + " is off; " + ZoneName(Replacement) + " for " + Countdown() + ".";
-	if (!Settings.enabled) return "The next terror zone comes in " + Countdown() + ".";
-	return "";
+auto StatusLine() -> Line {
+	if (!app::Check.Ok()) return { "PluginOff", {}, app::Check.Problem() };
+	if (!IsInGame()) return { "NotInGame" };
+	if (!Message.empty()) return { Message };
+	if (!Readable) return { "Unreadable" };
+	if (Pending == Job::Verify && Active != Target()) return { "Changing" };
+	if (!Settings.enabled && OneOff) return { "Stays", { Replacement }, Countdown() };
+	if (!Settings.enabled && Settings.minutes == 0 && Replacement >= 0) return { "OffFor", { tz::ZoneOf(Native), Replacement }, Countdown() };
+	if (!Settings.enabled) return { "NextIn", {}, Countdown() };
+	return {};
 }
 
 // The zone that the game chose itself, or -1 if it is not known or not allowed. The caller holds Lock.
@@ -148,19 +170,19 @@ void RunJob(const D2RL::PluginContext* context, Job job) {
 		if (Awaiting) {
 			// A paused game keeps the commands and runs all of them later. More toggles from an old state would then
 			// leave a wrong zone on, so wait for the update. OnServerCommand applies the wanted zone after it.
-			Message = "No answer from the game yet. If it is not paused, this plugin may be out of date.";
+			Message = "NoAnswer";
 			if (!Stalled) log = "No terror zone update came back yet. No more commands until it does.";
 			Stalled = true;
 		} else if (!Readable) {
 			// The command is a toggle. Without the current state it could turn off the wrong level.
-			Message = "Could not read the active zone, so nothing was changed.";
+			Message = "NotChanged";
 			GaveUp  = true;
 			log     = "Unreadable terror zone update, nothing changed. Entries: " + Decoder.Hex();
 		} else if (job == Job::Verify && Active == target) {
-			Message.clear();
-			log = "Confirmed: " + ZoneName(wanted >= 0 ? wanted : tz::ZoneOf(Native)) + " is the terror zone. Entries: " + Decoder.Hex();
+			Message = {};
+			log = "Confirmed: " + LogName(wanted >= 0 ? wanted : tz::ZoneOf(Native)) + " is the terror zone. Entries: " + Decoder.Hex();
 		} else if (job == Job::Verify && Attempts >= MaxAttempts) {
-			Message = "The game kept a different zone. See the plugin log.";
+			Message = "KeptOther";
 			GaveUp  = true;
 			log     = "Gave up. Wanted levels " + LevelList(target) + ", active levels " + LevelList(Active) + ".";
 		} else {
@@ -169,7 +191,7 @@ void RunJob(const D2RL::PluginContext* context, Job job) {
 			for (const int level : all ? Active : tz::Minus(Active, target)) commands.push_back(tz::DesecrateCommand(level, 0));
 			for (const int level : all ? target : tz::Minus(target, Active)) commands.push_back(tz::DesecrateCommand(level, cap));
 			log = "Active levels " + LevelList(Active) + ", changing to " + LevelList(target) + ".";
-			Message.clear();
+			Message = {};
 			Awaiting      = !commands.empty();
 			LastCommandAt = GetTickCount64();
 			++Attempts;
@@ -205,7 +227,7 @@ void __cdecl OnTimer(const D2RL::PluginContext* context, void*) noexcept {
 			const bool oneOff = OneOff;
 			UpdateReplacement();
 			if (Replacement != before || OneOff != oneOff) {
-				rotated = "Rotation: " + ZoneName(before) + " to " + ZoneName(Replacement) + ". " + std::to_string(Settings.disabled.size()) + " zones are off.";
+				rotated = "Rotation: " + LogName(before) + " to " + LogName(Replacement) + ". " + std::to_string(Settings.disabled.size()) + " zones are off.";
 				Schedule(Job::Refresh, 0);
 			}
 		}
@@ -234,7 +256,14 @@ void __cdecl OnTimer(const D2RL::PluginContext* context, void*) noexcept {
 }
 
 auto ZoneName(int zone) -> std::string {
-	return tz::IsZone(zone) ? tz::Zones()[static_cast<size_t>(zone)].name : "none";
+	if (!tz::IsZone(zone)) return app::Text.Get("NoZone");
+	const auto& entry = tz::Zones()[static_cast<size_t>(zone)];
+	std::string name;
+	for (const auto key : tz::NameKeys(entry.id)) {
+		if (!name.empty()) name += " / ";
+		name += key.starts_with("d2r:") ? app::Text.Game(key, key.substr(4)) : app::Text.Get(key);
+	}
+	return name.empty() ? entry.name : name; // a zone of a mod has only the name from its id
 }
 
 void Load(const D2RL::PluginContext* context) {
@@ -264,15 +293,23 @@ void Save(const D2RL::PluginContext* context) {
 }
 
 auto Read() -> Snapshot {
-	const bool             inGame = IsInGame();
-	const std::scoped_lock guard(Lock);
-	Snapshot               now { .settings = Settings, .changing = Pending != Job::None || Awaiting, .wanted = WantedZone(), .cap = ActiveCap(), .allowedNative = AllowedNative(), .problem = app::Check.Problem(), .status = StatusText() };
-	if (Readable && inGame) now.active = tz::ZoneOf(Active);
-	if (!now.problem.empty()) now.listStatus = now.problem;
-	else if (!Message.empty()) now.listStatus = Message;
-	else if (Settings.enabled) now.listStatus = ZoneName(Settings.zone) + " is forced.";
-	else if (inGame && Settings.minutes == 0 && !OneOff && Replacement >= 0 && Pending == Job::None) now.listStatus = "Replaced " + ZoneName(tz::ZoneOf(Native)) + ".";
-	else now.listStatus = now.status;
+	const bool inGame = IsInGame();
+	Snapshot   now;
+	Line       status;
+	Line       list;
+	{
+		const std::scoped_lock guard(Lock);
+		now    = { .settings = Settings, .changing = Pending != Job::None || Awaiting, .wanted = WantedZone(), .cap = ActiveCap(), .allowedNative = AllowedNative(), .problem = app::Check.Problem() };
+		status = StatusLine();
+		if (Readable && inGame) now.active = tz::ZoneOf(Active);
+		if (!now.problem.empty()) list = { "PluginOff", {}, now.problem };
+		else if (!Message.empty()) list = { Message };
+		else if (Settings.enabled) list = { "Forced", { Settings.zone } };
+		else if (inGame && Settings.minutes == 0 && !OneOff && Replacement >= 0 && Pending == Job::None) list = { "Replaced", { tz::ZoneOf(Native) } };
+		else list = status;
+	}
+	now.status     = Translate(status);
+	now.listStatus = Translate(list);
 	return now;
 }
 
@@ -285,7 +322,7 @@ void Choose(const tz::Choice& choice) {
 	Settings.zone     = choice.zone;
 	Settings.maxLevel = choice.cap;
 	Settings.minutes  = choice.minutes;
-	Message.clear();
+	Message = {};
 
 	// The game's own zone without a cap needs nothing from the plugin.
 	const bool native = Settings.minutes == 0 && Settings.maxLevel == 0 && choice.zone == tz::ZoneOf(Native) && !Settings.disabled.contains(choice.zone);
@@ -299,12 +336,12 @@ void Choose(const tz::Choice& choice) {
 auto Allow(const tz::ZoneSet& zones, bool flip) -> bool {
 	const std::scoped_lock guard(Lock);
 	if (!app::Check.Ok()) return false;
-	Message.clear();
+	Message = {};
 	// A click turns a zone off only if it is on, and an act only if all of its zones are on.
 	const bool allowed = !flip || std::any_of(zones.begin(), zones.end(), [](int zone) { return Settings.disabled.contains(zone); });
 	const int  before  = WantedZone();
 	if (!tz::SetAllowed(Settings.disabled, zones, allowed)) {
-		Message = "At least one zone must stay on.";
+		Message = "MustStay";
 		return false;
 	}
 	if (!allowed && zones.contains(Replacement)) OneOff = false;
@@ -345,7 +382,7 @@ void __cdecl OnServerCommand(const D2RL::PluginContext* context, const D2RL::Net
 			// The late commands run now. Let all of their updates arrive, then apply the wanted zone once.
 			Stalled       = false;
 			LastCommandAt = GetTickCount64();
-			Message.clear();
+			Message = {};
 			Schedule(Job::Refresh, VerifyDelayMs);
 			log = "The late terror zone update came. Applying the wanted zone again.";
 		}
@@ -393,7 +430,7 @@ void __cdecl OnGameplay(const D2RL::PluginContext* context, const D2RL::Lifecycl
 			Native.clear();
 			Replacement = -1;
 			OneOff      = false;
-			Message.clear();
+			Message = {};
 			Readable      = true;
 			Awaiting      = false;
 			Stalled       = false;

@@ -56,7 +56,8 @@ bool Unsaved = false;
 // The tabs, in the order of Page. They share the width inside of the gold border that the waypoint art has.
 constexpr int     TabY = Frame.y + 201;
 constexpr ui::Box TabBorder { Frame.x + 150, TabY + ui::TabArt::Height - 1, 862, 1'112 }; // the painted one
-ui::TabList       Tabs { "Tabs", { "Drops", "Rarity", "Declutter", "Log" }, Frame.x + 148, TabY, 865 };
+constexpr std::array<const char*, 4> TabKeys { "TabDrops", "TabRarity", "TabDeclutter", "TabLog" };
+ui::TabList       Tabs { "Tabs", { app::Text.Ref(TabKeys[0]), app::Text.Ref(TabKeys[1]), app::Text.Ref(TabKeys[2]), app::Text.Ref(TabKeys[3]) }, Frame.x + 148, TabY, 865 };
 ui::TabSprites    TabPictures;
 ui::BorderSprites Borders;
 ui::Bumpers       Shoulders; // of a controller
@@ -73,22 +74,39 @@ auto Flag(bool settings::Values::* member) -> form::Bool {
 	return { [member] { return app::ReadSettings().*member; }, [member](bool value) { Edit([=](settings::Values& cfg) { cfg.*member = value; }); } };
 }
 
+// As rarity::Text(), with its words in the language of the game.
+auto OddsText(rarity::Kind kind, int value) -> std::string {
+	if (!rarity::IsPercent(kind) && value >= rarity::Always) return app::Text.Get("Always");
+	if (!rarity::IsPercent(kind) && value <= rarity::MinTenths) return app::Text.Get("Never");
+	return rarity::Text(kind, value);
+}
+
+// A group has its id as the key of its name. An item has the name that the game gives to its code.
+auto ChoiceRef(const clutter::Choice& choice) -> std::string { return choice.members.empty() ? "@d2r:" + std::string(choice.id) : app::Text.Ref(choice.id); }
+
+// The same for text that the code sets. An id that the panel does not offer stays as it is.
+auto ChoiceName(std::string_view id) -> std::string {
+	const auto* choice = clutter::Find(id);
+	if (choice == nullptr) return std::string(id);
+	return choice->members.empty() ? app::Text.Game("d2r:" + std::string(id), choice->name) : app::Text.Get(id);
+}
+
 // Page 1: the multiplier
 form::Form Drops { "Drops", { 0, 0, InnerWidth, ButtonsY - 80 }, {
-    form::Section("Drops", {
+    form::Section("TabDrops", {
         form::Slider("Multiplier", "Multiplier", { settings::MinExtraTenths, settings::MaxExtraTenths },
             [](int value) { return settings::FormatMultiplier(value); },
             { [] { return app::ReadSettings().extraTenths; }, [](int value) { Edit([=](settings::Values& cfg) { cfg.extraTenths = value; }); } })
-            .Tooltip("How many times each treasure class rolls.\nFractions roll by chance (1.5x = +50% chance, 0x = no drops).")
+            .Tooltip("MultiplierTooltip")
             .Layout(ui::flex::Variant::Inline),
     }),
-    form::Section("Applies to", {
+    form::Section("AppliesTo", {
         form::Group(2, {
             form::Toggle("Monsters", "Monsters", Flag(&settings::Values::monsters)),
-            form::Toggle("Chests", "Chests & Objects", Flag(&settings::Values::chests)),
-            form::Toggle("FindItem", "Find Item", Flag(&settings::Values::findItem)),
-            form::Toggle("Quests", "Quest Drops", Flag(&settings::Values::quests)),
-            form::Toggle("PluginRolls", "Plugin Rewards", Flag(&settings::Values::pluginRolls)),
+            form::Toggle("Chests", "ChestsObjects", Flag(&settings::Values::chests)),
+            form::Toggle("FindItem", "FindItem", Flag(&settings::Values::findItem)),
+            form::Toggle("Quests", "QuestDrops", Flag(&settings::Values::quests)),
+            form::Toggle("PluginRolls", "PluginRewards", Flag(&settings::Values::pluginRolls)),
         }),
     }),
 } };
@@ -96,7 +114,7 @@ ui::Button Reset { "Reset", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton 
 
 // Page 2: the odds. One row for each roll, with a heading above each group. The rows are low, so that all of them fit.
 auto OddsRow(rarity::Kind kind, const char* text) -> form::Node {
-	return form::Slider(rarity::Keys[kind], text, { 0, rarity::LastStop(kind) }, [kind](int stop) { return rarity::Text(kind, rarity::ValueAt(kind, stop)); },
+	return form::Slider(rarity::Keys[kind], text, { 0, rarity::LastStop(kind) }, [kind](int stop) { return OddsText(kind, rarity::ValueAt(kind, stop)); },
 	    { [kind] { return rarity::StopOf(kind, app::ReadSettings().odds[kind]); },
 	        [kind](int stop) { Edit([=](settings::Values& cfg) { cfg.odds[kind] = rarity::ValueAt(kind, stop); }); } })
 	    .Layout(ui::flex::Variant::Inline);
@@ -105,7 +123,7 @@ auto OddsRow(rarity::Kind kind, const char* text) -> form::Node {
 form::Form Odds { "Odds", { 0, 0, InnerWidth, StatusY }, {
     form::Section("Rarity", { OddsRow(rarity::Unique, "Unique"), OddsRow(rarity::Set, "Set"), OddsRow(rarity::Rare, "Rare"), OddsRow(rarity::Magic, "Magic") }),
     form::Section("Quality", { OddsRow(rarity::Superior, "Superior"), OddsRow(rarity::Broken, "Broken") }),
-    form::Section("Ethereal & Sockets", { OddsRow(rarity::Ethereal, "Ethereal"), OddsRow(rarity::Sockets, "Sockets") }),
+    form::Section("EtherealSockets", { OddsRow(rarity::Ethereal, "Ethereal"), OddsRow(rarity::Sockets, "Sockets") }),
 }, { 70, 60, 16 } };
 ui::Button ResetOdds { "ResetOdds", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
 
@@ -125,7 +143,7 @@ struct Row {
 		                      ui::TextBox("RowName" + number, { 16, 0, 345, RowHeight - 6 }, "", { "$FontColorLightGold", "$SmallFontSize", "left" }),
 		                      keep.Json(),
 		                      ui::Element("ButtonWidget", "Remove" + number,
-		                          ui::Fields(ui::Position { InnerWidth - 58, 12, 0.55F }).Text("filename", R"(PANEL\closebtn_4x)").Int("hoveredFrame", 3).Text("tooltipString", "Remove from the list").Text("sound", "cursor_menu_select_hd")),
+		                          ui::Fields(ui::Position { InnerWidth - 58, 12, 0.55F }).Text("filename", R"(PANEL\closebtn_4x)").Int("hoveredFrame", 3).Text("tooltipString", app::Text.Ref("RemoveTooltip")).Text("sound", "cursor_menu_select_hd")),
 		                  },
 		    false);
 	}
@@ -143,8 +161,8 @@ auto MakeRows() -> std::vector<Row> {
 }
 
 auto AddItems() -> std::vector<std::string> {
-	std::vector<std::string> items { "Add an item..." };
-	for (const auto& choice : clutter::Catalog) items.emplace_back(choice.name);
+	std::vector<std::string> items { app::Text.Ref("AddItem") };
+	for (const auto& choice : clutter::Catalog) items.push_back(ChoiceRef(choice));
 	return items;
 }
 
@@ -153,7 +171,7 @@ std::vector<Row> Rows = MakeRows();
 ui::Label        Hint { "ClutterHint" };
 ui::Placeable    Pager { "Pager", { 0, RowsY + RowCount * RowHeight, InnerWidth, 60 } };
 ui::Label        PagerText { "PagerText" };
-ui::Button       AddCommon { "AddCommon", "Common", { 0, ButtonsY }, ui::SmallButton };
+ui::Button       AddCommon { "AddCommon", app::Text.Ref("Common"), { 0, ButtonsY }, ui::SmallButton };
 ui::Button       ClearList { "ClearList", "@d2r:CfgDefault", { InnerWidth - 366, ButtonsY }, ui::SmallButton };
 
 // Page 4: diagnostics
@@ -161,14 +179,14 @@ std::string LastSnapshot; // the result of the last click
 
 void SaveSnapshot() {
 	const auto name = report::Snapshot("# Drop Tweaks snapshot\n" + settings::Format(app::ReadSettings()));
-	LastSnapshot    = name.empty() ? "Could not write the snapshot." : "Saved " + name;
+	LastSnapshot    = name.empty() ? app::Text.Get("SnapshotFailed") : app::Text.Get("SnapshotSaved", { name });
 	app::Dirty.store(true, std::memory_order_relaxed);
 }
 
 form::Form Log { "Log", { 0, 0, InnerWidth, StatusY }, {
     form::Section("Diagnostics", {
-        form::Toggle("LogRolls", "Write drop-log.tsv", Flag(&settings::Values::logRolls)),
-        form::Action("Snapshot", "Snapshot of the settings and counters", "Save", SaveSnapshot),
+        form::Toggle("LogRolls", "WriteLog", Flag(&settings::Values::logRolls)),
+        form::Action("Snapshot", "SnapshotLabel", "Save", SaveSnapshot),
     }),
 } };
 
@@ -188,11 +206,12 @@ void ScrollTo(int line) {
 auto BuildLayout() -> std::string {
 	ui::PanelLayout layout(Name, "Close", Frame);
 	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
-	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, "Drop Tweaks", ui::TitleStyle));
+	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
 
 	layout.Add(Tabs.Json(TabPictures, { Borders.Image(ui::BorderStyle::Gold, "TabBorder", TabBorder) }));
 
+	for (form::Form* form : { &Drops, &Odds, &Log }) form->Localize(app::Text);
 	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Drops), { Drops.Json(), Reset.Json() }));
 	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Rarity), { Odds.Json(), ResetOdds.Json() }));
 
@@ -226,22 +245,22 @@ void RefreshDrops(const settings::Values& cfg, const app::Stats& stats) {
 	Reset.SetEnabled(Gui, cfg.extraTenths != def.extraTenths || cfg.monsters != def.monsters || cfg.chests != def.chests || cfg.findItem != def.findItem || cfg.quests != def.quests || cfg.pluginRolls != def.pluginRolls);
 
 	if (cfg.extraTenths < 0) {
-		Status.Set(Gui, "Drops blocked: " + std::to_string(stats.blocked));
+		Status.Set(Gui, app::Text.Get("DropsBlocked", { std::to_string(stats.blocked) }));
 		return;
 	}
 	if (cfg.extraTenths == 0) {
-		Status.Set(Gui, "Vanilla (1.0x) - no extra drops.");
+		Status.Set(Gui, app::Text.Get("NoExtraDrops"));
 		return;
 	}
-	std::string text = "Extra rolls: " + std::to_string(stats.extraRolls) + "  |  Extra items: " + std::to_string(stats.extraItems);
-	if (stats.failed > 0) text += "  |  Failed: " + std::to_string(stats.failed);
+	std::string text = app::Text.Get("ExtraStats", { std::to_string(stats.extraRolls), std::to_string(stats.extraItems) });
+	if (stats.failed > 0) text += "  |  " + app::Text.Get("FailedRolls", { std::to_string(stats.failed) });
 	Status.Set(Gui, text);
 }
 
 void RefreshRarity(const settings::Values& cfg) {
 	Odds.Refresh(Gui);
 	ResetOdds.SetEnabled(Gui, cfg.odds != rarity::Vanilla);
-	Status.Set(Gui, hooks::CanChangeRarity() ? "" : "Some odds do not work on this game version.");
+	Status.Set(Gui, hooks::CanChangeRarity() ? std::string {} : app::Text.Get("SomeOddsFail"));
 }
 
 void RefreshClutter(const settings::Values& cfg, const app::Stats& stats) {
@@ -249,23 +268,23 @@ void RefreshClutter(const settings::Values& cfg, const app::Stats& stats) {
 	const int   count = static_cast<int>(rules.size());
 	KeepInList(rules.size());
 	if (!ListOpen) (void)Add.Select(Gui, 0);
-	Hint.Set(Gui, rules.empty() ? "Empty list: every item drops as normal." : "Chance to keep a drop. 0% is never.");
+	Hint.Set(Gui, app::Text.Get(rules.empty() ? "ListEmpty" : "KeepHint"));
 	for (int i = 0; i < RowCount; ++i) {
 		auto&      row  = Rows[static_cast<size_t>(i)];
 		const int  line = First + i;
 		const bool on   = line < count && !ListOpen;
 		if (on) {
 			const auto& rule = rules[static_cast<size_t>(line)];
-			row.name.Set(Gui, clutter::NameOf(rule.id));
+			row.name.Set(Gui, ChoiceName(rule.id));
 			row.keep.Set(Gui, rule.percent);
 		}
 		row.place.Show(Gui, on);
 	}
 	Pager.Show(Gui, count > RowCount && !ListOpen);
-	PagerText.Set(Gui, std::to_string(First + 1) + " - " + std::to_string(std::min(First + RowCount, count)) + " of " + std::to_string(count));
+	PagerText.Set(Gui, app::Text.Get("PageOf", { std::to_string(First + 1), std::to_string(std::min(First + RowCount, count)), std::to_string(count) }));
 	AddCommon.SetEnabled(Gui, std::ranges::any_of(clutter::Catalog, [&](const auto& choice) { return choice.common && !clutter::Has(rules, choice.id); }));
 	ClearList.SetEnabled(Gui, !rules.empty());
-	Status.Set(Gui, hooks::CanDeclutter() ? "Removed since the game started: " + std::to_string(stats.removed) : "Declutter does not work on this game version.");
+	Status.Set(Gui, hooks::CanDeclutter() ? app::Text.Get("Removed", { std::to_string(stats.removed) }) : app::Text.Get("DeclutterFails"));
 }
 
 void RefreshLog() {
@@ -288,6 +307,8 @@ void Bind(ui::WidgetHandle panel) {
 	(void)TabPictures.Make(); // only if it did not happen at startup
 	(void)Borders.Make();
 	Tabs.Bind(Gui, panel); // and the pages
+	// The row sets its labels itself, and that does not resolve a key.
+	for (size_t i = 0; i < TabKeys.size(); ++i) Tabs.SetText(Gui, i, app::Text.Get(TabKeys[i]));
 
 	for (auto* page : { &Drops, &Odds, &Log }) page->Bind(Gui, panel);
 	Reset.Bind(Gui, panel);

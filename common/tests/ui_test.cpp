@@ -547,6 +547,9 @@ static void Flex() {
 	CHECK(flex::Lines("A long label that has to wrap onto a second line when the panel is narrow", 511) == 3);
 	CHECK(flex::Lines("A long label that has to wrap onto a second line when the panel is narrow", 909) == 2);
 	CHECK(flex::TextHeight(1, 100) == 100 && flex::TextHeight(3, 100) == 138);
+	// Ten wide characters without a space wrap anywhere, and take more room than ten others.
+	CHECK(flex::Lines("\u7D4C\u9A13\u5024\u306E\u6E1B\u5C11\u306E\u958B\u59CB", 200) == 2 && flex::Lines("abcdefghi", 200) == 1);
+	CHECK(flex::Lines("one\ntwo", 500) == 2);
 
 	// The ends of a picture, without scaling.
 	ui::Bitmap source(6, 1);
@@ -639,6 +642,14 @@ static void Forms(D2RL::WidgetService service) {
 	CHECK(quiet.Json().find("Q_OnRow") != std::string::npos && asked == 0);
 	quiet.Bind(gui, 1);
 	CHECK(asked > 0 && quiet.Height() == 0);
+
+	// Keys become references in the layout, and the rows are sized for the translated text.
+	form::Form words { "W", { 0, 0, 815, 1000 }, { form::Toggle("On", "Label", { [] { return on; }, [](bool v) { on = v; } }) } };
+	const int  plain = words.Height();
+	words.SetTranslation([](const std::string& key) {
+		return key == "Label" ? form::Words { "@p:Label", std::string(30, 'x') + " " + std::string(30, 'x') + " " + std::string(30, 'x') } : form::Words { key, key };
+	});
+	CHECK(words.Json().find("@p:Label") != std::string::npos && words.Height() > plain);
 
 	static int top = 10;
 	form::Form low { "G", { 0, 0, 815, 1000 }, {

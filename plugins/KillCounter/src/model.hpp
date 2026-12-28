@@ -6,9 +6,16 @@
 
 #include <d2rl_data/table.hpp>
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <cstdint>
 #include <cstring>
@@ -25,15 +32,44 @@ inline constexpr uint32_t SuperUniqueBit  = 0x80000000U; // in a monster key: th
 inline constexpr int      DifficultyCount = 3;
 inline constexpr int      AllDifficulties = -1;
 
-inline auto Lower(std::string_view text) -> std::string {
+// Only A to Z, so the other bytes stay as they are. Reward hashes need this: they must not change.
+inline auto AsciiLower(std::string_view text) -> std::string {
 	std::string result(text);
-	for (auto& c : result) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+	for (auto& c : result) {
+		if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+	}
 	return result;
 }
 
+inline auto Wide(std::string_view text) -> std::wstring {
+	const int    size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+	std::wstring result(static_cast<size_t>(size), L'\0');
+	if (size != 0) MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(), size);
+	return result;
+}
+
+// Lower case of UTF-8 text, for names in every language of the game. The same for every language of the system.
+inline auto Lower(std::string_view text) -> std::string {
+	if (std::ranges::none_of(text, [](char c) { return static_cast<unsigned char>(c) >= 0x80; })) return AsciiLower(text);
+	const std::wstring wide = Wide(text);
+	std::wstring       low(wide.size(), L'\0');
+	if (LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE, wide.data(), static_cast<int>(wide.size()), low.data(), static_cast<int>(low.size()), nullptr, nullptr, 0) == 0) return AsciiLower(text);
+	const int   size = WideCharToMultiByte(CP_UTF8, 0, low.data(), static_cast<int>(low.size()), nullptr, 0, nullptr, nullptr);
+	std::string result(static_cast<size_t>(size), '\0');
+	WideCharToMultiByte(CP_UTF8, 0, low.data(), static_cast<int>(low.size()), result.data(), size, nullptr, nullptr);
+	return result;
+}
+
+// The order of names: without case, and accented letters next to their plain ones.
+inline auto Before(std::string_view left, std::string_view right) -> bool {
+	const auto a = Wide(left), b = Wide(right);
+	return CompareStringEx(LOCALE_NAME_INVARIANT, LINGUISTIC_IGNORECASE, a.data(), static_cast<int>(a.size()), b.data(), static_cast<int>(b.size()), nullptr, nullptr, 0) == CSTR_LESS_THAN;
+}
+
 inline auto Trim(std::string_view text) -> std::string_view {
-	while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
-	while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
+	const auto space = [](char c) { return c == ' ' || (c >= '\t' && c <= '\r'); };
+	while (!text.empty() && space(text.front())) text.remove_prefix(1);
+	while (!text.empty() && space(text.back())) text.remove_suffix(1);
 	return text;
 }
 
@@ -222,17 +258,17 @@ inline auto RewardHash(const Reward& reward, size_t line) -> uint64_t {
 		hash = (hash ^ 0xFFU) * 0x100000001B3ULL;
 	};
 	add(std::to_string(line));
-	add(Lower(reward.id));
+	add(AsciiLower(reward.id));
 	add(std::to_string(reward.required));
 	add(DifficultyName(reward.difficulty));
 	add(reward.target == Target::TotalKills ? "1" : "0");
 	for (const auto& output : reward.outputs) {
-		add(Lower(output.item));
+		add(AsciiLower(output.item));
 		add(output.level);
 		add(output.playerLevel);
 		add(output.itemLevel);
 		for (const auto& mod : output.mods) {
-			add(Lower(mod.code));
+			add(AsciiLower(mod.code));
 			add(mod.chance);
 			add(mod.param);
 			add(mod.min);
@@ -429,7 +465,7 @@ inline auto ParseSettings(std::string_view text) -> Settings {
 		std::string_view rest = clean;
 		for (auto at = rest.find(key); at != std::string_view::npos; at = rest.find(key, at + 1)) {
 			auto after = Trim(rest.substr(at + key.size()));
-			if (after.starts_with('=') && (at == 0 || std::isspace(static_cast<unsigned char>(rest[at - 1])))) return Trim(after.substr(1));
+			if (after.starts_with('=') && (at == 0 || (rest[at - 1] == ' ' || rest[at - 1] == '\t' || rest[at - 1] == '\n' || rest[at - 1] == '\r'))) return Trim(after.substr(1));
 		}
 		return {};
 	};

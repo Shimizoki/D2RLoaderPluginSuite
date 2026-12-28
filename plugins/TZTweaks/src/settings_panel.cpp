@@ -18,16 +18,13 @@ namespace {
 using app::Gui;
 namespace form = d2rl_ui::form;
 
-constexpr char CapTooltip[]    = "The highest monster level in the zone that you\nchoose here, in every difficulty. The right end\nkeeps the game's own limit.";
-constexpr char LengthTooltip[] = "The time until the terror zone changes.\nThe right end keeps the game's own rotation.";
-
-auto CapText(int value) -> std::string { return value > 0 ? std::to_string(value) : "Game default"; }
-auto LengthText(int value) -> std::string { return value > 0 ? std::to_string(value) + " min" : "Game default"; }
+auto CapText(int value) -> std::string { return value > 0 ? std::to_string(value) : app::Text.Get("GameDefault"); }
+auto LengthText(int value) -> std::string { return value > 0 ? app::Text.Get("Minutes", { std::to_string(value) }) : app::Text.Get("GameDefault"); }
 
 auto ZoneNames() -> std::vector<std::string> {
 	std::vector<std::string> names;
-	for (const auto& zone : tz::Zones()) names.emplace_back(zone.name);
-	if (names.empty()) names.emplace_back("Not available");
+	for (size_t i = 0; i < tz::Zones().size(); ++i) names.push_back(rotation::ZoneName(static_cast<int>(i)));
+	if (names.empty()) names.push_back(app::Text.Get("NotAvailable"));
 	return names;
 }
 
@@ -47,7 +44,7 @@ constexpr auto ButtonAt(int column) -> ui::Position { return { -750 + column * 5
 
 ui::WindowImage  Window { "Frame", Frame, Style, 1, { ListSlot } };
 ui::CloseButton  Close { "Close", ui::SlotButton(Frame, Style, CloseSlot) };
-ui::SquareButton OpenList { "OpenList", ui::SlotButton(Frame, Style, ListSlot), { R"(PANEL\Waypoints\terror_zone_icon)", { 19, 16, 0.51F }, 1, 1, 0 }, "Allowed Zones" };
+ui::SquareButton OpenList { "OpenList", ui::SlotButton(Frame, Style, ListSlot), { R"(PANEL\Waypoints\terror_zone_icon)", { 19, 16, 0.51F }, 1, 1, 0 }, app::Text.Ref("AllowedZones") };
 ui::Label        Status { "Status" };
 ui::Button       Apply { "Apply", "@d2r:SettingsChangedConfirmationApply", ButtonAt(0) };
 ui::Button       Default { "Default", "@d2r:CfgDefault", ButtonAt(1) };
@@ -66,9 +63,9 @@ auto Number(int tz::Choice::* member) -> form::Int {
 
 // The dropdown is in the last row, because its list opens below it. BuildLayout sets its items.
 form::Form Page { "TZ", Rows, {
-    form::Toggle("Force", "Force zone", Flag(&tz::Choice::force)),
-    form::Slider("Cap", "Level cap", { tz::CapScale.min, tz::CapScale.max, 0 }, CapText, Number(&tz::Choice::cap)).Tooltip(CapTooltip).ValueWidth(280),
-    form::Slider("Length", "Zone length", { tz::LengthScale.min, tz::LengthScale.max, 0 }, LengthText, Number(&tz::Choice::minutes)).Tooltip(LengthTooltip).ValueWidth(280),
+    form::Toggle("Force", "ForceZone", Flag(&tz::Choice::force)),
+    form::Slider("Cap", "LevelCap", { tz::CapScale.min, tz::CapScale.max, 0 }, CapText, Number(&tz::Choice::cap)).Tooltip("CapTooltip").ValueWidth(280),
+    form::Slider("Length", "ZoneLength", { tz::LengthScale.min, tz::LengthScale.max, 0 }, LengthText, Number(&tz::Choice::minutes)).Tooltip("LengthTooltip").ValueWidth(280),
     form::Select("Zone", "Zone", {}, Number(&tz::Choice::zone)),
 }, Compact };
 bool                  Asking   = false;
@@ -82,10 +79,11 @@ void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resou
 }
 
 auto BuildLayout() -> std::string {
+	Page.Localize(app::Text);
 	Page.SetItems("Zone", ZoneNames());
 	ui::PanelLayout layout(Name, "TZ_Zone", Frame);
 	layout.Add(Window.Json());
-	layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, "Terror Zone Tweaks", ui::TitleStyle));
+	layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(OpenList.Json());
 
@@ -123,7 +121,7 @@ void Refresh() {
 	const bool works   = now.problem.empty();
 	const bool changed = works && Choices.Changed();
 	if (!changed) Asking = false;
-	Status.Set(Gui, Asking ? "Press Apply or Discard before you close this panel." : changed ? "Press Apply to use these changes." : now.status);
+	Status.Set(Gui, Asking ? app::Text.Get("ApplyOrDiscard") : changed ? app::Text.Get("PressApply") : now.status);
 	Apply.SetEnabled(Gui, changed, !OverList);
 	Default.SetEnabled(Gui, works && !(Choices.edit == tz::DefaultChoice(Choices.edit, now.allowedNative)), !OverList);
 	Discard.SetEnabled(Gui, changed, !OverList);

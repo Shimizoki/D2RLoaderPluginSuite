@@ -1,4 +1,4 @@
-project(ShimizokiDropTweaks VERSION 0.4.0 LANGUAGES CXX RC)
+project(ShimizokiDropTweaks VERSION 0.5.0 LANGUAGES CXX RC)
 
 add_library(drop_tweaks SHARED
 	src/hooks.cpp

@@ -133,6 +133,17 @@ Form::Form(std::string id, const Box& box, std::vector<Node> nodes, const Metric
 		else for (Node& child : node.children) addEntry(blocks_.back(), child);
 	}
 
+	Layout();
+}
+
+void Form::SetTranslation(std::function<Words(const std::string&)> translate) {
+	translate_ = std::move(translate);
+	Layout();
+}
+
+auto Form::Translated(const std::string& key) const -> Words { return translate_ && !key.empty() ? translate_(key) : Words { key, key }; }
+
+void Form::Layout() {
 	// The inline rows of a form share one column for their controls, as wide as the widest of them.
 	int column = 0;
 	for (Block& block : blocks_) {
@@ -164,7 +175,9 @@ void Form::Build(Row& row, int controlColumn) {
 	const ControlSize size = SizeOf(node);
 	const int         pad  = node.card ? theme::CardPadding : 0;
 	const flex::Fit   fit  = flex::Resolve(row.width - pad, size.preferred, size.least);
-	const auto        lines = [&](int width) { return node.labelLines > 0 ? node.labelLines : flex::Lines(node.label, width); };
+	const Words       words = Translated(node.label);
+	const auto        lines = [&](int width) { return node.labelLines > 0 ? node.labelLines : flex::Lines(words.text, width); };
+	row.children.clear();
 
 	// The place of the control: its left side, top, and width.
 	int width = std::min(fit.width, size.preferred), x = 0, y = 0;
@@ -198,12 +211,12 @@ void Form::Build(Row& row, int controlColumn) {
 
 	row.place.emplace(row.name + "Row", Box { box_.x, box_.y, row.width, row.height });
 	if (node.card) row.children.push_back(Element("ImageWidget", row.name + "Card", Fields(Box { 0, 0, row.width, theme::CardHeight }).Text("filename", CardArt).Bool("visible", false)));
-	row.children.push_back(Element("TextBoxWidget", row.name + "Label", Fields(label).Text("text", node.label).Raw("style", node.kind == Node::Kind::Text
+	row.children.push_back(Element("TextBoxWidget", row.name + "Label", Fields(label).Text("text", words.ref).Raw("style", node.kind == Node::Kind::Text
 	    ? R"({"fontColor":"$FontColorWhite","pointSize":"$SmallFontSize","alignment":{"h":"left","v":"center"},"options":{"lineWrap":true}})"
 	    : R"("$StyleSettingsText")")));
 	// The SDK cannot change the color of a text, so the gray one is a second text box.
 	Fields off(label);
-	off.Text("text", node.label).Raw("style", R"({"fontColor":"$FontColorGray","pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"left","v":"center"},"options":{"lineWrap":true}})").Bool("visible", false);
+	off.Text("text", words.ref).Raw("style", R"({"fontColor":"$FontColorGray","pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"left","v":"center"},"options":{"lineWrap":true}})").Bool("visible", false);
 	row.children.push_back(Element("TextBoxWidget", row.name + "LabelOff", off));
 	if (node.title) {
 		row.title.emplace(row.name + "Label");
@@ -212,28 +225,30 @@ void Form::Build(Row& row, int controlColumn) {
 
 	switch (node.kind) {
 	case Node::Kind::Toggle:
-		row.checkbox.emplace(row.name, x, y, node.tooltip);
+		row.checkbox.emplace(row.name, x, y, Translated(node.tooltip).ref);
 		row.children.push_back(row.checkbox->Json());
 		break;
 	case Node::Kind::Slider: {
 		const int   track = std::min(Scaled(slider::Width, theme::SliderScale), width - node.valueWidth);
 		const float scale = static_cast<float>(track) / slider::Width;
 		const int   left  = row.variant == flex::Variant::Inline ? x + (width - node.valueWidth - track) / 2 : x;
-		row.slider.emplace(row.name, Position { left + node.valueWidth, y, scale }, node.range, node.format, node.tooltip, node.valueWidth);
+		row.slider.emplace(row.name, Position { left + node.valueWidth, y, scale }, node.range, node.format, Translated(node.tooltip).ref, node.valueWidth);
 		row.children.push_back(row.slider->Json());
 		// The value on the left, too.
 		row.children.push_back(Shade(row.name + "Shade", { left, y, node.valueWidth + Scaled(slider::Width, scale), Scaled(slider::Height, scale) }));
 		break;
 	}
-	case Node::Kind::Select:
-		row.dropdown.emplace(row.name, x, y, node.items, width);
-		row.dropdown->SetTooltip(node.tooltip);
-		row.listAt = row.children.size();
+	case Node::Kind::Select: {
+		std::vector<std::string> items;
+		for (const std::string& item : node.items) items.push_back(Translated(item).ref);
+		row.dropdown.emplace(row.name, x, y, std::move(items), width);
+		row.dropdown->SetTooltip(Translated(node.tooltip).ref);
 		row.children.push_back(row.dropdown->Json());
 		row.children.push_back(Shade(row.name + "Shade", { x, y, width, d2rl_ui::Dropdown::Height }));
 		break;
+	}
 	case Node::Kind::Action:
-		row.button.emplace(row.name, node.button, Position { x, y, theme::ButtonScale }, SmallButton);
+		row.button.emplace(row.name, Translated(node.button).ref, Position { x, y, theme::ButtonScale }, SmallButton);
 		row.children.push_back(row.button->Json());
 		break;
 	case Node::Kind::Value:
@@ -286,7 +301,7 @@ auto Form::Json() const -> std::string {
 	for (const Block& block : blocks_) {
 		if (block.head) {
 			parts.push_back(block.head->Json({
-			    Element("TextBoxWidget", block.name + "Title", Fields(Box { 0, 0, box_.width, metrics_.head }).Text("text", block.title).Text("style", "$StyleSettingsTitle")),
+			    Element("TextBoxWidget", block.name + "Title", Fields(Box { 0, 0, box_.width, metrics_.head }).Text("text", Translated(block.title).ref).Text("style", "$StyleSettingsTitle")),
 			    Element("ImageWidget", block.name + "Divider", Fields(Box { 0, metrics_.head - 10, box_.width, theme::Divider }).Text("filename", DividerArt)),
 			}));
 		}
@@ -328,8 +343,8 @@ void Form::SetItems(std::string_view row, std::vector<std::string> items) {
 		for (Entry& entry : block.entries) {
 			for (Row& each : entry.rows) {
 				if (each.name != name || !each.dropdown) continue;
-				each.dropdown->SetItems(std::move(items));
-				each.children[each.listAt] = each.dropdown->Json();
+				each.node.items = std::move(items);
+				Layout();
 				return;
 			}
 		}
@@ -385,6 +400,8 @@ void Form::Bind(const Ui& ui, WidgetHandle panel) {
 		}
 	}
 	Refresh(ui);
+	// Long translations make rows higher. Say so, because the rows below are then out of the panel.
+	if (height_ > box_.height) ui.context->LogWarn(("The rows of " + id_ + " are " + std::to_string(height_ - box_.height) + " px higher than their place.").c_str());
 }
 
 void Form::Refresh(const Ui& ui) {
