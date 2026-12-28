@@ -98,7 +98,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		.defaultSecondary = { .key = D2RL::Input::Key::None },
 		.callback         = OnHotkey,
 	};
-	const std::string                     actionKey = std::string(PluginId) + ":Title";
+	const std::string                     actionKey = Text.Ref("Title"); // the at sign is needed
 	D2RL::Input::ActionRegistration       named     = action;
 	named.displayNameKey                            = actionKey.c_str();
 	D2RL::Input::ActionHandle actionHandle = D2RL::Input::InvalidHandle;
