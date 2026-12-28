@@ -116,6 +116,15 @@ To check in game, early, because the design depends on them:
 Build steps 1 to 3 are done (2026-12-27): the trial view, `flex.hpp`, `theme.hpp`, `form`, and the control changes,
 with tests in `common/tests/ui_test.cpp`. The trial view is now built with `Form`.
 
+**Panels moved (2026-12-27):** Experience Tweaks, TZ Tweaks (settings), Drop Tweaks (Drops, Rarity, Log) and Kill
+Counter (Settings). Not seen in game yet. None needed the scroll area: a form can have lower rows (`form::Metrics`).
+
+For them `form` also got `form::Text`, `.Title(fn)` and `.Limits(fn)` for labels and ranges that change,
+`.ValueWidth(n)`, `SetItems`, `Reformat`, `ListOpen` and `MouseOnList`.
+
+Left as they are: lists (allowed zones, declutter, monsters, rewards, excludes). Waiting for a decision: Reposition
+POI.
+
 ## Build order
 
 1. SpriteTest view with one row of each variant at 815 and 1280 wide, hard-coded. Compare it with the Options menu

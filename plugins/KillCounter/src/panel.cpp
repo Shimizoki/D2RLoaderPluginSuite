@@ -5,6 +5,7 @@
 #include "rewards.hpp"
 
 #include <d2rl_ui/d2rl_ui.hpp>
+#include <d2rl_ui/form.hpp>
 #include <d2rl_ui/window.hpp>
 
 #include <algorithm>
@@ -22,6 +23,7 @@ namespace panel {
 namespace {
 
 using app::Gui;
+namespace form = d2rl_ui::form;
 using app::Lock;
 using app::Now;
 
@@ -57,14 +59,9 @@ constexpr int ZoneX     = Left + TypeWidth + ActWidth + 2 * Gap;
 constexpr int ZoneWidth = Right - ZoneX;
 constexpr int ColumnY   = Frame.y + 495;
 
-// The settings are in two groups. A heading and a row have these heights.
-constexpr int SettingHead = 48;
-constexpr int SettingRow  = 90;
-constexpr int SettingCard = SettingRow - 10;
-constexpr int MonstersY   = Frame.y + 244;
-constexpr int RewardsY    = MonstersY + SettingHead + 3 * SettingRow + 4;
-constexpr int RewardMoreY = RewardsY + SettingHead + SettingRow; // hidden without rewards
-constexpr int ButtonY     = Frame.y + 1'310; // the buttons at the bottom of the excludes
+constexpr int MonstersY  = Frame.y + 244; // the top of the settings
+constexpr int SettingRow = 80;
+constexpr int ButtonY    = Frame.y + 1'310; // the buttons at the bottom of the excludes
 
 // The text of the excludes.
 constexpr int    EditorRows    = 19;
@@ -73,7 +70,6 @@ constexpr int    EditorY       = Frame.y + 356;
 constexpr int    EditorWidth   = ListRight - Left - 40;
 constexpr size_t EditorColumns = 72;
 constexpr int    CharWidth     = 16; // about, to put the cursor at a click
-constexpr int    ListWidth     = 440; // of the dropdowns of the settings
 
 constexpr ui::TextStyle Heading { "$FontColorGoldYellow", "$MediumFontSize", "left" };
 constexpr ui::TextStyle Number { "$FontColorLightGold", "$MediumFontSize", "right" };
@@ -610,47 +606,66 @@ void RewardFrame() {
 
 // ------------------------------------------------------------ settings view
 
-struct DynamicRow {
-	kc::Kind    kind;
-	const char* command;
-	const char* text;
-};
-constexpr DynamicRow DynamicRows[] { { kc::Kind::Boss, "DynamicBoss", "Bosses (10)" }, { kc::Kind::SuperUnique, "DynamicSuperUnique", "Super Uniques (20)" }, { kc::Kind::Normal, "DynamicNormal", "Regular (100)" } };
+void SettingChanged(std::string_view row);
+void EditList(bool noRepeat);
 
-// The controls at the right of a row, for a row at `y`.
-constexpr int  CheckX    = Right - 24 - ui::Checkbox::Size;
-constexpr int  ListX     = Right - 24 - ListWidth;
-constexpr auto CheckY(int y) -> int { return y + (SettingCard - ui::Checkbox::Size) / 2; }
-constexpr auto ListY(int y) -> int { return y + (SettingCard - ui::Dropdown::Height) / 2; }
-auto           EditAt(int y) -> ui::Position { return { Right - 24 - ui::Scaled(ui::SmallButton.width, 0.6F), y + (SettingCard - ui::Scaled(ui::SmallButton.height, 0.6F)) / 2, 0.6F }; }
+// A row for a value of the panel, which is saved as soon as it changes.
+template <class Enum> auto Choice(const char* row, Enum kc::Prefs::* member) -> form::Int {
+	return { [member] { return static_cast<int>(Prefs.*member); },
+		[row, member](int value) {
+			if (static_cast<int>(Prefs.*member) == value) return;
+			Prefs.*member = static_cast<Enum>(value);
+			SettingChanged(row);
+		} };
+}
 
-// The rows below "Enable Rewards", from the top of their container.
-constexpr int MoreRewardSort = 0;
-constexpr int MoreFirst      = SettingRow;
-constexpr int MoreOthers     = 2 * SettingRow;
-constexpr int MoreHead       = 3 * SettingRow;
-constexpr int MoreDynamic    = MoreHead + SettingHead;
-constexpr int MoreNoRepeat   = MoreDynamic + 3 * SettingRow;
-constexpr int MoreHeight     = MoreNoRepeat + SettingRow;
+auto Flag(const char* row, bool kc::Prefs::* member) -> form::Bool {
+	return { [member] { return Prefs.*member; },
+		[row, member](bool value) {
+			if (Prefs.*member == value) return;
+			Prefs.*member = value;
+			SettingChanged(row);
+		} };
+}
 
-// The same place in the container as on the panel: its left edge is at x = 0.
-constexpr auto InMore(int x) -> int { return x - Left; }
+auto Dynamic(const char* row, const char* text, kc::Kind kind) -> form::Node {
+	const auto index = static_cast<size_t>(kind);
+	return form::Toggle(row, text,
+	    { [index] { return Prefs.dynamic[index]; },
+	        [row, index](bool value) {
+		        if (Prefs.dynamic[index] == value) return;
+		        Prefs.dynamic[index] = value;
+		        SettingChanged(row);
+	        } });
+}
 
-auto DynamicBox(int row) -> ui::Checkbox { return { DynamicRows[row].command, InMore(CheckX), CheckY(MoreDynamic + row * SettingRow) }; }
+void SetRewards(bool on);
+
+// The rows are a little low, so that all of them fit.
+constexpr form::Metrics Low { 80, 56, 8 };
 
 struct SettingsView {
-	Chrome        chrome { SettingsTab, 5, MonstersY, SettingRow };
-	ui::Placeable more { "MoreRewards", { Left, RewardMoreY, Width, MoreHeight } };
-
-	ui::Dropdown open { "OpenStyle", ListX, ListY(MonstersY + SettingHead), { "Default", "Keep State", "Current Location" }, ListWidth };
-	ui::Dropdown killSort { "KillSort", ListX, ListY(MonstersY + SettingHead + SettingRow), { "Default", "Keep State", "Name Asc", "Name Dsc", "Count Asc", "Count Dsc" }, ListWidth };
-	ui::Button   excluded { "EditExcluded", "Edit", EditAt(MonstersY + SettingHead + 2 * SettingRow), ui::SmallButton };
-	ui::Checkbox rewards { "RewardsOn", CheckX, CheckY(RewardsY + SettingHead) };
-	ui::Dropdown rewardSort { "RewardSort", InMore(ListX), ListY(MoreRewardSort), { "Default", "Name Asc", "Name Dsc" }, ListWidth };
-	ui::Checkbox first { "ClaimFirst", InMore(CheckX), CheckY(MoreFirst) };
-	ui::Checkbox others { "Others", InMore(CheckX), CheckY(MoreOthers) };
-	std::array<ui::Checkbox, 3> dynamic { DynamicBox(0), DynamicBox(1), DynamicBox(2) }; // in the order of DynamicRows
-	ui::Button   noRepeat { "EditNoRepeat", "Edit", { InMore(EditAt(0).x), EditAt(MoreNoRepeat).y, 0.6F }, ui::SmallButton };
+	Chrome     chrome { SettingsTab, 5, MonstersY, SettingRow };
+	ui::Mouse  mouse;
+	form::Form page { "Kc", { Left, MonstersY, Width, Content.y + Content.height - MonstersY }, {
+	    form::Section("Monsters", {
+	        form::Select("OpenStyle", "Open Style", { "Default", "Keep State", "Current Location" }, Choice("OpenStyle", &kc::Prefs::open)),
+	        form::Select("KillSort", "Sort Order", { "Default", "Keep State", "Name Asc", "Name Dsc", "Count Asc", "Count Dsc" }, Choice("KillSort", &kc::Prefs::killSort)),
+	        form::Action("EditExcluded", "Excluded Monsters", "Edit", [] { EditList(false); }),
+	    }),
+	    form::Section("Rewards", {
+	        form::Toggle("RewardsOn", "Enable Rewards", { RewardsOn, SetRewards }),
+	        form::Select("RewardSort", "Sort Order", { "Default", "Name Asc", "Name Dsc" }, Choice("RewardSort", &kc::Prefs::rewardSort)).Visible(RewardsOn),
+	        form::Toggle("ClaimFirst", "Claimables at top", Flag("ClaimFirst", &kc::Prefs::claimableFirst)).Visible(RewardsOn),
+	        form::Toggle("Others", "Show other difficulties", Flag("Others", &kc::Prefs::otherClaimable)).Visible(RewardsOn),
+	    }),
+	    form::Section("Dynamic Repeatable", {
+	        Dynamic("DynamicBoss", "Bosses (10)", kc::Kind::Boss).Visible(RewardsOn),
+	        Dynamic("DynamicSuperUnique", "Super Uniques (20)", kc::Kind::SuperUnique).Visible(RewardsOn),
+	        Dynamic("DynamicNormal", "Regular (100)", kc::Kind::Normal).Visible(RewardsOn),
+	        form::Action("EditNoRepeat", "No Repeatable Reward", "Edit", [] { EditList(true); }).Visible(RewardsOn),
+	    }),
+	}, Low };
 };
 
 std::unique_ptr<SettingsView> Settings;
@@ -681,77 +696,28 @@ auto SettingsLayout() -> std::string {
 	auto&           v = *Settings;
 	ui::PanelLayout layout("shimizoki-kill-counter/Settings", "Close", Frame);
 	v.chrome.Json(layout);
-
-	// A row is a card with its name. `left` and `top` are of the parent.
-	const auto row = [](std::vector<std::string>& to, const std::string& name, int left, int top, const char* text) {
-		to.push_back(ui::Container(name + "Card", { left, top, Width, SettingCard }, Card(Width, SettingCard)));
-		to.push_back(ui::TextBox(name, { left + 28, top, Width - ListWidth - 80, SettingCard }, text));
-	};
-
-	std::vector<std::string> fixed;
-	fixed.push_back(ui::TextBox("MonstersHeading", { Left, MonstersY, Width, SettingHead }, "Monsters", Heading));
-	row(fixed, "OpenRow", Left, MonstersY + SettingHead, "Open Style");
-	row(fixed, "KillSortRow", Left, MonstersY + SettingHead + SettingRow, "Sort Order");
-	row(fixed, "ExcludedRow", Left, MonstersY + SettingHead + 2 * SettingRow, "Excluded Monsters");
-	fixed.push_back(ui::TextBox("RewardsHeading", { Left, RewardsY, Width, SettingHead }, "Rewards", Heading));
-	row(fixed, "EnableRow", Left, RewardsY + SettingHead, "Enable Rewards");
-	for (auto& element : fixed) layout.Add(std::move(element));
-	layout.Add(v.excluded.Json());
-	layout.Add(v.rewards.Json());
-
-	std::vector<std::string> more;
-	row(more, "RewardSortRow", 0, MoreRewardSort, "Sort Order");
-	row(more, "FirstRow", 0, MoreFirst, "Claimables at top");
-	row(more, "OthersRow", 0, MoreOthers, "Show other difficulties");
-	more.push_back(ui::TextBox("DynamicHeading", { 0, MoreHead, Width, SettingHead }, "Dynamic Repeatable", Heading));
-	for (int i = 0; i < 3; ++i) {
-		row(more, "DynamicRow" + std::to_string(i), 0, MoreDynamic + i * SettingRow, DynamicRows[i].text);
-		more.push_back(v.dynamic[static_cast<size_t>(i)].Json());
-	}
-	row(more, "NoRepeatRow", 0, MoreNoRepeat, "No Repeatable Reward");
-	more.push_back(v.noRepeat.Json());
-	more.push_back(v.first.Json());
-	more.push_back(v.others.Json());
-	more.push_back(v.rewardSort.Json()); // its list opens over the rows below
-	layout.Add(v.more.Json(more, RewardsOn()));
-
-	// The lists open downwards, so the upper dropdown is the last.
-	layout.Add(v.killSort.Json());
-	layout.Add(v.open.Json());
+	layout.Add(v.page.Json());
 	return layout.Json();
 }
 
 void RefreshSettings() {
-	auto&      v  = *Settings;
-	const bool on = RewardsOn();
+	auto& v = *Settings;
 	v.chrome.ShowTabs();
-	v.more.Show(Gui, on);
-	v.rewards.Set(Gui, on);
-	v.others.Set(Gui, Prefs.otherClaimable);
-	v.first.Set(Gui, Prefs.claimableFirst);
-	for (size_t i = 0; i < 3; ++i) v.dynamic[i].Set(Gui, Prefs.dynamic[static_cast<size_t>(DynamicRows[i].kind)]);
+	v.page.Refresh(Gui);
 }
 
 void BindSettings(ui::WidgetHandle panel) {
 	auto& v = *Settings;
 	ReadPrefs();
 	v.chrome.Bind(panel);
-	v.more.Bind(Gui, panel);
-	v.open.Bind(Gui, panel);
-	v.killSort.Bind(Gui, panel);
-	v.rewardSort.Bind(Gui, panel);
-	v.others.Bind(Gui, panel);
-	v.first.Bind(Gui, panel);
-	v.rewards.Bind(Gui, panel);
-	v.excluded.Bind(Gui, panel);
-	v.excluded.SetEnabled(Gui, true);
-	v.noRepeat.Bind(Gui, panel);
-	v.noRepeat.SetEnabled(Gui, true);
-	for (auto& box : v.dynamic) box.Bind(Gui, panel);
-	(void)v.open.Select(Gui, static_cast<int>(Prefs.open));
-	(void)v.killSort.Select(Gui, static_cast<int>(Prefs.killSort));
-	(void)v.rewardSort.Select(Gui, static_cast<int>(Prefs.rewardSort));
-	RefreshSettings();
+	v.mouse.Reset();
+	v.page.Bind(Gui, panel);
+}
+
+void SettingsFrame() {
+	auto& v = *Settings;
+	v.mouse.Update();
+	(void)v.page.Frame(Gui, v.mouse); // the open list
 }
 
 // Changes the config file. Returns false if it could not be written.
@@ -772,36 +738,21 @@ auto SaveSettings(const D2RL::PluginContext* context, const std::function<void(k
 }
 
 void SettingsCommand(std::string_view command) {
-	auto&      v        = *Settings;
-	const auto selected = [](const ui::Dropdown& list, auto value) { return static_cast<decltype(value)>(list.Selected(Gui).value_or(static_cast<int>(value))); };
-	if (command == "EditExcluded" || command == "EditNoRepeat") {
-		Excludes->noRepeat = command == "EditNoRepeat";
-		Group->Show(ExcludesIndex);
-		return;
-	}
-	if (command == "RewardsOn") {
-		const bool on     = RewardsOn();
-		const bool wanted = v.rewards.Checked(Gui, on);
-		if (wanted != on) (void)SaveSettings(Gui.context, [&](kc::Settings& settings) { settings.rewards = wanted; });
-		return;
-	}
-	// The values are read from the controls, so a message that a bind causes changes nothing.
-	const auto before = kc::Format(Prefs);
-	if (command == "OpenStyle") Prefs.open = selected(v.open, Prefs.open);
-	else if (command == "KillSort") Prefs.killSort = selected(v.killSort, Prefs.killSort);
-	else if (command == "RewardSort") Prefs.rewardSort = selected(v.rewardSort, Prefs.rewardSort);
-	else if (command == "Others") Prefs.otherClaimable = v.others.Checked(Gui, Prefs.otherClaimable);
-	else if (command == "ClaimFirst") Prefs.claimableFirst = v.first.Checked(Gui, Prefs.claimableFirst);
-	else {
-		size_t row = 0;
-		while (row < 3 && command != DynamicRows[row].command) ++row;
-		if (row == 3) return;
-		auto& on = Prefs.dynamic[static_cast<size_t>(DynamicRows[row].kind)];
-		on       = v.dynamic[row].Checked(Gui, on);
-	}
-	if (kc::Format(Prefs) == before) return;
+	if (Settings->page.OnCommand(Gui, command)) Settings->chrome.ShowTabs(); // Rewards comes and goes
+}
+
+void SetRewards(bool on) {
+	if (on != RewardsOn()) (void)SaveSettings(Gui.context, [&](kc::Settings& settings) { settings.rewards = on; });
+}
+
+void EditList(bool noRepeat) {
+	Excludes->noRepeat = noRepeat;
+	Group->Show(ExcludesIndex);
+}
+
+void SettingChanged(std::string_view row) {
 	// A new sort order counts for the view that is already made.
-	if (command == "KillSort" && Prefs.killSort != kc::KillSort::KeepState) {
+	if (row == "KillSort" && Prefs.killSort != kc::KillSort::KeepState) {
 		const std::scoped_lock guard(Lock);
 		const auto             order = kc::OpeningView(Prefs, Now.catalog, 0);
 		Monsters->view.sort          = order.sort;
@@ -1003,6 +954,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	}
 	Settings = std::make_unique<SettingsView>();
 	(void)Settings->chrome.window.Load(context, resources, app::PluginId);
+	Settings->page.Load(context, resources, app::PluginId);
 	views.push_back({
 	    .id      = "Settings",
 	    .name    = "shimizoki-kill-counter/Settings",
@@ -1010,8 +962,8 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	    .layout  = SettingsLayout,
 	    .bind    = [](ui::WidgetHandle panel, bool) { BindSettings(panel); },
 	    .refresh = RefreshSettings,
-	    .frame   = {},
-	    .closed  = {},
+	    .frame   = SettingsFrame,
+	    .closed  = [] { Settings->page.Closed(Gui); },
 	});
 	views.push_back({
 	    .id        = "Excludes",

@@ -631,6 +631,30 @@ static void Forms(D2RL::WidgetService service) {
 	CHECK(has(got, "show F_PickLabelOff") && has(got, "hide F_PickLabel") && has(got, "enabled F_Pick 0") && has(got, "show F_PickShade"));
 	selection = 1;
 	CHECK(page.OnCommand(gui, "F_Pick") && choice == 0);
+
+	// Lower rows, a text row, a label and a slider range that change, and items that are set late.
+	static int top = 10;
+	form::Form low { "G", { 0, 0, 815, 1000 }, {
+		form::Section("Title", {
+			form::Text("Note", "A note.").Title([] { return std::string("max ") + std::to_string(top); }),
+			form::Slider("Level", "Level", { 1, 10 }, [](int v) { return std::to_string(v); }, { [] { return 1; }, [](int v) { value = v; } })
+			    .Limits([] { return ui::Range { 1, top }; })
+			    .ValueWidth(300),
+			form::Select("Late", "Late", {}, { [] { return 0; }, [](int) {} }),
+		}),
+	}, { 70, 60, 16 } };
+	low.SetItems("Late", { "later" });
+	CHECK(low.Json().find("later") != std::string::npos);
+	handles.clear();
+	(void)Taken();
+	low.Bind(gui, 1);
+	got = Taken();
+	CHECK(has(got, "rect G_NoteRow 0,60") && has(got, "text G_NoteLabel max 10"));
+	top = 20;
+	value = 0;
+	low.Refresh(gui);
+	CHECK(low.OnCommand(gui, "G_LevelUp") && value == 2);
+	CHECK(low.Height() == 60 + 44 + 109 + 70);
 }
 
 int main() {

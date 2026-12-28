@@ -20,15 +20,16 @@ struct ControlSize {
 	int preferred, least, height;
 };
 
-auto SizeOf(Node::Kind kind) -> ControlSize {
-	switch (kind) {
+auto SizeOf(const Node& node) -> ControlSize {
+	switch (node.kind) {
 	case Node::Kind::Slider:
-		return { theme::SliderValue + Scaled(slider::Width, theme::SliderScale), theme::SliderValue + Scaled(slider::Width, theme::SliderMinScale), Scaled(slider::Height, theme::SliderScale) };
+		return { node.valueWidth + Scaled(slider::Width, theme::SliderScale), node.valueWidth + Scaled(slider::Width, theme::SliderMinScale), Scaled(slider::Height, theme::SliderScale) };
 	case Node::Kind::Select: return { d2rl_ui::Dropdown::Width, 360, d2rl_ui::Dropdown::Height };
 	case Node::Kind::Action: {
 		const int width = Scaled(SmallButton.width, theme::ButtonScale);
 		return { width, width, Scaled(SmallButton.height, theme::ButtonScale) };
 	}
+	case Node::Kind::Text: return { 0, 0, 0 };
 	case Node::Kind::Value: return { theme::ValueWidth, theme::ValueWidth, theme::Row };
 	default: return { d2rl_ui::Checkbox::Size, d2rl_ui::Checkbox::Size, d2rl_ui::Checkbox::Size };
 	}
@@ -98,7 +99,9 @@ auto Value(std::string id, std::string label, std::function<std::string()> text)
 	return node;
 }
 
-Form::Form(std::string id, const Box& box, std::vector<Node> nodes) : id_(std::move(id)), box_(box) {
+auto Text(std::string id, std::string text) -> Node { return Leaf(Node::Kind::Text, std::move(id), std::move(text)); }
+
+Form::Form(std::string id, const Box& box, std::vector<Node> nodes, const Metrics& metrics) : id_(std::move(id)), box_(box), metrics_(metrics) {
 	// Sections and, in them, rows and groups of rows. Rows outside of a section are in one without a title.
 	const auto addEntry = [&](Block& block, Node& node) {
 		Entry entry;
@@ -135,18 +138,18 @@ Form::Form(std::string id, const Box& box, std::vector<Node> nodes) : id_(std::m
 	for (Block& block : blocks_) {
 		for (Entry& entry : block.entries) {
 			for (Row& row : entry.rows) {
-				const ControlSize size    = SizeOf(row.node.kind);
+				const ControlSize size    = SizeOf(row.node);
 				const bool        leading = row.node.kind == Node::Kind::Toggle && entry.columns > 1;
 				row.name                  = id_ + "_" + row.node.id;
 				row.width                 = box_.width / entry.columns;
 				const flex::Fit fit       = flex::Resolve(row.width - (row.node.card ? theme::CardPadding : 0), size.preferred, size.least);
 				row.variant               = row.node.layout.value_or(leading ? flex::Variant::Leading : fit.variant);
-				if (row.variant == flex::Variant::Inline && entry.columns == 1) column = std::max(column, fit.width);
+				if (row.variant == flex::Variant::Inline && entry.columns == 1 && row.node.kind != Node::Kind::Text) column = std::max(column, fit.width);
 			}
 		}
 	}
 	for (Block& block : blocks_) {
-		if (!block.title.empty()) block.head.emplace(block.name, Box { box_.x, box_.y, box_.width, theme::SectionHead });
+		if (!block.title.empty()) block.head.emplace(block.name, Box { box_.x, box_.y, box_.width, metrics_.head });
 		for (Entry& entry : block.entries) {
 			for (Row& row : entry.rows) Build(row, entry.columns == 1 ? column : 0);
 		}
@@ -157,7 +160,7 @@ Form::Form(std::string id, const Box& box, std::vector<Node> nodes) : id_(std::m
 // Makes the control and the label of a row, at places relative to the row.
 void Form::Build(Row& row, int controlColumn) {
 	const Node&       node = row.node;
-	const ControlSize size = SizeOf(node.kind);
+	const ControlSize size = SizeOf(node);
 	const int         pad  = node.card ? theme::CardPadding : 0;
 	const flex::Fit   fit  = flex::Resolve(row.width - pad, size.preferred, size.least);
 	const auto        lines = [&](int width) { return node.labelLines > 0 ? node.labelLines : flex::Lines(node.label, width); };
@@ -165,9 +168,12 @@ void Form::Build(Row& row, int controlColumn) {
 	// The place of the control: its left side, top, and width.
 	int width = std::min(fit.width, size.preferred), x = 0, y = 0;
 	Box label {};
-	if (row.variant == flex::Variant::Leading) {
+	if (node.kind == Node::Kind::Text) {
+		row.height = std::max(44, lines(row.width) * theme::LineHeight + 6);
+		label      = { 0, 0, row.width, row.height };
+	} else if (row.variant == flex::Variant::Leading) {
 		label        = { pad + theme::LeadingText, 0, row.width - pad - theme::LeadingText, 0 };
-		row.height   = flex::TextHeight(lines(label.width), node.card ? theme::CardHeight : theme::RowDense);
+		row.height   = flex::TextHeight(lines(label.width), node.card ? theme::CardHeight : std::min(theme::RowDense, metrics_.row));
 		label.height = row.height;
 		x            = pad;
 		y            = (row.height - size.height) / 2;
@@ -184,18 +190,24 @@ void Form::Build(Row& row, int controlColumn) {
 		width            = std::min(width, column);
 		x                = left + (column - width) / 2;
 		label            = { pad, 0, x - theme::ColumnGap - pad, 0 };
-		row.height       = flex::TextHeight(lines(label.width), node.card ? theme::CardHeight : theme::Row);
+		row.height       = flex::TextHeight(lines(label.width), node.card ? theme::CardHeight : metrics_.row);
 		label.height     = row.height;
 		y                = (row.height - size.height) / 2;
 	}
 
 	row.place.emplace(row.name + "Row", Box { box_.x, box_.y, row.width, row.height });
 	if (node.card) row.children.push_back(Element("ImageWidget", row.name + "Card", Fields(Box { 0, 0, row.width, theme::CardHeight }).Text("filename", CardArt).Bool("visible", false)));
-	row.children.push_back(Element("TextBoxWidget", row.name + "Label", Fields(label).Text("text", node.label).Text("style", "$StyleSettingsText")));
+	row.children.push_back(Element("TextBoxWidget", row.name + "Label", Fields(label).Text("text", node.label).Raw("style", node.kind == Node::Kind::Text
+	    ? R"({"fontColor":"$FontColorWhite","pointSize":"$SmallFontSize","alignment":{"h":"left","v":"center"},"options":{"lineWrap":true}})"
+	    : R"("$StyleSettingsText")")));
 	// The SDK cannot change the color of a text, so the gray one is a second text box.
 	Fields off(label);
 	off.Text("text", node.label).Raw("style", R"({"fontColor":"$FontColorGray","pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"left","v":"center"},"options":{"lineWrap":true}})").Bool("visible", false);
 	row.children.push_back(Element("TextBoxWidget", row.name + "LabelOff", off));
+	if (node.title) {
+		row.title.emplace(row.name + "Label");
+		row.titleOff.emplace(row.name + "LabelOff");
+	}
 
 	switch (node.kind) {
 	case Node::Kind::Toggle:
@@ -203,18 +215,19 @@ void Form::Build(Row& row, int controlColumn) {
 		row.children.push_back(row.checkbox->Json());
 		break;
 	case Node::Kind::Slider: {
-		const int   track = std::min(Scaled(slider::Width, theme::SliderScale), width - theme::SliderValue);
+		const int   track = std::min(Scaled(slider::Width, theme::SliderScale), width - node.valueWidth);
 		const float scale = static_cast<float>(track) / slider::Width;
-		const int   left  = row.variant == flex::Variant::Inline ? x + (width - theme::SliderValue - track) / 2 : x;
-		row.slider.emplace(row.name, Position { left + theme::SliderValue, y, scale }, node.range, node.format, node.tooltip, theme::SliderValue);
+		const int   left  = row.variant == flex::Variant::Inline ? x + (width - node.valueWidth - track) / 2 : x;
+		row.slider.emplace(row.name, Position { left + node.valueWidth, y, scale }, node.range, node.format, node.tooltip, node.valueWidth);
 		row.children.push_back(row.slider->Json());
 		// The value on the left, too.
-		row.children.push_back(Shade(row.name + "Shade", { left, y, theme::SliderValue + Scaled(slider::Width, scale), Scaled(slider::Height, scale) }));
+		row.children.push_back(Shade(row.name + "Shade", { left, y, node.valueWidth + Scaled(slider::Width, scale), Scaled(slider::Height, scale) }));
 		break;
 	}
 	case Node::Kind::Select:
 		row.dropdown.emplace(row.name, x, y, node.items, width);
 		row.dropdown->SetTooltip(node.tooltip);
+		row.listAt = row.children.size();
 		row.children.push_back(row.dropdown->Json());
 		row.children.push_back(Shade(row.name + "Shade", { x, y, width, d2rl_ui::Dropdown::Height }));
 		break;
@@ -239,10 +252,10 @@ void Form::Arrange() {
 		}
 		const bool any = std::ranges::any_of(block.entries, [](const Entry& entry) { return std::ranges::any_of(entry.rows, &Row::shown); });
 		if (!any) continue;
-		if (y > 0) y += theme::SectionGap;
+		if (y > 0) y += metrics_.gap;
 		if (block.head) {
-			block.head->MoveTo({ box_.x, box_.y + y, box_.width, theme::SectionHead });
-			y += theme::SectionHead;
+			block.head->MoveTo({ box_.x, box_.y + y, box_.width, metrics_.head });
+			y += metrics_.head;
 		}
 		for (Entry& entry : block.entries) {
 			int cell = 0, tallest = 0;
@@ -272,8 +285,8 @@ auto Form::Json() const -> std::string {
 	for (const Block& block : blocks_) {
 		if (block.head) {
 			parts.push_back(block.head->Json({
-			    Element("TextBoxWidget", block.name + "Title", Fields(Box { 0, 0, box_.width, theme::SectionHead }).Text("text", block.title).Text("style", "$StyleSettingsTitle")),
-			    Element("ImageWidget", block.name + "Divider", Fields(Box { 0, theme::DividerY, box_.width, theme::Divider }).Text("filename", DividerArt)),
+			    Element("TextBoxWidget", block.name + "Title", Fields(Box { 0, 0, box_.width, metrics_.head }).Text("text", block.title).Text("style", "$StyleSettingsTitle")),
+			    Element("ImageWidget", block.name + "Divider", Fields(Box { 0, metrics_.head - 10, box_.width, theme::Divider }).Text("filename", DividerArt)),
 			}));
 		}
 		for (const Entry& entry : block.entries) {
@@ -308,12 +321,48 @@ void Form::CutArt(const Ui& ui, WidgetHandle panel, const std::string& widget, c
 	}
 }
 
+void Form::SetItems(std::string_view row, std::vector<std::string> items) {
+	const std::string name = id_ + "_" + std::string(row);
+	for (Block& block : blocks_) {
+		for (Entry& entry : block.entries) {
+			for (Row& each : entry.rows) {
+				if (each.name != name || !each.dropdown) continue;
+				each.dropdown->SetItems(std::move(items));
+				each.children[each.listAt] = each.dropdown->Json();
+				return;
+			}
+		}
+	}
+}
+
+void Form::Reformat() {
+	for (Block& block : blocks_) {
+		for (Entry& entry : block.entries) {
+			for (Row& row : entry.rows) {
+				if (row.slider) row.slider->SetRange(row.range.value_or(row.node.range));
+			}
+		}
+	}
+}
+
+auto Form::MouseOnList(const Ui& ui, const Mouse& mouse) const -> bool {
+	for (const Block& block : blocks_) {
+		for (const Entry& entry : block.entries) {
+			for (const Row& row : entry.rows) {
+				if (row.shown && row.dropdown && row.dropdown->MouseOnList(ui, mouse)) return true;
+			}
+		}
+	}
+	return false;
+}
+
 void Form::Bind(const Ui& ui, WidgetHandle panel) {
 	listOpen_ = false;
+	held_     = false;
 	for (Block& block : blocks_) {
 		if (block.head) {
 			block.head->Bind(ui, panel);
-			CutArt(ui, panel, block.name + "Divider", DividerFile, { 0, theme::DividerY, box_.width, theme::Divider }, "form_divider", block.divider);
+			CutArt(ui, panel, block.name + "Divider", DividerFile, { 0, metrics_.head - 10, box_.width, theme::Divider }, "form_divider", block.divider);
 		}
 		for (Entry& entry : block.entries) {
 			for (Row& row : entry.rows) {
@@ -322,6 +371,9 @@ void Form::Bind(const Ui& ui, WidgetHandle panel) {
 				row.labelOff = ui.Find(panel, row.name + "LabelOff");
 				if (row.slider || row.dropdown) row.shade = ui.Find(panel, row.name + "Shade");
 				row.enabled.reset();
+				row.range.reset();
+				if (row.title) row.title->Bind(ui, panel);
+				if (row.titleOff) row.titleOff->Bind(ui, panel);
 				if (row.checkbox) row.checkbox->Bind(ui, panel);
 				if (row.slider) row.slider->Bind(ui, panel);
 				if (row.dropdown) row.dropdown->Bind(ui, panel);
@@ -352,11 +404,23 @@ void Form::Refresh(const Ui& ui) {
 					if (row.shade != NoItem) (void)ui.widgets->setWidgetVisible(ui.context, row.shade, !enabled);
 					row.enabled = enabled;
 				}
+				if (row.title) {
+					const std::string text = row.node.title();
+					row.title->Set(ui, text);
+					row.titleOff->Set(ui, text);
+				}
+				if (row.slider && row.node.limits) {
+					const Range now = row.node.limits();
+					if (!row.range || row.range->min != now.min || row.range->max != now.max || row.range->last != now.last) {
+						row.range = now;
+						row.slider->SetRange(now);
+					}
+				}
 				if (row.slider) row.slider->SetEnabled(ui, enabled);
 				if (row.button) row.button->SetEnabled(ui, enabled, !listOpen_);
 				if (row.checkbox) row.checkbox->Set(ui, row.node.flag.get());
 				if (row.slider) row.slider->Set(ui, row.node.number.get());
-				if (row.dropdown) (void)row.dropdown->Select(ui, row.node.number.get());
+				if (row.dropdown && !listOpen_) (void)row.dropdown->Select(ui, row.node.number.get());
 				if (row.value) row.value->Set(ui, row.node.text());
 			}
 		}
@@ -366,18 +430,25 @@ void Form::Refresh(const Ui& ui) {
 auto Form::Frame(const Ui& ui, const Mouse& mouse) -> bool {
 	auto rows = blocks_ | std::views::transform(&Block::entries) | std::views::join | std::views::transform(&Entry::rows) | std::views::join;
 
-	listOpen_ = false;
+	const bool was = listOpen_;
+	listOpen_      = false;
 	for (Row& row : rows) {
 		if (!row.dropdown) continue;
 		row.dropdown->Update(ui);
 		listOpen_ = listOpen_ || row.dropdown->IsOpen(ui);
 	}
+	// The press that chose from a list must not also move a slider below it.
+	if (was && !listOpen_) {
+		held_ = true;
+		Refresh(ui);
+	}
+	if (!mouse.Down()) held_ = false;
 	bool changed = false;
 	for (Row& row : rows) {
 		if (!row.shown) continue;
 		const bool enabled = row.enabled.value_or(true);
 		if (row.button) row.button->SetEnabled(ui, enabled, !listOpen_);
-		if (!row.slider || !enabled || listOpen_) continue;
+		if (!row.slider || !enabled || listOpen_ || held_) continue;
 		int value = row.node.number.get();
 		if (row.slider->Drag(ui, mouse, value)) {
 			row.node.number.set(value);
@@ -399,7 +470,7 @@ auto Form::OnCommand(const Ui& ui, std::string_view command) -> bool {
 					if (enabled) row.node.number.set(value);
 				} else if (command != row.name) {
 					continue;
-				} else if (enabled) {
+				} else if (enabled && (row.dropdown || !listOpen_)) { // a click on a list can reach what is below it
 					if (row.checkbox) row.node.flag.set(row.checkbox->Checked(ui, row.node.flag.get()));
 					if (row.dropdown) {
 						if (const auto selected = row.dropdown->Selected(ui)) row.node.number.set(*selected);

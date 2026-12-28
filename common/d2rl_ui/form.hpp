@@ -47,7 +47,7 @@ using When = std::function<bool()>;
 
 // A part of a form. Make one with the functions below.
 struct Node {
-	enum class Kind { Section, Group, Toggle, Slider, Select, Action, Value };
+	enum class Kind { Section, Group, Toggle, Slider, Select, Action, Value, Text };
 
 	Kind                         kind = Kind::Toggle;
 	std::string                  id;
@@ -57,6 +57,7 @@ struct Node {
 	std::optional<flex::Variant> layout;
 	bool                         card       = false;
 	int                          labelLines = 0; // 0 to estimate
+	int                          valueWidth = theme::SliderValue; // of a slider
 	std::vector<Node>            children;
 	int                          columns = 1;
 	Bool                         flag;
@@ -67,6 +68,8 @@ struct Node {
 	std::string                  button;
 	std::function<void()>        action;
 	std::function<std::string()> text;
+	std::function<std::string()> title;  // a label that changes
+	std::function<Range()>       limits; // a slider range that changes
 
 	auto Tooltip(std::string value) -> Node& { tooltip = std::move(value); return *this; } // of the control
 	auto Visible(When when) -> Node& { visible = std::move(when); return *this; }          // a hidden row takes no room
@@ -74,6 +77,10 @@ struct Node {
 	auto Layout(flex::Variant variant) -> Node& { layout = variant; return *this; } // Leading is for toggles only
 	auto Card() -> Node& { card = true; return *this; }                             // on the list art, needs Form::Load
 	auto LabelLines(int lines) -> Node& { labelLines = lines; return *this; }
+	// The label is then this. The one given to the row is only used to estimate its lines.
+	auto Title(std::function<std::string()> label_) -> Node& { title = std::move(label_); return *this; }
+	auto ValueWidth(int width) -> Node& { valueWidth = width; return *this; }               // for long values of a slider
+	auto Limits(std::function<Range()> now) -> Node& { limits = std::move(now); return *this; } // of a slider
 };
 
 auto Section(std::string title, std::vector<Node> rows) -> Node;
@@ -83,18 +90,32 @@ auto Slider(std::string id, std::string label, const Range& range, d2rl_ui::Slid
 auto Select(std::string id, std::string label, std::vector<std::string> items, Int value) -> Node;
 auto Action(std::string id, std::string label, std::string button, std::function<void()> action) -> Node;
 auto Value(std::string id, std::string label, std::function<std::string()> text) -> Node; // read only
+auto Text(std::string id, std::string text) -> Node; // small text across the form, for a hint
+
+// The heights of a form. The defaults are those of the Options menu; lower them for a panel with many rows.
+struct Metrics {
+	int row  = theme::Row;
+	int head = theme::SectionHead;
+	int gap  = theme::SectionGap; // between sections
+};
 
 class Form {
 public:
 	// The rows fill the width of the box. Its height is not used: see Height().
-	Form(std::string id, const Box& box, std::vector<Node> nodes);
+	Form(std::string id, const Box& box, std::vector<Node> nodes, const Metrics& metrics = {});
 
 	// For the art that is cut to width: section dividers and Card(). Call once when the plugin loads.
 	void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const char* pluginId);
 
+	void SetItems(std::string_view row, std::vector<std::string> items); // of a select, before Json()
 	auto Json() const -> std::string;
 	void Bind(const Ui& ui, WidgetHandle panel); // call after every open
 	void Refresh(const Ui& ui);                  // values, visibility, and enabled
+	void Reformat();                             // the next Refresh writes the slider values again
+
+	// While a dropdown list is open, or on it. Buttons of the panel below a list must not take the mouse then.
+	auto ListOpen() const -> bool { return listOpen_; }
+	auto MouseOnList(const Ui& ui, const Mouse& mouse) const -> bool;
 
 	// Call in every UI update while the panel is open, after Mouse::Update(). True if a drag changed a value.
 	auto Frame(const Ui& ui, const Mouse& mouse) -> bool;
@@ -118,9 +139,12 @@ private:
 		std::optional<d2rl_ui::Dropdown> dropdown;
 		std::optional<d2rl_ui::Button>   button;
 		std::optional<d2rl_ui::Label>    value;
+		std::optional<d2rl_ui::Label>    title, titleOff; // of a label that changes
+		std::optional<Range>             range;           // of the slider now
 		std::vector<std::string>         children; // of its layout
 		WidgetHandle                     label = NoItem, labelOff = NoItem;
 		WidgetHandle                     shade = NoItem; // over a slider or dropdown, while it is disabled
+		std::size_t                      listAt = 0; // of the dropdown in the children
 		std::optional<bool>              enabled; // as on the screen
 		bool                             shown = true;
 		std::string                      sprite; // of the card, once made
@@ -144,9 +168,11 @@ private:
 
 	std::string        id_;
 	Box                box_;
+	Metrics            metrics_;
 	std::vector<Block> blocks_;
 	int                height_   = 0;
 	bool               listOpen_ = false;
+	bool               held_     = false; // the button that chose from a list is still down
 
 	const D2RL::PluginContext*   context_   = nullptr;
 	const D2RL::ResourceService* resources_ = nullptr;
