@@ -537,6 +537,101 @@ void ScrollPositions() {
 	CHECK(scroll::FirstAt(10, 485, 0) == 0);
 }
 
+static void Flex() {
+	namespace flex = ui::flex;
+	// A select at the widths of our panels: at its own size, shrunk, and below the label.
+	CHECK(flex::Resolve(1280, 625, 360).variant == flex::Variant::Inline && flex::Resolve(1280, 625, 360).width == 625);
+	CHECK(flex::Resolve(815, 625, 360).variant == flex::Variant::Inline && flex::Resolve(815, 625, 360).width == 491);
+	CHECK(flex::Resolve(600, 625, 360).variant == flex::Variant::Stacked && flex::Resolve(600, 625, 360).width == 584);
+	CHECK(flex::Lines("", 300) == 1 && flex::Lines("Short", 300) == 1 && flex::Lines("@d2r:strVeryLongKeyOfTheStringTable", 100) == 1);
+	CHECK(flex::Lines("A long label that has to wrap onto a second line when the panel is narrow", 511) == 3);
+	CHECK(flex::Lines("A long label that has to wrap onto a second line when the panel is narrow", 909) == 2);
+	CHECK(flex::TextHeight(1, 100) == 100 && flex::TextHeight(3, 100) == 138);
+
+	// The ends of a picture, without scaling.
+	ui::Bitmap source(6, 1);
+	for (int x = 0; x < 6; ++x) source.At(x, 0)[0] = static_cast<uint8_t>(x);
+	const ui::Bitmap cut = ui::CutEnds(source, 6, 3);
+	CHECK(cut.width == 3 && cut.At(0, 0)[0] == 0 && cut.At(1, 0)[0] == 4 && cut.At(2, 0)[0] == 5);
+	CHECK(ui::CutEnds(source, 6, 7).width == 0 && ui::CutEnds(source, 8, 3).width == 0);
+}
+
+static void Forms(D2RL::WidgetService service) {
+	namespace form = ui::form;
+	static uint32_t selection = 0;
+	static int      shown     = 0; // texts that were made visible or hidden
+	service.getDropdownSelection = [](const PluginContext*, WidgetHandle, uint32_t* index) noexcept {
+		*index = selection;
+		return Result::Success;
+	};
+	service.setDropdownSelection = [](const PluginContext*, WidgetHandle, uint32_t index) noexcept {
+		selection = index;
+		return Result::Success;
+	};
+	service.findPanel = [](const PluginContext*, const char*, WidgetHandle*) noexcept { return Result::NotFound; };
+	service.setWidgetVisible = [](const PluginContext*, WidgetHandle handle, bool on) noexcept {
+		calls.push_back(std::string(on ? "show " : "hide ") + NameOf(handle));
+		++shown;
+		return Result::Success;
+	};
+	PluginContext context {};
+	const ui::Ui  gui { &context, &service, "plugin" };
+	const auto    has = [](const Calls& list, const std::string& call) { return std::find(list.begin(), list.end(), call) != list.end(); };
+
+	static bool on = true, extra = false;
+	static int  value = 20, choice = 1, clicks = 0;
+	form::Form  page { "F", { 100, 200, 815, 1000 }, {
+		form::Section("Title", {
+			form::Toggle("On", "Enable", { [] { return on; }, [](bool v) { on = v; } }),
+			form::Slider("Extra", "Multiplier", { 10, 40 }, [](int v) { return std::to_string(v); }, { [] { return value; }, [](int v) { value = v; } }).Visible([] { return extra; }),
+			form::Select("Pick", "Pick one", { "a", "b" }, { [] { return choice; }, [](int v) { choice = v; } }).Enabled([] { return on; }),
+			form::Action("Edit", "Edit the list", "Edit", [] { ++clicks; }),
+		}),
+		form::Group(2, {
+			form::Toggle("Left", "Left", { [] { return on; }, [](bool v) { on = v; } }),
+			form::Toggle("Right", "Right", { [] { return on; }, [](bool v) { on = v; } }),
+		}),
+	} };
+
+	const std::string json = page.Json();
+	// Rows are written from the bottom up, and the slider is below its label at this width.
+	CHECK(json.find("F_RightRow") < json.find("F_PickRow") && json.find("F_PickRow") < json.find("F_OnRow") && json.find("F_OnRow") < json.find("F_Section0"));
+	CHECK(json.find(R"("name":"F_Pick","fields":{"rect":{"x":324,"y":22,"width":491,)") != std::string::npos);
+	CHECK(json.find("$StyleSettingsText") != std::string::npos && json.find("PauseMenu\\\\Divider") != std::string::npos);
+
+	handles.clear();
+	(void)Taken();
+	page.Bind(gui, 1);
+	auto got = Taken();
+	// The slider is hidden, so the select is where it would be.
+	CHECK(has(got, "rect F_ExtraRow 10100,200") && has(got, "rect F_PickRow 100,400") && has(got, "rect F_EditRow 100,500"));
+	CHECK(has(got, "rect F_Section1") == false);
+	CHECK(has(got, "show F_PickLabel") && has(got, "hide F_PickLabelOff") && selection == 1);
+	CHECK(page.Height() == 100 * 4 + 24 + 90);
+
+	// Showing a row moves the ones below it.
+	extra = true;
+	page.Refresh(gui);
+	got = Taken();
+	CHECK(has(got, "rect F_ExtraRow 100,400") && has(got, "rect F_PickRow 100,509"));
+	CHECK(has(got, "text F_Extra" "Text 20"));
+
+	CHECK(page.OnCommand(gui, "F_ExtraUp") && value == 21);
+	selection = 0;
+	CHECK(page.OnCommand(gui, "F_Pick") && choice == 0);
+	CHECK(page.OnCommand(gui, "F_Edit") && clicks == 1);
+	CHECK(!page.OnCommand(gui, "Close") && !page.OnCommand(gui, "F_Nothing"));
+
+	// A click on a checkbox takes its state from the screen, and a disabled row changes nothing.
+	(void)Taken();
+	toggled = false;
+	CHECK(page.OnCommand(gui, "F_On") && !on);
+	got = Taken();
+	CHECK(has(got, "show F_PickLabelOff") && has(got, "hide F_PickLabel") && has(got, "enabled F_Pick 0"));
+	selection = 1;
+	CHECK(page.OnCommand(gui, "F_Pick") && choice == 0);
+}
+
 int main() {
 	auto          service = Fake();
 	PluginContext context {};
@@ -553,6 +648,8 @@ int main() {
 	ScrollPositions();
 	Groups(service);
 	Scrollbars(service);
+	Flex();
+	Forms(service);
 
 	// The popup calls the game by address, so an unknown D2RLoader version must never reach that call.
 	ui::ConfirmPopup popup(nullptr);

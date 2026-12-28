@@ -25,6 +25,8 @@ public:
 	Dropdown(std::string name, int x, int y, std::vector<std::string> items, int width = Width);
 
 	void SetItems(std::vector<std::string> items); // before Json()
+	void SetTooltip(std::string tooltip);          // before Json()
+	void SetEnabled(const Ui& ui, bool enabled) const;
 	auto Json() const -> std::string;
 	void Bind(const Ui& ui, WidgetHandle panel);
 	auto Selected(const Ui& ui) const -> std::optional<int>;
@@ -48,6 +50,7 @@ private:
 	std::string              name_;
 	Box                      box_;
 	std::vector<std::string> items_;
+	std::string              tooltip_;
 	WidgetHandle             widget_ = NoItem;
 	DropdownScrollbar        scrollbar_;
 };

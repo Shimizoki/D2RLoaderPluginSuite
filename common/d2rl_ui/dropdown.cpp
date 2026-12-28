@@ -8,6 +8,10 @@ Dropdown::Dropdown(std::string name, int x, int y, std::vector<std::string> item
 
 void Dropdown::SetItems(std::vector<std::string> items) { items_ = std::move(items); }
 
+void Dropdown::SetTooltip(std::string tooltip) { tooltip_ = std::move(tooltip); }
+
+void Dropdown::SetEnabled(const Ui& ui, bool enabled) const { (void)ui.widgets->setWidgetEnabled(ui.context, widget_, enabled); }
+
 auto Dropdown::Json() const -> std::string {
 	std::vector<std::string> states;
 	for (const auto& item : items_) states.push_back(Quote(item));
@@ -23,7 +27,8 @@ auto Dropdown::Json() const -> std::string {
 	        .Raw("textMargin", R"({"left":24,"right":70})")
 	        .Raw("text/style", R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"}})")
 	        .Text("textColor", "$FontColorLightGold")
-	        .Raw("states", "[" + Join(states) + "]"));
+	        .Raw("states", "[" + Join(states) + "]")
+	        .Tooltip(tooltip_));
 }
 
 void Dropdown::Bind(const Ui& ui, WidgetHandle panel) { widget_ = ui.Connect(panel, name_, D2RL::Widgets::EventKind::DropdownChanged); }

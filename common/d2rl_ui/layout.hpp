@@ -75,6 +75,12 @@ public:
 	auto Int(std::string_view key, int value) -> Fields& { return Raw(key, std::to_string(value)); }
 	auto Bool(std::string_view key, bool value) -> Fields& { return Raw(key, value ? "true" : "false"); }
 
+	// The tooltip of a button, a checkbox or a dropdown. It can have several lines. Nothing for an empty text.
+	auto Tooltip(std::string_view text) -> Fields& {
+		if (text.empty()) return *this;
+		return Text("tooltipString", text).Raw("tooltipStyle", R"({"fontStyle":{"options":{"newlineHandling":"standard"}},"showAfterDelay":true})");
+	}
+
 	auto Json() const -> std::string { return "{" + text_ + "}"; }
 
 	static auto Json(const Box& box) -> std::string {

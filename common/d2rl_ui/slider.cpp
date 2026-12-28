@@ -4,8 +4,8 @@
 
 namespace d2rl_ui {
 
-Slider::Slider(std::string name, const Position& at, const Range& range, Format format, std::string tooltip)
-    : name_(std::move(name)), at_(at), range_(range), format_(std::move(format)), tooltip_(std::move(tooltip)), label_(name_ + "Text") {}
+Slider::Slider(std::string name, const Position& at, const Range& range, Format format, std::string tooltip, int valueWidth)
+    : name_(std::move(name)), at_(at), range_(range), format_(std::move(format)), tooltip_(std::move(tooltip)), valueWidth_(valueWidth), label_(name_ + "Text") {}
 
 auto Slider::Json() const -> std::string {
 	const auto scaled = [&](int value) { return Scaled(value, at_.scale); };
@@ -13,11 +13,12 @@ auto Slider::Json() const -> std::string {
 	const auto button = [&](const std::string& name, const Position& at, const char* filename, int hoveredFrame, int pressedFrame) {
 		Fields fields(at);
 		fields.Text("filename", filename).Int("hoveredFrame", hoveredFrame).Int("pressedFrame", pressedFrame);
-		if (!tooltip_.empty()) fields.Text("tooltipString", tooltip_).Raw("tooltipStyle", R"({"fontStyle":{"options":{"newlineHandling":"standard"}},"showAfterDelay":true})");
+		if (hoveredFrame != 0) fields.Int("disabledFrame", 2); // the arrows; the track looks the same
+		fields.Tooltip(tooltip_);
 		return Element("ButtonWidget", name, fields);
 	};
 	return Join({
-	    TextBox(name_ + "Text", { at_.x - 310, at_.y, 290, scaled(slider::Height) }, "", { "$FontColorWhite", "$MediumFontSize", "right" }),
+	    TextBox(name_ + "Text", { at_.x - valueWidth_, at_.y, valueWidth_ - 20, scaled(slider::Height) }, "", { "$FontColorWhite", "$MediumFontSize", "right" }),
 	    Container(name_ + "Track", { at_.x, at_.y, scaled(slider::Width), scaled(slider::Height) }, { button(name_ + "TrackArt", { 0, 0, at_.scale }, R"(PauseMenu\HorizontalScroll)", 0, 0) }),
 	    Container(name_ + "Handle", HandleBox(range_.min), { Image(name_ + "HandleImage", { 0, 0, at_.scale }, R"(PauseMenu\HorizontalIndicator)") }),
 	    button(name_ + "Down", { at_.x + scaled(slider::DownX), at_.y + scaled(slider::PartsY), at_.scale }, R"(PauseMenu\LeftArrow)", 3, 1),
@@ -29,8 +30,9 @@ void Slider::Bind(const Ui& ui, WidgetHandle panel) {
 	label_.Bind(ui, panel);
 	track_  = ui.Find(panel, name_ + "Track");
 	handle_ = ui.Find(panel, name_ + "Handle");
-	(void)ui.Connect(panel, name_ + "Down");
-	(void)ui.Connect(panel, name_ + "Up");
+	down_ = ui.Connect(panel, name_ + "Down");
+	up_   = ui.Connect(panel, name_ + "Up");
+	enabled_ = true;
 	shown_.reset();
 	dragging_ = false;
 }
@@ -48,6 +50,14 @@ void Slider::SetRange(const Range& range) {
 	shown_.reset();
 }
 
+void Slider::SetEnabled(const Ui& ui, bool enabled) {
+	if (enabled_ == enabled) return;
+	enabled_  = enabled;
+	dragging_ = false;
+	(void)ui.widgets->setWidgetEnabled(ui.context, down_, enabled);
+	(void)ui.widgets->setWidgetEnabled(ui.context, up_, enabled);
+}
+
 auto Slider::OnCommand(std::string_view command, int& value) const -> bool {
 	if (command == name_ + "Down") value = range_.Step(value, -1);
 	else if (command == name_ + "Up") value = range_.Step(value, 1);
@@ -57,6 +67,7 @@ auto Slider::OnCommand(std::string_view command, int& value) const -> bool {
 
 auto Slider::Drag(const Ui& ui, const Mouse& mouse, int& value) -> bool {
 	if (!mouse.Down()) dragging_ = false;
+	if (!enabled_) return false;
 	if (!mouse.Pressed() && !dragging_) return false;
 	const auto                point = mouse.Position(ui);
 	D2RL::Widgets::ScreenRect track {};
