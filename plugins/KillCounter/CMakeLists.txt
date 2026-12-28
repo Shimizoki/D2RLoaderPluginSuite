@@ -1,4 +1,4 @@
-project(ShimizokiKillCounter VERSION 0.1.0 LANGUAGES CXX RC)
+project(ShimizokiKillCounter VERSION 0.2.0 LANGUAGES CXX RC)
 
 add_library(kill_counter SHARED
 	src/panel.cpp
