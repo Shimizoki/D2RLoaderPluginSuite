@@ -19,10 +19,11 @@ panel, and each of the two frames can have a border.
 
 | Panel | Now | Status |
 |---|---|---|
-| DropTweaks | 4 tabs with pages | check |
-| KillCounter | 3 tabs, Rewards can be hidden | check |
-| RepositionPOI | `ActTabs`, built on `TabList` | check |
-| TZTweaks, allowed zones | `ActTabs`, built on `TabList` | check |
+| DropTweaks | 4 tabs with pages | done |
+| ExperienceTweaks | XP and Logs with pages, Lower and Higher | done |
+| KillCounter | 3 tabs, Rewards can be hidden | done |
+| RepositionPOI | `ActTabs`, built on `TabList` | done |
+| TZTweaks, allowed zones | `ActTabs`, built on `TabList` | done |
 
 ## Elements built by hand in the plugins
 
