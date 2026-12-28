@@ -5,6 +5,7 @@ Plugins for Diablo II: Resurrected, built on the D2RLoader Plugin SDK.
 | Plugin | What it does | Panel key | Console |
 |---|---|---|---|
 | [Drop Tweaks](plugins/DropTweaks/README.md) | drop multiplier, rarity odds and a declutter list | L | `drops` |
+| [Experience Tweaks](plugins/ExperienceTweaks/README.md) | XP multiplier, and XP falloff curves by your level and by monster level | none | `xp` |
 | [Kill Counter](plugins/KillCounter/README.md) | counts kills and deaths and gives rewards; a rewrite of Monster Kill Counter | none | `killcounter` |
 | [Reposition POI](plugins/RepositionPOI/README.md) | moves town NPCs, portals and the spawn point | K | `poi` |
 | [Terror Zone Tweaks](plugins/TZTweaks/README.md) | picks the terror zone, its level cap, length and rotation | J | `tztweaks` |

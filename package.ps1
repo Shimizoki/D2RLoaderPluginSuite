@@ -7,8 +7,8 @@
 # SpriteTest is a developer test and is not released.
 [CmdletBinding()]
 param(
-	[ValidateSet('DropTweaks', 'KillCounter', 'RepositionPOI', 'TZTweaks')]
-	[string[]]$Plugin = @('DropTweaks', 'KillCounter', 'RepositionPOI', 'TZTweaks'),
+	[ValidateSet('DropTweaks', 'ExperienceTweaks', 'KillCounter', 'RepositionPOI', 'TZTweaks')]
+	[string[]]$Plugin = @('DropTweaks', 'ExperienceTweaks', 'KillCounter', 'RepositionPOI', 'TZTweaks'),
 	[switch]$Publish
 )
 $ErrorActionPreference = 'Stop'
@@ -17,6 +17,7 @@ Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 $info = @{
 	DropTweaks    = @{ Id = 'shimizoki-drop-tweaks'; Title = 'Drop Tweaks' }
+	ExperienceTweaks = @{ Id = 'shimizoki-experience-tweaks'; Title = 'Experience Tweaks' }
 	KillCounter   = @{ Id = 'shimizoki-kill-counter'; Title = 'Kill Counter' }
 	RepositionPOI = @{ Id = 'shimizoki-reposition-poi'; Title = 'Reposition POI' }
 	TZTweaks      = @{ Id = 'shimizoki-tz-tweaks'; Title = 'Terror Zone Tweaks' }
