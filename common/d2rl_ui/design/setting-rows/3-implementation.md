@@ -80,6 +80,8 @@ visible rows are.
 ## Seen in the trial view (2026-12-27)
 
 - `PauseMenu\Divider` (1663 x 16) and `$StyleSettings*` resolve in a plugin panel.
+- The box of an image widget does not narrow `PauseMenu\Divider`, so it ran past the panel. `Form` cuts it to its width,
+  as it does the list art. That needs `Form::Load`.
 - `setWidgetEnabled` grays a checkbox. A disabled checked box still shows its check mark.
 - It does not visibly gray a dropdown or the handle of a slider, so `Form` puts a translucent black rectangle over
   those while they are disabled.

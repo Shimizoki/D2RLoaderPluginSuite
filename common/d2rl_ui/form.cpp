@@ -11,7 +11,8 @@ namespace d2rl_ui::form {
 
 namespace {
 
-constexpr const char* DividerArt = R"(PauseMenu\Divider)";
+constexpr const char* DividerArt  = R"(PauseMenu\Divider)";
+constexpr const char* DividerFile = "data/hd/global/ui/pausemenu/divider.sprite";
 constexpr const char* CardArt    = R"(PANEL\Loot_Filter\Slot_Large_List)";
 constexpr const char* CardFile   = "data/hd/global/ui/panel/loot_filter/slot_large_list.sprite";
 
@@ -284,32 +285,36 @@ auto Form::Json() const -> std::string {
 	return Join(parts);
 }
 
-// The list art at the width of the row. D2R scales a picture by its width, so this cuts it and does not stretch it.
-void Form::MakeCard(const Ui& ui, WidgetHandle panel, Row& row) const {
-	if (row.sprite.empty()) {
+// A picture of the game at another width. D2R does not fit it to the box of the widget, so this cuts it and does not
+// stretch it. The widget keeps what it has if the picture can't be read.
+void Form::CutArt(const Ui& ui, WidgetHandle panel, const std::string& widget, const char* file, const Box& place, const std::string& name, std::string& sprite) const {
+	if (sprite.empty()) {
 		if (context_ == nullptr || !game_art::CanRead(context_, resources_)) return;
-		const std::vector<uint8_t> bytes = game_art::ReadFile(context_, resources_, CardFile);
+		const std::vector<uint8_t> bytes = game_art::ReadFile(context_, resources_, file);
 		const Bitmap               sheet = DecodeSprite(bytes, true);
 		const int                  frame = bytes.size() < SpriteHeaderSize ? 0 : bytes[6] | (bytes[7] << 8);
-		const Bitmap               cut   = sheet.height == theme::CardHeight ? CutEnds(sheet, frame, row.width) : Bitmap {};
+		const Bitmap               cut   = sheet.height == place.height ? CutEnds(sheet, frame, place.width) : Bitmap {};
 		if (cut.width == 0) {
-			ui.context->LogWarn(("No card for " + row.name + ": the picture could not be read, or is not the expected size.").c_str());
+			ui.context->LogWarn(("No art for " + widget + ": the picture could not be read, or is not the expected size.").c_str());
 			return;
 		}
-		row.sprite = game_art::Register(context_, resources_, pluginId_, "form_card_" + std::to_string(row.width), cut);
-		if (row.sprite.empty()) return;
+		sprite = game_art::Register(context_, resources_, pluginId_, name + "_" + std::to_string(place.width), cut);
+		if (sprite.empty()) return;
 	}
-	const D2RL::Widgets::Rect rect { 0, 0, row.width, theme::CardHeight };
-	const WidgetHandle        card = ui.Find(panel, row.name + "Card");
-	if (ui.widgets->setImageSprite(ui.context, card, row.sprite.c_str(), &rect) != Ok || ui.widgets->setWidgetVisible(ui.context, card, true) != Ok) {
-		ui.context->LogWarn(("Could not show the card of " + row.name).c_str());
+	const D2RL::Widgets::Rect rect { place.x, place.y, place.width, place.height };
+	const WidgetHandle        target = ui.Find(panel, widget);
+	if (ui.widgets->setImageSprite(ui.context, target, sprite.c_str(), &rect) != Ok || ui.widgets->setWidgetVisible(ui.context, target, true) != Ok) {
+		ui.context->LogWarn(("Could not show the art of " + widget).c_str());
 	}
 }
 
 void Form::Bind(const Ui& ui, WidgetHandle panel) {
 	listOpen_ = false;
 	for (Block& block : blocks_) {
-		if (block.head) block.head->Bind(ui, panel);
+		if (block.head) {
+			block.head->Bind(ui, panel);
+			CutArt(ui, panel, block.name + "Divider", DividerFile, { 0, theme::DividerY, box_.width, theme::Divider }, "form_divider", block.divider);
+		}
 		for (Entry& entry : block.entries) {
 			for (Row& row : entry.rows) {
 				row.place->Bind(ui, panel);
@@ -322,7 +327,7 @@ void Form::Bind(const Ui& ui, WidgetHandle panel) {
 				if (row.dropdown) row.dropdown->Bind(ui, panel);
 				if (row.button) row.button->Bind(ui, panel);
 				if (row.value) row.value->Bind(ui, panel);
-				if (row.node.card) MakeCard(ui, panel, row);
+				if (row.node.card) CutArt(ui, panel, row.name + "Card", CardFile, { 0, 0, row.width, theme::CardHeight }, "form_card", row.sprite);
 			}
 		}
 	}

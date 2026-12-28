@@ -89,7 +89,7 @@ public:
 	// The rows fill the width of the box. Its height is not used: see Height().
 	Form(std::string id, const Box& box, std::vector<Node> nodes);
 
-	// Only for Card(). Call once when the plugin loads.
+	// For the art that is cut to width: section dividers and Card(). Call once when the plugin loads.
 	void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const char* pluginId);
 
 	auto Json() const -> std::string;
@@ -133,14 +133,14 @@ private:
 	struct Block { // a section
 		std::string              name, title;
 		std::optional<Placeable> head;
-		WidgetHandle             divider = NoItem;
+		std::string              divider; // its art, once it is made
 		std::vector<Entry>       entries;
 		When                     visible, enabled;
 	};
 
 	void Build(Row& row, int controlColumn);
 	void Arrange(); // places the rows that are shown
-	void MakeCard(const Ui& ui, WidgetHandle panel, Row& row) const;
+	void CutArt(const Ui& ui, WidgetHandle panel, const std::string& widget, const char* file, const Box& place, const std::string& name, std::string& sprite) const;
 
 	std::string        id_;
 	Box                box_;
