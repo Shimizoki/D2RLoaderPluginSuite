@@ -89,8 +89,7 @@ enum class View : size_t { Main, Level, Gap };
 View Shown = View::Main; // the open panel
 
 enum class MainTab { Experience, Logs };
-MainTab Tab = MainTab::Experience;
-bool    Higher = false; // the side of the monster panel
+bool Higher = false; // the side of the monster panel
 
 ui::Mouse Mouse;
 bool      Unsaved  = false;
@@ -98,39 +97,6 @@ bool      ListOpen = false; // the list of a dropdown covers the settings, so th
 int       MaxLevel = xp::DefaultMaxLevel; // of the game, read on every open
 
 D2RL::DataTables::Bank Bank = D2RL::DataTables::Bank::Rotw;
-
-// Two buttons share the place of a tab, and SetTab shows one of them. These are the tabs of the waypoint panel.
-struct TabButton {
-	const char*      command;
-	const char*      text;
-	ui::WidgetHandle idle   = ui::NoItem;
-	ui::WidgetHandle active = ui::NoItem;
-
-	void Add(ui::PanelLayout& layout, int x, int y) const {
-		const auto add = [&](const std::string& name, int frame, const char* color) {
-			layout.Add(ui::Element("ButtonWidget", name,
-			    ui::Fields(ui::Position { x, y, 1.0F })
-			        .Text("filename", R"(PANEL\Waypoints\Waypoints_Tab)")
-			        .Int("normalFrame", frame)
-			        .Int("pressedFrame", 0)
-			        .Int("hoveredFrame", frame)
-			        .Text("textString", text)
-			        .Text("textColor", color)
-			        .Text("pointSize", "$SmallFontSize")
-			        .Text("sound", "cursor_menu_select_hd")));
-		};
-		add(std::string(command) + "Active", 0, "$TabsActiveTextColor");
-		add(command, 1, "$TabsInactiveTextColor");
-	}
-	void Bind(ui::WidgetHandle panel) {
-		idle   = Gui.Connect(panel, command);
-		active = Gui.Find(panel, std::string(command) + "Active");
-	}
-	void SetActive(bool on) const {
-		(void)Gui.widgets->setWidgetVisible(Gui.context, idle, !on);
-		(void)Gui.widgets->setWidgetVisible(Gui.context, active, on);
-	}
-};
 
 // A setting: its name on one line, the value and the slider on the next.
 struct Setting {
@@ -298,9 +264,16 @@ struct Table {
 
 // Main panel
 ui::CloseButton Close { "Close", { Frame.x + Frame.width - 87, Frame.y + 9 } };
-std::array      Tabs { TabButton { "TabExperience", "XP" }, TabButton { "TabLogs", "Logs" } };
+// The tabs share the width inside of the gold border of the waypoint art, which is drawn over the unchosen ones.
+constexpr int     TabY = Frame.y + 201;
+constexpr ui::Box TabBorder { Frame.x + 150, TabY + ui::TabArt::Height - 1, 862, 1'112 }; // the painted one
+ui::TabList       Tabs { "Tabs", { "XP", "Logs" }, Frame.x + 148, TabY, 865 };
+ui::TabSprites    TabPictures;
+ui::BorderSprites Borders;
+ui::Bumpers       Shoulders; // of a controller
 
-ui::Placeable ExperiencePage { "ExperiencePage", PageBox };
+auto Tab() -> MainTab { return static_cast<MainTab>(Tabs.Chosen().value_or(0)); }
+
 Setting       Multiplier {
 	"Multiplier", 80, { settings::MinExtraTenths, settings::MaxExtraTenths },
 	[](int value) { return settings::FormatMultiplier(value); }, "1.0x is the normal game, 0x is no XP."
@@ -314,7 +287,6 @@ ui::Label     LevelSummary { "LevelSummary" };
 ui::Label     LowerSummary { "LowerSummary" };
 ui::Label     HigherSummary { "HigherSummary" };
 
-ui::Placeable LogsPage { "LogsPage", PageBox };
 ui::Checkbox  LogKills { "LogKills", 0, 85 };
 ui::Button    Reset { "Reset", "@d2r:CfgDefault", { PageBox.x, PageBox.y + ButtonsY }, ui::SmallButton }; // of the shown tab
 
@@ -338,7 +310,9 @@ ui::SquareButton GapBack { "Back", ui::SlotButton(GapFrame, SubStyle, SubStyle.m
 ui::Button       GapReset { "GapReset", "@d2r:CfgDefault", { InnerX, GapLayout.editor + GapLayout.reset }, ui::SmallButton }; // of the shown side
 Editor           Gap { "Gap", GapLayout, true, [](int v) { return Levels(v); }, "The first monster level away from yours that gives less than 100% XP.",
     "The XP from monsters at the end of the falloff, and further away." };
-std::array       SideTabs { TabButton { "TabLower", "Lower" }, TabButton { "TabHigher", "Higher" } };
+constexpr int     SideTabY = GapFrame.y + 150;
+constexpr ui::Box SideBorder { GapFrame.x + 150, SideTabY + ui::TabArt::Height - 1, 862, 997 }; // down to the painted line of GapFoot
+ui::TabList       SideTabs { "SideTabs", { "Lower", "Higher" }, GapFrame.x + 148, SideTabY, 865 };
 Table            GapTable { "GapTable" };
 
 auto CurveName(xp::Curve curve) -> const char* {
@@ -371,12 +345,8 @@ void ReadGame() {
 }
 
 void RefreshMain(const settings::Values& cfg) {
-	for (size_t i = 0; i < Tabs.size(); ++i) Tabs[i].SetActive(i == static_cast<size_t>(Tab));
-	ExperiencePage.Show(Gui, Tab == MainTab::Experience);
-	LogsPage.Show(Gui, Tab == MainTab::Logs);
-
 	const settings::Values def;
-	if (Tab == MainTab::Experience) {
+	if (Tab() == MainTab::Experience) {
 		Multiplier.Show(true, "XP from each kill", cfg.extraTenths);
 		LevelSummary.Set(Gui, CurveName(cfg.shape.curve));
 		LowerSummary.Set(Gui, std::string("Lower: ") + CurveName(cfg.gaps.lower.shape.curve));
@@ -447,7 +417,6 @@ void RefreshGap(const settings::Values& cfg) {
 		"Monsters below you. You pick the big drop.", "Monsters below you. Gentle ends, steep middle." };
 	constexpr const char* Above[] { "Monsters above you. The normal game.", "Monsters above you give full XP.", "Monsters above you. An even drop each level.",
 		"Monsters above you. You pick the big drop.", "Monsters above you. Gentle ends, steep middle." };
-	for (size_t i = 0; i < SideTabs.size(); ++i) SideTabs[i].SetActive(i == (Higher ? 1U : 0U));
 	Gap.Refresh(side.shape, &side.end, (Higher ? Above : Lower)[static_cast<size_t>(side.shape.curve)], "Falloff starts at monsters", "XP kept where it ends");
 	const settings::Values def;
 	GapReset.SetEnabled(Gui, side != (Higher ? def.gaps.higher : def.gaps.lower));
@@ -470,8 +439,9 @@ void Opened(View view) {
 
 void BindMain(ui::WidgetHandle panel) {
 	Close.Bind(Gui, panel);
-	for (auto& tab : Tabs) tab.Bind(panel);
-	ExperiencePage.Bind(Gui, panel);
+	(void)TabPictures.Make(); // only if it did not happen at startup
+	(void)Borders.Make();
+	Tabs.Bind(Gui, panel); // and the pages
 	Multiplier.Bind(panel);
 	EditLevel.Bind(Gui, panel);
 	EditGap.Bind(Gui, panel);
@@ -480,7 +450,6 @@ void BindMain(ui::WidgetHandle panel) {
 	LevelSummary.Bind(Gui, panel);
 	LowerSummary.Bind(Gui, panel);
 	HigherSummary.Bind(Gui, panel);
-	LogsPage.Bind(Gui, panel);
 	LogKills.Bind(Gui, panel);
 	Reset.Bind(Gui, panel);
 	Opened(View::Main);
@@ -508,7 +477,10 @@ void BindGap(ui::WidgetHandle panel) {
 	GapClose.Bind(Gui, panel);
 	GapBack.Bind(Gui, panel);
 	GapReset.Bind(Gui, panel);
-	for (auto& tab : SideTabs) tab.Bind(panel);
+	(void)TabPictures.Make();
+	(void)Borders.Make();
+	SideTabs.Bind(Gui, panel);
+	SideTabs.Choose(Gui, Higher ? 1 : 0); // Edit starts at the lower side
 	Gap.Bind(panel);
 	GapTable.Bind(panel);
 	Refresh();
@@ -519,9 +491,9 @@ auto BuildMain() -> std::string {
 	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
 	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, "Experience Tweaks", ui::TitleStyle));
 	layout.Add(Close.Json());
-	for (size_t i = 0; i < Tabs.size(); ++i) Tabs[i].Add(layout, InnerX + static_cast<int>(i) * ui::TabStrip::Width, Frame.y + 201);
+	layout.Add(Tabs.Json(TabPictures, { Borders.Image(ui::BorderStyle::Gold, "TabBorder", TabBorder) }));
 
-	layout.Add(ExperiencePage.Json({
+	layout.Add(Tabs.PageJson(static_cast<size_t>(MainTab::Experience), {
 	    ui::TextBox("MultiplierSection", { 0, 15, InnerWidth, 56 }, "Experience", Section),
 	    Multiplier.Json(),
 	    ui::TextBox("LevelRow", { 0, LevelRowY, InnerWidth, 56 }, "Falloff by your level", Section),
@@ -532,14 +504,13 @@ auto BuildMain() -> std::string {
 	    EditLevel.Json(),
 	    EditGap.Json(),
 	}));
-	layout.Add(LogsPage.Json(
+	layout.Add(Tabs.PageJson(static_cast<size_t>(MainTab::Logs),
 	    {
 	        ui::TextBox("LogsSection", { 0, 15, InnerWidth, 56 }, "Diagnostics", Section),
 	        LogKills.Json(),
 	        ui::TextBox("LogKillsText", { 85, 85, InnerWidth - 85, 66 }, "Write kills to d2rloader.log"),
 	        ui::TextBox("LogHint", { 0, 180, InnerWidth, 44 }, "Each line has the XP of the monster before and after.", Small),
-	    },
-	    false));
+	    }));
 
 	layout.Add(Reset.Json());
 	return layout.Json();
@@ -565,7 +536,7 @@ auto BuildGap() -> std::string {
 	layout.Add(ui::TextBox("Heading", { GapFrame.x + 91, GapFrame.y + 30, 972, 71 }, "XP by Monster Level", ui::TitleStyle));
 	layout.Add(GapClose.Json());
 	layout.Add(GapBack.Json());
-	for (size_t i = 0; i < SideTabs.size(); ++i) SideTabs[i].Add(layout, GapFrame.x + 148 + static_cast<int>(i) * ui::TabStrip::Width, GapFrame.y + 150);
+	layout.Add(SideTabs.Json(TabPictures, { Borders.Image(ui::BorderStyle::Gold, "SideBorder", SideBorder) }));
 	GapTable.Add(layout, GapLayout);
 	layout.Add(GapReset.Json());
 	layout.Add(Gap.Json()); // after what its list covers
@@ -613,7 +584,7 @@ void OnFrame() {
 
 	auto       cfg    = app::ReadSettings();
 	const auto before = cfg;
-	if (Shown == View::Main && Tab == MainTab::Experience) (void)Multiplier.slider.Drag(Gui, Mouse, cfg.extraTenths);
+	if (Shown == View::Main && Tab() == MainTab::Experience) (void)Multiplier.slider.Drag(Gui, Mouse, cfg.extraTenths);
 	else if (Shown == View::Level) Level.Drag(cfg.shape, nullptr);
 	else if (Shown == View::Gap) Gap.Drag(SideOf(cfg).shape, &SideOf(cfg).end);
 	if (Keep(cfg, before)) Refresh();
@@ -638,7 +609,7 @@ void OnSetting(std::string_view command) {
 		return; // a click on the list can reach the button below it
 	} else if (Shown == View::Main) {
 		if (command == "LogKills") cfg.logKills = !cfg.logKills;
-		else if (command == "Reset" && Tab == MainTab::Experience) cfg.extraTenths = def.extraTenths;
+		else if (command == "Reset" && Tab() == MainTab::Experience) cfg.extraTenths = def.extraTenths;
 		else if (command == "Reset") cfg.logKills = def.logKills;
 		else if (!Multiplier.slider.OnCommand(command, cfg.extraTenths)) return;
 	} else if (Shown == View::Level) {
@@ -694,6 +665,14 @@ ui::PanelGroup Group {
 	app::Dirty,
 };
 
+// The other side of the monster panel is on the screen.
+void ShowSide(size_t side) {
+	if (ListOpen) CloseList();
+	Higher = side == 1;
+	Gap.Reformat(); // "below" and "above"
+	Mouse.Reset();
+}
+
 // Commands that only change what is shown.
 auto OnView(std::string_view command) -> bool {
 	const auto show = [](View view) {
@@ -708,14 +687,10 @@ auto OnView(std::string_view command) -> bool {
 		show(View::Gap);
 	} else if (command == "Back") {
 		show(View::Main);
-	} else if (command == Tabs[0].command || command == Tabs[1].command) {
-		Tab = command == Tabs[0].command ? MainTab::Experience : MainTab::Logs;
+	} else if (Tabs.OnCommand(Gui, command)) {
 		Mouse.Reset();
-	} else if (command == SideTabs[0].command || command == SideTabs[1].command) {
-		if (ListOpen) CloseList();
-		Higher = command == SideTabs[1].command;
-		Gap.Reformat(); // "below" and "above"
-		Mouse.Reset();
+	} else if (const auto side = SideTabs.OnCommand(Gui, command)) {
+		ShowSide(*side);
 	} else {
 		return false;
 	}
@@ -724,7 +699,29 @@ auto OnView(std::string_view command) -> bool {
 
 }
 
-auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings) -> bool {
+auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
+	Tabs.SetPanel(PageBox);
+	Tabs.AddSprites(TabPictures);
+	SideTabs.AddSprites(TabPictures);
+	Borders.Add(ui::BorderStyle::Gold, TabBorder);
+	Borders.Add(ui::BorderStyle::Gold, SideBorder);
+	// Without these the tabs have no art, and Load() logs why.
+	(void)TabPictures.Load(Gui.context, resources, app::PluginId);
+	(void)Borders.Load(Gui.context, resources, app::PluginId);
+	const bool listening = Shoulders.Listen(Gui.context, input, [](int direction) {
+		if (Group.IsOpen(static_cast<size_t>(View::Main))) {
+			if (!Tabs.Step(Gui, direction)) return false;
+			Mouse.Reset();
+		} else if (Group.IsOpen(static_cast<size_t>(View::Gap))) {
+			if (!SideTabs.Step(Gui, direction)) return false;
+			ShowSide(SideTabs.Chosen().value_or(0));
+		} else {
+			return false;
+		}
+		Group.Update();
+		return true;
+	});
+	if (!listening) Gui.context->LogInfo("This D2RLoader cannot switch tabs with a controller.");
 	// If D2RLoader cannot read the art, the sub panels keep the stretched modal of the game.
 	(void)LevelWindow.Load(Gui.context, resources, app::PluginId);
 	(void)GapWindow.Load(Gui.context, resources, app::PluginId);
