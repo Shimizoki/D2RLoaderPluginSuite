@@ -37,6 +37,7 @@ rewards_enabled = true
 dynamic_repeatable_exclude = ["izual", "ancientbarb1", "ancientbarb2", "ancientbarb3"]
 # Monsters that are not counted: MonStats Id, superunique name, shown name, or row number.
 excluded_monsters = [
+	"injuredbarb1", "injuredbarb2", "injuredbarb3", "worldstoneeffect",
 	"cain1", "gheed", "akara", "kashya", "rogue1", "charsi", "warriv1", "warriv2", "atma", "drognan",
 	"fara", "camel", "act2male", "act2female", "act2child", "greiz", "elzix", "geglash", "jerhyn", "lysander",
 	"act2guard1", "act2vendor1", "act2vendor2", "meshif1", "cain2", "cain3", "cain4", "tyrael1", "asheara", "hratli",
