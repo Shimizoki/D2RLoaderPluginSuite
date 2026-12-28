@@ -55,7 +55,7 @@ struct Block {
 		    ui::TextBox("Name" + number, { 0, 0, HereX - 16, 56 }, "", { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
 		    here.Json(),
 		    custom.Json(),
-		    ui::TextBox("CustomText" + number, { TextX, 58, WanderX - TextX, 66 }, app::Text.Ref("UseMyPosition")),
+		    ui::TextBox("CustomText" + number, { TextX, 58, WanderX - TextX, 66 }, app::Text.Ref("Enable")),
 		    x.Json(),
 		    y.Json(),
 		    ui::TextBox("Status" + number, { 0, 254, InnerWidth, 44 }, "", { "$FontColorWhite", "$SmallFontSize", "left" }),
