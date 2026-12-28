@@ -550,6 +550,7 @@ static void Flex() {
 	// Ten wide characters without a space wrap anywhere, and take more room than ten others.
 	CHECK(flex::Lines("\u7D4C\u9A13\u5024\u306E\u6E1B\u5C11\u306E\u958B\u59CB", 200) == 2 && flex::Lines("abcdefghi", 200) == 1);
 	CHECK(flex::Lines("one\ntwo", 500) == 2);
+	CHECK(flex::Lines("abcde fghij", 300) == 1 && flex::Lines("abcde fghij", 300, 34, 54) == 2); // a title is larger
 
 	// The ends of a picture, without scaling.
 	ui::Bitmap source(6, 1);

@@ -30,7 +30,7 @@ constexpr auto Resolve(int width, int preferred, int least) -> Fit {
 // The lines that a text takes in a box of this width, by counting characters. Chinese, Japanese and Korean characters
 // are wider, and a line can break between any two of them. An "@" key of a string table counts as one line, because its
 // text is not known: translate it first, as Form::Localize does.
-constexpr auto Lines(std::string_view text, int width) -> int {
+constexpr auto Lines(std::string_view text, int width, int narrow = theme::CharWidth, int broad = theme::WideCharWidth) -> int {
 	if (text.starts_with('@')) return 1;
 	int  lines = 1, used = 0;
 	bool space = false; // before the next word
@@ -54,9 +54,9 @@ constexpr auto Lines(std::string_view text, int width) -> int {
 		do {
 			const auto first = static_cast<unsigned char>(text[i]);
 			i += first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : first >= 0xC0 ? 2 : 1;
-			length += wide ? theme::WideCharWidth : theme::CharWidth;
+			length += wide ? broad : narrow;
 		} while (!wide && i < text.size() && text[i] != ' ' && text[i] != '\n' && static_cast<unsigned char>(text[i]) < 0xE3);
-		const int gap = space ? theme::CharWidth : 0;
+		const int gap = space ? narrow : 0;
 		if (used > 0 && used + gap + length > width) {
 			++lines;
 			used = length;

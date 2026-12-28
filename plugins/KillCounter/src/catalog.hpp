@@ -4,6 +4,7 @@
 #include "model.hpp"
 
 #include <d2rl_data/json.hpp>
+#include <d2rl_data/names.hpp>
 
 #include <functional>
 
@@ -36,13 +37,7 @@ struct Level {
 // Shown text of a string key, or an empty text.
 using Strings = std::function<std::string(std::string_view key)>;
 
-// The game puts the gender of a name in front of it in some languages, such as "[fs]".
-inline auto PlainName(std::string_view text) -> std::string {
-	if (text.starts_with('[')) {
-		if (const auto end = text.find(']'); end != std::string_view::npos) text.remove_prefix(end + 1);
-	}
-	return std::string(text.substr(0, text.find('[')));
-}
+using d2rl_data::PlainName; // the game's names have grammar tags
 
 // The names of one string key in every language of the game.
 struct Names {

@@ -5,6 +5,7 @@
 // with framed, tabbed panels (frames_view.hpp). "Rows" goes to a trial of setting rows (rows_view.hpp). Open it with U or the console command spritetest.
 #include "frames_view.hpp"
 #include "rows_view.hpp"
+#include "text_view.hpp"
 #include "tabs_view.hpp"
 
 #include <d2rl_ui/d2rl_ui.hpp>
@@ -36,6 +37,8 @@ constexpr char FramesPath[] = "data/global/ui/layouts/shimizoki-sprite-test/Spri
 
 constexpr char RowsName[] = "shimizoki-sprite-test/SpriteTestRows";
 constexpr char RowsPath[] = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestRowshd.json";
+constexpr char TextName[] = "shimizoki-sprite-test/SpriteTestText";
+constexpr char TextPath[] = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestTexthd.json";
 
 constexpr D2RL::PluginInfo Info {
 	.infoSize    = D2RL::PluginInfoSize,
@@ -338,6 +341,16 @@ ui::PanelGroup Group {
 	    .refresh = [] {},
 	    .frame   = [] { rows_view::Frame(Gui); },
 	    .closed  = [] { rows_view::Closed(Gui); },
+	},
+	{
+	    .id      = "SpriteTestText",
+	    .name    = TextName,
+	    .path    = TextPath,
+	    .layout  = [] { return text_view::Layout(TextName); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { text_view::Bind(Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = {},
+	    .closed  = {},
 	} },
 	{
 	    .has     = [](bool) { return false; },
@@ -376,6 +389,12 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 		Group.Show(1);
 		Group.Update();
 	} else if (command == "ToRows") {
+		Group.Show(3);
+		Group.Update();
+	} else if (command == "ToText") {
+		Group.Show(4);
+		Group.Update();
+	} else if (command == "TextBack") {
 		Group.Show(3);
 		Group.Update();
 	} else if (command == "RowsBack") {

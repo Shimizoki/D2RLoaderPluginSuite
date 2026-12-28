@@ -171,6 +171,7 @@ private:
 		std::string              name, title;
 		std::optional<Placeable> head;
 		std::string              divider; // its art, once it is made
+		int                      headHeight = 0; // higher for a title of two lines
 		std::vector<Entry>       entries;
 		When                     visible, enabled;
 	};

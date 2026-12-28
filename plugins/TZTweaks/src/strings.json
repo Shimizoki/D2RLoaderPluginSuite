@@ -15,7 +15,7 @@
 	{ "Key": "ApplyOrDiscard", "enUS": "Press Apply or Discard before you close this panel.", "jaJP": "閉じる前に「適用」か「破棄」を押してください。", "esES": "Pulsa Aplicar o Descartar antes de cerrar este panel.", "esMX": "Presiona Aplicar o Descartar antes de cerrar este panel.", "zhCN": "关闭面板前请按“应用”或“放弃”。", "zhTW": "關閉面板前請按「套用」或「放棄」。" },
 
 	{ "Key": "ExpectedLevel", "enUS": "Expected level", "jaJP": "予想レベル", "esES": "Nivel esperado", "esMX": "Nivel esperado", "zhCN": "预期等级", "zhTW": "預期等級" },
-	{ "Key": "AllowAll", "enUS": "Allow All", "jaJP": "すべて許可", "esES": "Permitir todas", "esMX": "Permitir todas", "zhCN": "全部允许", "zhTW": "全部允許" },
+	{ "Key": "AllowAll", "enUS": "Allow All", "jaJP": "すべて許可", "esES": "Marcar todo", "esMX": "Marcar todo", "zhCN": "全部允许", "zhTW": "全部允許" },
 	{ "Key": "AllOfAct", "enUS": "All of Act {0}", "jaJP": "アクト{0}すべて", "esES": "Todo el acto {0}", "esMX": "Todo el acto {0}", "zhCN": "第{0}幕全部", "zhTW": "第{0}幕全部" },
 	{ "Key": "OffReplaced", "enUS": "Zones that are off get replaced.", "jaJP": "オフのゾーンは別のゾーンに置き換わります。", "esES": "Las zonas desactivadas se sustituyen.", "esMX": "Las zonas desactivadas se reemplazan.", "zhCN": "已关闭的区域会被替换。", "zhTW": "已關閉的區域會被替換。" },
 	{ "Key": "ZonesOn", "enUS": "{0} of {1} zones are on.", "jaJP": "{1}ゾーン中{0}ゾーンがオンです。", "esES": "{0} de {1} zonas activas.", "esMX": "{0} de {1} zonas activas.", "zhCN": "已启用 {0}/{1} 个区域。", "zhTW": "已啟用 {0}/{1} 個區域。" },

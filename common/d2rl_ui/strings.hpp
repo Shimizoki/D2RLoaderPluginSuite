@@ -10,6 +10,7 @@
 #include "layout.hpp"
 
 #include <d2rl_data/json.hpp>
+#include <d2rl_data/names.hpp>
 
 #include <D2RLPlugin/api.h>
 
@@ -139,7 +140,7 @@ public:
 	}
 
 	// A text of the game, for example "d2r:Akara".
-	auto Game(std::string_view key, std::string_view fallback) const -> std::string { return Lookup(key, fallback); }
+	auto Game(std::string_view key, std::string_view fallback) const -> std::string { return d2rl_data::PlainName(Lookup(key, fallback)); }
 
 private:
 	auto Lookup(std::string_view key, std::string_view fallback) const -> std::string {

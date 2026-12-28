@@ -33,8 +33,8 @@ constexpr ui::Box Frame { -581, -874, 1'162, 1'507 };
 constexpr int     Inner       = Frame.x + 175; // the content starts here
 constexpr int     InnerWidth  = 815;
 constexpr int     TownY       = Frame.y + 282;
-constexpr int     BlocksY     = Frame.y + 372;
-constexpr int     BlockHeight = 342;
+constexpr int     BlocksY     = Frame.y + 362;
+constexpr int     BlockHeight = 338;
 constexpr int     PageRows    = 3;
 constexpr int     ArrowWidth  = 72;
 
@@ -101,7 +101,7 @@ struct Block {
 	          Axis(blockRow, "Y", &poi::Settings::y, "TooltipY",
 	              [] { return ui::Range { TownNow().y.min, TownNow().y.max }; }),
 	          form::Text("Status", "HostOnly").Title([blockRow] { return StatusOf(blockRow); }).LabelLines(2), // room for a long one
-	      }, { 66, 66, 0 }) {}
+	      }, { 64, 64, 0 }) {}
 
 	static constexpr int   HeadHeight = 58;
 	static constexpr float HereScale  = 0.6F;

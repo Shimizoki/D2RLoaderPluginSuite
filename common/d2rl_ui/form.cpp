@@ -15,6 +15,8 @@ constexpr const char* DividerArt  = R"(PauseMenu\Divider)";
 constexpr const char* DividerFile = "data/hd/global/ui/pausemenu/divider.sprite";
 constexpr const char* CardArt    = R"(PANEL\Loot_Filter\Slot_Large_List)";
 constexpr const char* CardFile   = "data/hd/global/ui/panel/loot_filter/slot_large_list.sprite";
+// $StyleSettingsTitle of the Options menu, which does not wrap.
+constexpr const char* TitleStyle = R"({"fontColor":"$FontColorGoldYellow","pointSize":"$XLargeFontSize","alignment":{"h":"left","v":"center"},"options":{"lineWrap":true}})";
 
 struct ControlSize {
 	int preferred, least, height;
@@ -160,7 +162,11 @@ void Form::Layout() {
 		}
 	}
 	for (Block& block : blocks_) {
-		if (!block.title.empty()) block.head.emplace(block.name, Box { box_.x, box_.y, box_.width, metrics_.head });
+		if (!block.title.empty()) {
+			const int lines  = flex::Lines(Translated(block.title).text, box_.width, theme::TitleCharWidth, theme::TitleWideCharWidth);
+			block.headHeight = metrics_.head + (lines - 1) * theme::TitleLineHeight;
+			block.head.emplace(block.name, Box { box_.x, box_.y, box_.width, block.headHeight });
+		}
 		for (Entry& entry : block.entries) {
 			for (Row& row : entry.rows) Build(row, entry.columns == 1 ? column : 0);
 		}
@@ -270,8 +276,8 @@ void Form::Arrange(bool ask) {
 		if (!any) continue;
 		if (y > 0) y += metrics_.gap;
 		if (block.head) {
-			block.head->MoveTo({ box_.x, box_.y + y, box_.width, metrics_.head });
-			y += metrics_.head;
+			block.head->MoveTo({ box_.x, box_.y + y, box_.width, block.headHeight });
+			y += block.headHeight;
 		}
 		for (Entry& entry : block.entries) {
 			int cell = 0, tallest = 0;
@@ -301,8 +307,8 @@ auto Form::Json() const -> std::string {
 	for (const Block& block : blocks_) {
 		if (block.head) {
 			parts.push_back(block.head->Json({
-			    Element("TextBoxWidget", block.name + "Title", Fields(Box { 0, 0, box_.width, metrics_.head }).Text("text", Translated(block.title).ref).Text("style", "$StyleSettingsTitle")),
-			    Element("ImageWidget", block.name + "Divider", Fields(Box { 0, metrics_.head - 10, box_.width, theme::Divider }).Text("filename", DividerArt)),
+			    Element("TextBoxWidget", block.name + "Title", Fields(Box { 0, 0, box_.width, block.headHeight }).Text("text", Translated(block.title).ref).Raw("style", TitleStyle)),
+			    Element("ImageWidget", block.name + "Divider", Fields(Box { 0, block.headHeight - 10, box_.width, theme::Divider }).Text("filename", DividerArt)),
 			}));
 		}
 		for (const Entry& entry : block.entries) {
@@ -378,7 +384,7 @@ void Form::Bind(const Ui& ui, WidgetHandle panel) {
 	for (Block& block : blocks_) {
 		if (block.head) {
 			block.head->Bind(ui, panel);
-			CutArt(ui, panel, block.name + "Divider", DividerFile, { 0, metrics_.head - 10, box_.width, theme::Divider }, "form_divider", block.divider);
+			CutArt(ui, panel, block.name + "Divider", DividerFile, { 0, block.headHeight - 10, box_.width, theme::Divider }, "form_divider", block.divider);
 		}
 		for (Entry& entry : block.entries) {
 			for (Row& row : entry.rows) {
