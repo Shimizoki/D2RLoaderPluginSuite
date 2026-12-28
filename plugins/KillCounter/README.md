@@ -35,7 +35,7 @@ This also copies the default reward tables, if the mod has none yet.
 - Search by name. Tags search for something else: `act:2`, `zone:cold plains`, `id:suckernest`. End a tag
   with `;` to type a name after it: `zone:tower cellar level 4; countess`.
 - Sort by name or kills: the up or down arrow sets the order, a second click removes it.
-- Monsters with the same name are one row.
+- Monsters with the same English name are one row.
 
 ## Rewards
 
@@ -111,7 +111,9 @@ excluded_monsters = []    # ids, super unique names, shown names or row numbers
 
 - The panel is built with `d2rl_ui`. The tabs are inside the panel, below the title. Both lists scroll
   with the mouse wheel, the arrows or the handle, a whole row at a time.
-- Panel text is English only.
+- The panel has English and Japanese text (`src/strings.json`); other languages show English. Monster, area and item
+  names are the game's. Counts and claims do not change when you switch language, and the excluded lists and reward
+  tables take a name in any language.
 - In TCP/IP games the host counts and creates the items. Both sides need this plugin, not the original.
 
 ## Requirements

@@ -24,6 +24,7 @@ namespace {
 using app::Gui;
 using app::Lock;
 using app::Now;
+using app::Text;
 
 constexpr ui::Box               Frame { -750, -830, 1'500, 1'500 };
 constexpr const ui::FrameStyle& Style = ui::frames::ModalXlOneSlot;
@@ -146,10 +147,13 @@ struct Chrome {
 		tabs.Choose({}, own);
 	}
 
+	// The layout takes the references. Text that the code sets on a tab does not, so Bind sets the words.
+	static constexpr const char* TabKeys[] { "TabMonsters", "TabRewards", "TabSettings" };
+
 	// The window, the title and the tabs. The controls of the view go on top.
 	void Json(ui::PanelLayout& layout) const {
 		layout.Add(window.Json());
-		layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, "Monster Kill Counter", ui::TitleStyle));
+		layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, Text.Ref("Title"), ui::TitleStyle));
 		layout.Add(close.Json());
 		ContentBox(layout);
 		layout.Add(tabs.Json(TabPictures, { ContentTop() }));
@@ -160,6 +164,7 @@ struct Chrome {
 		close.Bind(Gui, panel);
 		(void)TabPictures.Make(); // only if it did not happen at startup
 		tabs.Bind(Gui, panel);
+		for (size_t i = 0; i < std::size(TabKeys); ++i) tabs.SetText(Gui, i, Text.Get(TabKeys[i]));
 		ShowTabs();
 		scroll.Bind(Gui, panel);
 		mouse.Reset();
@@ -195,7 +200,7 @@ struct Chrome {
 	ui::WindowImage window;
 	ui::CloseButton close;
 	size_t          own;
-	ui::TabList     tabs { "Tabs", { "Monsters", "Rewards", "Settings" }, Content.x, TabY, Content.width, TabHeight };
+	ui::TabList     tabs { "Tabs", { Text.Ref("TabMonsters"), Text.Ref("TabRewards"), Text.Ref("TabSettings") }, Content.x, TabY, Content.width, TabHeight };
 	ui::ScrollBar   scroll;
 	ui::Mouse       mouse;
 };
@@ -210,16 +215,16 @@ struct MonsterLine {
 // A dropdown of zones for one act, or for all. Only one is on the screen.
 struct ZoneList {
 	explicit ZoneList(int act)
-	    : place("ZonePlace" + std::to_string(act), { ZoneX, FilterY, ZoneWidth, ui::Dropdown::Height }), list("Zone" + std::to_string(act), 0, 0, { "All zones" }, ZoneWidth) {}
+	    : place("ZonePlace" + std::to_string(act), { ZoneX, FilterY, ZoneWidth, ui::Dropdown::Height }), list("Zone" + std::to_string(act), 0, 0, { Text.Ref("AllZones") }, ZoneWidth) {}
 	ui::Placeable            place;
 	ui::Dropdown             list;
-	std::vector<std::string> zones; // without "All zones"
+	std::vector<std::string> zones; // without the entry for all zones
 };
 
 struct MonsterView {
 	Chrome                   chrome { 0, 3, MonsterRowY, MonsterRows * MonsterRow };
-	ui::Dropdown             type { "Type", Left, FilterY, { "All types", "Normal", "Super Unique", "Boss" }, TypeWidth };
-	ui::Dropdown             act { "Act", Left + TypeWidth + Gap, FilterY, { "All acts", "Act I", "Act II", "Act III", "Act IV", "Act V" }, ActWidth };
+	ui::Dropdown             type { "Type", Left, FilterY, { Text.Ref("AllTypes"), Text.Ref("TypeNormal"), Text.Ref("SuperUnique"), Text.Ref("Boss") }, TypeWidth };
+	ui::Dropdown             act { "Act", Left + TypeWidth + Gap, FilterY, { Text.Ref("AllActs"), Text.Ref("Act1"), Text.Ref("Act2"), Text.Ref("Act3"), Text.Ref("Act4"), Text.Ref("Act5") }, ActWidth };
 	std::vector<ZoneList>    zones;
 	ui::SortArrows           sortName { "SortName", { Left + 180, ColumnY } };
 	ui::SortArrows           sortKills { "SortKills", { ListRight - ui::SortArrows::Width, ColumnY } };
@@ -243,7 +248,7 @@ struct RewardLine {
 	explicit RewardLine(int i)
 	    : number(std::to_string(i)), y(RewardRowY + i * RewardRow), name("RewardName" + number), items("RewardItems" + number), progress("RewardProgress" + number),
 	      place("RewardPlace" + number, { ListRight - 236, y + 48, 220, 60 }), card("RewardCard" + number, { Left, y + 4, ListRight - Left, RewardRow - 8 }),
-	      claim("Claim" + number, "Claim", { 0, 0, 0.6F }, ui::SmallButton) {}
+	      claim("Claim" + number, Text.Ref("Claim"), { 0, 0, 0.6F }, ui::SmallButton) {}
 	std::string   number;
 	int           y;
 	ui::Label     name, items, progress;
@@ -255,7 +260,7 @@ struct RewardLine {
 
 struct RewardView {
 	Chrome                  chrome { RewardsTab, 4, RewardRowY, RewardRows * RewardRow };
-	ui::Dropdown            filter { "Filter", -240, Frame.y + 260, { "All rewards", "Incomplete", "Complete" }, 480 };
+	ui::Dropdown            filter { "Filter", -240, Frame.y + 260, { Text.Ref("FilterAll"), Text.Ref("FilterIncomplete"), Text.Ref("FilterComplete") }, 480 };
 	std::vector<RewardLine> lines;
 	ui::Label               status { "Status" };
 	int                     show = 0;
@@ -277,7 +282,7 @@ auto MonsterLayout() -> std::string {
 			const std::scoped_lock guard(Lock);
 			zone.zones = kc::ZoneNames(Now.catalog, i);
 		}
-		std::vector<std::string> items { "All zones" };
+		std::vector<std::string> items { Text.Ref("AllZones") };
 		items.insert(items.end(), zone.zones.begin(), zone.zones.end());
 		zone.list.SetItems(std::move(items));
 	}
@@ -289,14 +294,14 @@ auto MonsterLayout() -> std::string {
 		layout.Add(ui::TextBox(name, { x, y, 420, 40 }, "", Heading));
 		layout.Add(ui::TextBox(value, { x + 400, y, 200, 40 }, "", Number));
 	};
-	layout.Add(ui::TextBox("AllKills", { Left, Frame.y + 248, 420, 40 }, "All difficulties: kills", Heading));
+	layout.Add(ui::TextBox("AllKills", { Left, Frame.y + 248, 420, 40 }, Text.Ref("AllKills"), Heading));
 	layout.Add(ui::TextBox("TotalAll", { Left + 400, Frame.y + 248, 200, 40 }, "", Number));
-	layout.Add(ui::TextBox("AllDeaths", { Left, Frame.y + 292, 420, 40 }, "All difficulties: deaths", Heading));
+	layout.Add(ui::TextBox("AllDeaths", { Left, Frame.y + 292, 420, 40 }, Text.Ref("AllDeaths"), Heading));
 	layout.Add(ui::TextBox("DeathsAll", { Left + 400, Frame.y + 292, 200, 40 }, "", Number));
-	pair("TotalName", "Total", Right - 600, Frame.y + 248);
-	pair("DeathsName", "Deaths", Right - 600, Frame.y + 292);
+	pair("TotalName", "", Right - 600, Frame.y + 248);
+	pair("DeathsName", "", Right - 600, Frame.y + 292);
 
-	layout.Add(ui::TextBox("SearchLabel", { Left, Frame.y + 345, 160, 50 }, "Search", Heading));
+	layout.Add(ui::TextBox("SearchLabel", { Left, Frame.y + 345, 160, 50 }, Text.Ref("Search"), Heading));
 	layout.Add(ui::Element("RectangleWidget", "SearchBack", ui::Fields(ui::Box { Left + 170, Frame.y + 345, Width - 170, 50 }).Raw("color", "[0.03,0.03,0.03,0.85]")));
 	layout.Add(ui::Element("InputTextBoxWidget", "Search",
 	    ui::Fields(ui::Box { Left + 185, Frame.y + 345, Width - 200, 50 })
@@ -305,10 +310,10 @@ auto MonsterLayout() -> std::string {
 	        .Text("backgroundColor", "$FontColorTransparent")
 	        .Text("fontType", "12ptF")
 	        .Raw("fontStyle", R"({"fontFace":"BlizzardGlobal","fontColor":"$FontColorWhite","pointSize":"$SmallFontSize"})")
-	        .Raw("hint", R"({"text":"Name. Or act:2; zone:cold plains; id:zombie","style":"$StyleModalDialogDescription"})")));
+	        .Raw("hint", R"({"text":)" + ui::Quote(Text.Ref("SearchHint")) + R"(,"style":"$StyleModalDialogDescription"})")));
 
-	layout.Add(ui::TextBox("ColumnName", { Left, ColumnY, 180, ui::SortArrows::Height }, "Monster", Heading));
-	layout.Add(ui::TextBox("ColumnKills", { ListRight - 400, ColumnY, 400 - ui::SortArrows::Width - 8, ui::SortArrows::Height }, "Kills", { "$FontColorGoldYellow", "$MediumFontSize", "right" }));
+	layout.Add(ui::TextBox("ColumnName", { Left, ColumnY, 180, ui::SortArrows::Height }, Text.Ref("ColumnMonster"), Heading));
+	layout.Add(ui::TextBox("ColumnKills", { ListRight - 400, ColumnY, 400 - ui::SortArrows::Width - 8, ui::SortArrows::Height }, Text.Ref("ColumnKills"), { "$FontColorGoldYellow", "$MediumFontSize", "right" }));
 	layout.Add(v.sortName.Json());
 	layout.Add(v.sortKills.Json());
 	for (int i = 0; i < MonsterRows; ++i) {
@@ -332,15 +337,24 @@ void ShowZones() {
 	auto& v = *Monsters;
 	auto& current = CurrentZones();
 	for (auto& zone : v.zones) zone.place.Show(Gui, &zone == &current);
-	const auto found = std::find(current.zones.begin(), current.zones.end(), v.view.zone);
+	std::string name;
+	{
+		const std::scoped_lock guard(Lock);
+		name = kc::ZoneName(Now.catalog, v.view.zone);
+	}
+	const auto found = std::find(current.zones.begin(), current.zones.end(), name);
 	if (found == current.zones.end()) v.view.zone.clear();
 	(void)current.list.Select(Gui, found == current.zones.end() ? 0 : static_cast<int>(found - current.zones.begin()) + 1);
 }
 
+auto DifficultyKey(int difficulty) -> const char* { return difficulty == 2 ? "DifficultyHell" : difficulty == 1 ? "DifficultyNightmare" : "DifficultyNormal"; }
+
 void RefreshMonsters() {
 	auto& v = *Monsters;
 	std::vector<kc::Row> rows;
-	std::string          totalAll, total, deathsAll, deaths, difficultyName, problem;
+	std::string          totalAll, total, deathsAll, deaths;
+	int                  difficulty = 0;
+	bool                 noData     = false;
 	{
 		const std::scoped_lock guard(Lock);
 		rows       = kc::BuildRows(Now.catalog, Now.progress, Now.difficulty, v.view);
@@ -348,15 +362,16 @@ void RefreshMonsters() {
 		total      = std::to_string(Now.progress.Sum(Now.difficulty, false));
 		deathsAll  = std::to_string(Now.progress.Sum(kc::AllDifficulties, true));
 		deaths     = std::to_string(Now.progress.Sum(Now.difficulty, true));
-		difficultyName = Now.difficulty == 2 ? "Hell" : Now.difficulty == 1 ? "Nightmare" : "Normal";
-		if (Now.catalog.monsters.empty()) problem = "No monster data yet. See the log if this does not change.";
+		difficulty = Now.difficulty;
+		noData     = Now.catalog.monsters.empty();
 	}
 	v.totalAll.Set(Gui, totalAll);
 	v.total.Set(Gui, total);
 	v.deathsAll.Set(Gui, deathsAll);
 	v.deaths.Set(Gui, deaths);
-	v.totalName.Set(Gui, difficultyName + ": kills");
-	v.deathsName.Set(Gui, difficultyName + ": deaths");
+	const auto difficultyName = Text.Get(DifficultyKey(difficulty));
+	v.totalName.Set(Gui, Text.Get("DifficultyKills", { difficultyName }));
+	v.deathsName.Set(Gui, Text.Get("DifficultyDeaths", { difficultyName }));
 
 	const auto arrows = [&](kc::SortBy by) {
 		using State = ui::SortArrows::State;
@@ -370,7 +385,7 @@ void RefreshMonsters() {
 		const size_t at    = static_cast<size_t>(v.chrome.scroll.First() + i);
 		auto&        line  = v.lines[static_cast<size_t>(i)];
 		const bool   shown = at < rows.size();
-		line.name.Set(Gui, shown ? rows[at].name : i == 0 ? (problem.empty() ? "No monsters match." : problem) : "");
+		line.name.Set(Gui, shown ? rows[at].name : i == 0 ? Text.Get(noData ? "NoData" : "NoMatches") : "");
 		line.kills.Set(Gui, shown ? std::to_string(rows[at].kills) : "");
 	}
 }
@@ -450,7 +465,8 @@ auto MonsterCommand(std::string_view command) -> bool {
 	} else if (command.starts_with("Zone")) {
 		auto&     current = CurrentZones();
 		const int index   = current.list.Selected(Gui).value_or(0) - 1;
-		v.view.zone       = index >= 0 && index < static_cast<int>(current.zones.size()) ? current.zones[static_cast<size_t>(index)] : std::string {};
+		const std::scoped_lock guard(Lock);
+		v.view.zone = index >= 0 && index < static_cast<int>(current.zones.size()) ? kc::ZoneKey(Now.catalog, current.zones[static_cast<size_t>(index)]) : std::string {};
 	} else if (const bool byName = v.sortName.Clicked(command) != ui::SortArrows::State::Off; byName || v.sortKills.Clicked(command) != ui::SortArrows::State::Off) {
 		// The arrow that was clicked gives the order. A click on the order that is set removes it.
 		const auto by   = byName ? kc::SortBy::Name : kc::SortBy::Kills;
@@ -483,31 +499,31 @@ auto RewardLayout() -> std::string {
 	return layout.Json();
 }
 
-// The caller holds Lock.
-auto Describe(const kc::Reward& reward) -> std::string {
-	std::string text;
-	for (const auto& output : reward.outputs) {
-		if (output.item.empty()) continue;
-		const auto  request = kc::ParseOutput(output.item);
-		std::string one     = output.item;
-		if (request && !request->treasureClass.empty()) {
-			one = "Drops of " + request->treasureClass;
-		} else if (request) {
-			const auto name = Now.itemNames.find(request->code);
-			one             = request->code == "gld" ? "Gold" : name != Now.itemNames.end() ? name->second : request->code;
-			constexpr const char* Qualities[] { "", "Low quality", "", "Superior", "Magic", "Set", "Rare", "Unique", "Crafted" };
-			if (request->quality != 2) one = std::string(Qualities[std::clamp(request->quality, 0, 8)]) + " " + one;
-			if (request->ethereal) one = "Ethereal " + one;
-			if (request->sockets > 0) one += " (" + std::to_string(request->sockets) + " sockets)";
-			if (request->amount > 0) one = std::to_string(request->amount) + " " + one;
-			if (request->copies > 1) one = std::to_string(request->copies) + " x " + one;
-		}
-		text += (text.empty() ? "" : ", ") + one;
-	}
-	return text;
+// One item of a reward, with the words of the current language.
+auto DescribeItem(const std::string& output, const std::map<std::string, std::string, std::less<>>& itemNames) -> std::string {
+	const auto request = kc::ParseOutput(output);
+	if (!request) return output;
+	if (!request->treasureClass.empty()) return Text.Get("DropsOf", { request->treasureClass });
+	const auto name = itemNames.find(request->code);
+	auto       one  = request->code == "gld" ? Text.Get("Gold") : name != itemNames.end() ? name->second : request->code;
+	constexpr const char* Qualities[] { nullptr, "QualityLow", nullptr, "QualitySuperior", "QualityMagic", "QualitySet", "QualityRare", "QualityUnique", "QualityCrafted" };
+	if (const char* quality = Qualities[std::clamp(request->quality, 0, 8)]; quality != nullptr) one = Text.Get(quality, { one });
+	if (request->ethereal) one = Text.Get("Ethereal", { one });
+	if (request->sockets > 0) one = Text.Get("Sockets", { one, std::to_string(request->sockets) });
+	if (request->amount > 0) one = Text.Get("Amount", { one, std::to_string(request->amount) });
+	if (request->copies > 1) one = Text.Get("Copies", { one, std::to_string(request->copies) });
+	return one;
 }
 
-auto DifficultyName(int difficulty) -> const char* { return difficulty == 2 ? "Hell" : difficulty == 1 ? "Nightmare" : "Normal"; }
+// A reward of the list before it has words.
+struct Listed {
+	kc::Reward      reward;
+	std::string     monster; // shown name, can be empty
+	kc::RewardState state;
+	uint64_t        claims  = 0;
+	bool            dynamic = false;
+	bool            here    = true;
+};
 
 struct Shown {
 	uint64_t    reward = 0;
@@ -515,13 +531,37 @@ struct Shown {
 	bool        ready = false;
 };
 
+auto Words(const Listed& listed, const std::map<std::string, std::string, std::less<>>& itemNames) -> Shown {
+	const auto& reward = listed.reward;
+	Shown       row;
+	row.reward = reward.hash;
+	row.ready  = listed.state.ready;
+	row.name   = reward.target == kc::Target::TotalKills ? Text.Get("TotalKills") : reward.target == kc::Target::Deaths ? Text.Get("PlayerDeaths") : !listed.monster.empty() ? listed.monster : reward.id;
+	if (reward.difficulty == kc::AllDifficulties) row.name = Text.Get("AllDifficultiesTag", { row.name });
+	else if (!listed.here) row.name = Text.Get("DifficultyTag", { row.name, Text.Get(DifficultyKey(reward.difficulty)) });
+	if (listed.dynamic) {
+		row.items = Text.Get("TreasureDrop");
+	} else {
+		for (const auto& output : reward.outputs) {
+			if (!output.item.empty()) row.items += (row.items.empty() ? "" : ", ") + DescribeItem(output.item, itemNames);
+		}
+	}
+	row.progress = listed.state.claimed ? Text.Get("Claimed") : std::to_string(listed.state.have) + " / " + std::to_string(reward.required);
+	if (reward.repeatable) row.items = listed.claims != 0 ? Text.Get("RepeatableClaimed", { row.items, std::to_string(listed.claims) }) : Text.Get("Repeatable", { row.items });
+	return row;
+}
+
 void RefreshRewards() {
 	auto& v = *Rewards;
-	std::vector<Shown> rows;
-	std::string        status;
+	std::vector<Listed>                             listed;
+	std::map<std::string, std::string, std::less<>> itemNames;
+	std::string                                     message;
+	bool                                            none = false;
 	{
 		const std::scoped_lock guard(Lock);
-		status = Now.message;
+		message   = Now.message;
+		itemNames = Now.itemNames;
+		none      = Now.Rewards().rewards.empty();
 		const auto add = [&](const kc::Reward& reward, bool dynamic) {
 			const bool here = reward.difficulty == kc::AllDifficulties || reward.difficulty == Now.difficulty;
 			if (!here && !Prefs.otherClaimable) return;
@@ -531,30 +571,21 @@ void RefreshRewards() {
 			if (dynamic && (monster == nullptr || !Prefs.dynamic[static_cast<size_t>(monster->kind)])) return;
 			// There is a dynamic reward for every monster, so only those with a kill are listed.
 			if (dynamic && state.have == 0 && kc::Claims(Now.progress, reward) == 0) return;
-			const bool  done    = state.claimed || state.ready;
+			const bool done = state.claimed || state.ready;
 			if ((v.show == 1 && done) || (v.show == 2 && !done)) return;
-
-			Shown row;
-			row.reward = reward.hash;
-			row.name   = reward.target == kc::Target::TotalKills ? "Total kills" : reward.target == kc::Target::Deaths ? "Player deaths" : monster ? monster->name : reward.id;
-			if (reward.difficulty == kc::AllDifficulties) row.name += " (all difficulties)";
-			else if (!here) row.name += std::string(" (") + DifficultyName(reward.difficulty) + ")";
-			row.items    = dynamic ? "Treasure drop" : Describe(reward);
-			row.progress = state.claimed ? "Claimed" : std::to_string(state.have) + " / " + std::to_string(reward.required);
-			if (reward.repeatable) {
-				const auto claims = kc::Claims(Now.progress, reward);
-				row.items += "  -  repeatable" + (claims ? ", claimed " + std::to_string(claims) + " times" : std::string {});
-			}
-			row.ready = state.ready;
-			rows.push_back(std::move(row));
+			listed.push_back({ reward, monster ? monster->name : std::string {}, state, reward.repeatable ? kc::Claims(Now.progress, reward) : 0, dynamic, here });
 		};
 		for (const auto& reward : Now.Rewards().rewards) add(reward, false);
 		if (std::find(Prefs.dynamic.begin(), Prefs.dynamic.end(), true) != Prefs.dynamic.end()) {
 			for (const auto& reward : Now.dynamic) add(reward, true);
 		}
-		kc::SortRewards(rows, Prefs.rewardSort, Prefs.claimableFirst);
-		if (status.empty() && Now.Rewards().rewards.empty()) status = "There are no rewards. See the log.";
 	}
+
+	// The words come after the lock, because they ask D2RLoader.
+	std::vector<Shown> rows;
+	for (const auto& one : listed) rows.push_back(Words(one, itemNames));
+	kc::SortRewards(rows, Prefs.rewardSort, Prefs.claimableFirst);
+	const auto status = !message.empty() ? Text.Get(message) : none ? Text.Get("NoRewards") : std::string {};
 
 	v.chrome.scroll.SetContent(Gui, static_cast<int>(rows.size()), RewardRows);
 	v.status.Set(Gui, status);
@@ -613,9 +644,9 @@ void RewardFrame() {
 struct DynamicRow {
 	kc::Kind    kind;
 	const char* command;
-	const char* text;
+	const char* text; // string key
 };
-constexpr DynamicRow DynamicRows[] { { kc::Kind::Boss, "DynamicBoss", "Bosses (10)" }, { kc::Kind::SuperUnique, "DynamicSuperUnique", "Super Uniques (20)" }, { kc::Kind::Normal, "DynamicNormal", "Regular (100)" } };
+constexpr DynamicRow DynamicRows[] { { kc::Kind::Boss, "DynamicBoss", "Bosses" }, { kc::Kind::SuperUnique, "DynamicSuperUnique", "SuperUniques" }, { kc::Kind::Normal, "DynamicNormal", "Regular" } };
 
 // The controls at the right of a row, for a row at `y`.
 constexpr int  CheckX    = Right - 24 - ui::Checkbox::Size;
@@ -642,15 +673,15 @@ struct SettingsView {
 	Chrome        chrome { SettingsTab, 5, MonstersY, SettingRow };
 	ui::Placeable more { "MoreRewards", { Left, RewardMoreY, Width, MoreHeight } };
 
-	ui::Dropdown open { "OpenStyle", ListX, ListY(MonstersY + SettingHead), { "Default", "Keep State", "Current Location" }, ListWidth };
-	ui::Dropdown killSort { "KillSort", ListX, ListY(MonstersY + SettingHead + SettingRow), { "Default", "Keep State", "Name Asc", "Name Dsc", "Count Asc", "Count Dsc" }, ListWidth };
-	ui::Button   excluded { "EditExcluded", "Edit", EditAt(MonstersY + SettingHead + 2 * SettingRow), ui::SmallButton };
+	ui::Dropdown open { "OpenStyle", ListX, ListY(MonstersY + SettingHead), { Text.Ref("Default"), Text.Ref("KeepState"), Text.Ref("CurrentLocation") }, ListWidth };
+	ui::Dropdown killSort { "KillSort", ListX, ListY(MonstersY + SettingHead + SettingRow), { Text.Ref("Default"), Text.Ref("KeepState"), Text.Ref("NameAsc"), Text.Ref("NameDsc"), Text.Ref("CountAsc"), Text.Ref("CountDsc") }, ListWidth };
+	ui::Button   excluded { "EditExcluded", Text.Ref("Edit"), EditAt(MonstersY + SettingHead + 2 * SettingRow), ui::SmallButton };
 	ui::Checkbox rewards { "RewardsOn", CheckX, CheckY(RewardsY + SettingHead) };
-	ui::Dropdown rewardSort { "RewardSort", InMore(ListX), ListY(MoreRewardSort), { "Default", "Name Asc", "Name Dsc" }, ListWidth };
+	ui::Dropdown rewardSort { "RewardSort", InMore(ListX), ListY(MoreRewardSort), { Text.Ref("Default"), Text.Ref("NameAsc"), Text.Ref("NameDsc") }, ListWidth };
 	ui::Checkbox first { "ClaimFirst", InMore(CheckX), CheckY(MoreFirst) };
 	ui::Checkbox others { "Others", InMore(CheckX), CheckY(MoreOthers) };
 	std::array<ui::Checkbox, 3> dynamic { DynamicBox(0), DynamicBox(1), DynamicBox(2) }; // in the order of DynamicRows
-	ui::Button   noRepeat { "EditNoRepeat", "Edit", { InMore(EditAt(0).x), EditAt(MoreNoRepeat).y, 0.6F }, ui::SmallButton };
+	ui::Button   noRepeat { "EditNoRepeat", Text.Ref("Edit"), { InMore(EditAt(0).x), EditAt(MoreNoRepeat).y, 0.6F }, ui::SmallButton };
 };
 
 std::unique_ptr<SettingsView> Settings;
@@ -662,13 +693,13 @@ struct ExcludesView {
 	}
 
 	Chrome                  chrome { SettingsTab, 6, EditorY, EditorRows * EditorLine };
-	ui::Button              save { "SaveExcludes", "Save", { -ui::SmallButton.width - 20, ButtonY }, ui::SmallButton };
-	ui::Button              back { "Back", "Back", { 20, ButtonY }, ui::SmallButton };
+	ui::Button              save { "SaveExcludes", Text.Ref("Save"), { -ui::SmallButton.width - 20, ButtonY }, ui::SmallButton };
+	ui::Button              back { "Back", Text.Ref("Back"), { 20, ButtonY }, ui::SmallButton };
 	ui::Label               title { "ExcludeTitle" }, status { "ExcludeStatus" };
 	std::vector<ui::Label>  lines;
 	kc::Editor              editor { EditorColumns };
 	bool                    noRepeat = false; // which list
-	std::string             result;           // of the last save
+	std::string             result;           // string key for the result of the last save
 	D2RL::Input::TextSessionHandle session = D2RL::Input::InvalidTextSessionHandle;
 };
 
@@ -683,32 +714,32 @@ auto SettingsLayout() -> std::string {
 	v.chrome.Json(layout);
 
 	// A row is a card with its name. `left` and `top` are of the parent.
-	const auto row = [](std::vector<std::string>& to, const std::string& name, int left, int top, const char* text) {
+	const auto row = [](std::vector<std::string>& to, const std::string& name, int left, int top, const char* key) {
 		to.push_back(ui::Container(name + "Card", { left, top, Width, SettingCard }, Card(Width, SettingCard)));
-		to.push_back(ui::TextBox(name, { left + 28, top, Width - ListWidth - 80, SettingCard }, text));
+		to.push_back(ui::TextBox(name, { left + 28, top, Width - ListWidth - 80, SettingCard }, Text.Ref(key)));
 	};
 
 	std::vector<std::string> fixed;
-	fixed.push_back(ui::TextBox("MonstersHeading", { Left, MonstersY, Width, SettingHead }, "Monsters", Heading));
-	row(fixed, "OpenRow", Left, MonstersY + SettingHead, "Open Style");
-	row(fixed, "KillSortRow", Left, MonstersY + SettingHead + SettingRow, "Sort Order");
-	row(fixed, "ExcludedRow", Left, MonstersY + SettingHead + 2 * SettingRow, "Excluded Monsters");
-	fixed.push_back(ui::TextBox("RewardsHeading", { Left, RewardsY, Width, SettingHead }, "Rewards", Heading));
-	row(fixed, "EnableRow", Left, RewardsY + SettingHead, "Enable Rewards");
+	fixed.push_back(ui::TextBox("MonstersHeading", { Left, MonstersY, Width, SettingHead }, Text.Ref("TabMonsters"), Heading));
+	row(fixed, "OpenRow", Left, MonstersY + SettingHead, "OpenStyle");
+	row(fixed, "KillSortRow", Left, MonstersY + SettingHead + SettingRow, "SortOrder");
+	row(fixed, "ExcludedRow", Left, MonstersY + SettingHead + 2 * SettingRow, "ExcludedMonsters");
+	fixed.push_back(ui::TextBox("RewardsHeading", { Left, RewardsY, Width, SettingHead }, Text.Ref("TabRewards"), Heading));
+	row(fixed, "EnableRow", Left, RewardsY + SettingHead, "EnableRewards");
 	for (auto& element : fixed) layout.Add(std::move(element));
 	layout.Add(v.excluded.Json());
 	layout.Add(v.rewards.Json());
 
 	std::vector<std::string> more;
-	row(more, "RewardSortRow", 0, MoreRewardSort, "Sort Order");
-	row(more, "FirstRow", 0, MoreFirst, "Claimables at top");
-	row(more, "OthersRow", 0, MoreOthers, "Show other difficulties");
-	more.push_back(ui::TextBox("DynamicHeading", { 0, MoreHead, Width, SettingHead }, "Dynamic Repeatable", Heading));
+	row(more, "RewardSortRow", 0, MoreRewardSort, "SortOrder");
+	row(more, "FirstRow", 0, MoreFirst, "ClaimablesTop");
+	row(more, "OthersRow", 0, MoreOthers, "ShowOthers");
+	more.push_back(ui::TextBox("DynamicHeading", { 0, MoreHead, Width, SettingHead }, Text.Ref("DynamicHeading"), Heading));
 	for (int i = 0; i < 3; ++i) {
 		row(more, "DynamicRow" + std::to_string(i), 0, MoreDynamic + i * SettingRow, DynamicRows[i].text);
 		more.push_back(v.dynamic[static_cast<size_t>(i)].Json());
 	}
-	row(more, "NoRepeatRow", 0, MoreNoRepeat, "No Repeatable Reward");
+	row(more, "NoRepeatRow", 0, MoreNoRepeat, "NoRepeatableReward");
 	more.push_back(v.noRepeat.Json());
 	more.push_back(v.first.Json());
 	more.push_back(v.others.Json());
@@ -817,7 +848,7 @@ auto ExcludesLayout() -> std::string {
 	ui::PanelLayout layout("shimizoki-kill-counter/Excludes", "Close", Frame);
 	v.chrome.Json(layout);
 	layout.Add(ui::TextBox("ExcludeTitle", { Left, Frame.y + 244, Width, 50 }, "", Heading));
-	layout.Add(ui::TextBox("ExcludeHint", { Left, Frame.y + 296, Width, 44 }, "Ids, super unique names, shown names or row numbers, divided by commas.", Small));
+	layout.Add(ui::TextBox("ExcludeHint", { Left, Frame.y + 296, Width, 44 }, Text.Ref("ExcludeHint"), Small));
 	layout.Add(ui::Element("RectangleWidget", "EditorBack", ui::Fields(ui::Box { Left, EditorY - 8, ListRight - Left, EditorRows * EditorLine + 16 }).Raw("color", "[0.03,0.03,0.03,0.85]")));
 	for (int i = 0; i < EditorRows; ++i) layout.Add(ui::TextBox("Line" + std::to_string(i), { Left + 20, EditorY + i * EditorLine, EditorWidth, EditorLine }, "", Small));
 	layout.Add(v.chrome.scroll.Json());
@@ -831,7 +862,7 @@ void RefreshExcludes() {
 	auto& v = *Excludes;
 	v.chrome.scroll.SetContent(Gui, static_cast<int>(v.editor.Lines()), EditorRows);
 	for (int i = 0; i < EditorRows; ++i) v.lines[static_cast<size_t>(i)].Set(Gui, v.editor.Line(static_cast<size_t>(v.chrome.scroll.First() + i)));
-	v.status.Set(Gui, v.session == D2RL::Input::InvalidTextSessionHandle ? "Click the text to type." : v.result);
+	v.status.Set(Gui, v.session == D2RL::Input::InvalidTextSessionHandle ? Text.Get("ClickToType") : v.result.empty() ? std::string {} : Text.Get(v.result));
 }
 
 // Scrolls to the line of the cursor.
@@ -901,7 +932,7 @@ void BindExcludes(ui::WidgetHandle panel) {
 	v.chrome.scroll.Reset();
 	v.save.SetEnabled(Gui, true);
 	v.back.SetEnabled(Gui, true);
-	v.title.Set(Gui, v.noRepeat ? "No Repeatable Reward" : "Excluded Monsters");
+	v.title.Set(Gui, Text.Get(v.noRepeat ? "NoRepeatableReward" : "ExcludedMonsters"));
 	StartTyping();
 	RefreshExcludes();
 }
@@ -933,7 +964,7 @@ void SaveExcludes(const D2RL::PluginContext* context) {
 	const auto names = kc::ParseNames(v.editor.Text());
 	const bool saved = SaveSettings(context, [&](kc::Settings& settings) { (v.noRepeat ? settings.noRepeat : settings.excluded) = names; });
 	if (saved && app::Rebuild != nullptr) app::Rebuild(context);
-	v.result = saved ? "Saved." : "Not saved. See the log.";
+	v.result = saved ? "Saved" : "NotSaved";
 }
 
 // Keeps the view for the next time.
