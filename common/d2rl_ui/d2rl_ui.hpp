@@ -34,6 +34,7 @@
 #include "scroll_area.hpp"
 #include "scroll_bar.hpp"
 #include "scroll_input.hpp"
+#include "shell.hpp"
 #include "slider.hpp"
 #include "sort_arrows.hpp"
 #include "tab_list.hpp"

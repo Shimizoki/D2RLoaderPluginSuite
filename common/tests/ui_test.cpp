@@ -1,6 +1,7 @@
 // Tests d2rl_ui with a fake widget service. The fake records what a control asks D2R to do.
 #include <d2rl_ui/d2rl_ui.hpp>
 #include <d2rl_ui/game_art.hpp>
+#include <d2rl_ui/shell_model.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -15,6 +16,48 @@ using D2RL::PluginContext;
 using D2RL::Widgets::Rect;
 using D2RL::Widgets::Result;
 using D2RL::Widgets::WidgetHandle;
+
+// The places of the panel shell are the ones of design/panel-shell/2-layout.md.
+namespace places {
+
+namespace shell = d2rl_ui::shell;
+constexpr auto Same(const ui::Box& a, const ui::Box& b) -> bool { return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height; }
+// From the top left of the window.
+constexpr auto In(const shell::Places& p, int x, int y, int width, int height) -> ui::Box { return { p.frame.x + x, p.frame.y + y, width, height }; }
+
+constexpr auto Picture = shell::PlacesOf(shell::Side(), true);
+static_assert(Same(Picture.frame, { -581, -874, 1162, 1507 }));
+static_assert(Same(Picture.title, In(Picture, 91, 64, 972, 71)));
+static_assert(Same(Picture.tabRow, In(Picture, 148, 201, 865, 66)));
+static_assert(Same(Picture.border, In(Picture, 150, 266, 862, 1112)));
+static_assert(Same(Picture.body, In(Picture, 170, 286, 822, 1072)));
+
+constexpr auto Built = shell::PlacesOf(shell::Side(1420), true);
+static_assert(Same(Built.frame, { -581, -830, 1162, 1420 }));
+static_assert(Same(Built.border, In(Built, 150, 215, 862, 1112)));
+static_assert(Same(Built.body, In(Built, 170, 235, 822, 1072)));
+// A low one has a lower border.
+static_assert(shell::PlacesOf(shell::Side(1130), true).border.height == 1130 - 215 - 88);
+// Without tabs the body starts below the stone edge of the pane.
+constexpr auto Bare = shell::PlacesOf(shell::Side(1130), false);
+static_assert(Same(Bare.body, In(Bare, 170, 169, 822, 853)));
+
+constexpr auto Plain = shell::PlacesOf(shell::Dialog(1805, 747), false);
+static_assert(Same(Plain.frame, { -903, -373, 1805, 747 }));
+static_assert(Same(Plain.title, In(Plain, 150, 33, 1505, 64)));
+static_assert(Same(Plain.body, In(Plain, 86, 113, 1633, 581)));
+static_assert(Plain.tabRow.width == 0 && Plain.border.width == 0);
+
+constexpr auto Tabbed = shell::PlacesOf(shell::Dialog(1500, 1500, -80), true);
+static_assert(Same(Tabbed.frame, { -750, -830, 1500, 1500 }));
+static_assert(Same(Tabbed.tabRow, In(Tabbed, 75, 134, 1350, 66)));
+static_assert(Same(Tabbed.border, In(Tabbed, 75, 224, 1350, 1201)));
+static_assert(Same(Tabbed.body, In(Tabbed, 95, 244, 1310, 1161)));
+
+constexpr auto Own = shell::PlacesOf(shell::Dialog(1000, 600), false, shell::Padding { 10, 20, 30, 40 });
+static_assert(Same(Own.body, In(Own, 10, 20, 960, 540)));
+
+}
 
 static int failures = 0;
 #define CHECK(condition) \
@@ -607,18 +650,19 @@ static void Forms(D2RL::WidgetService service) {
 	(void)Taken();
 	page.Bind(gui, 1);
 	auto got = Taken();
-	// The slider is hidden, so the select is where it would be.
-	CHECK(has(got, "rect F_ExtraRow 10100,400") && has(got, "rect F_PickRow 100,400") && has(got, "rect F_EditRow 100,500"));
+	// The slider is hidden, so the select is where it would be. The head of the first title starts 32 above the form, so
+	// that its letters are at the top of the box.
+	CHECK(has(got, "rect F_ExtraRow 10100,368") && has(got, "rect F_PickRow 100,368") && has(got, "rect F_EditRow 100,468"));
 	CHECK(has(got, "rect F_Section1") == false);
 	CHECK(has(got, "show F_PickLabel") && has(got, "hide F_PickLabelOff") && selection == 1);
 	CHECK(has(got, "hide F_PickShade") && !has(got, "show F_PickShade"));
-	CHECK(page.Height() == 100 * 4 + 24 + 90);
+	CHECK(page.Height() == 100 * 4 + 24 + 90 - 32);
 
 	// Showing a row moves the ones below it.
 	extra = true;
 	page.Refresh(gui);
 	got = Taken();
-	CHECK(has(got, "rect F_ExtraRow 100,400") && has(got, "rect F_PickRow 100,509"));
+	CHECK(has(got, "rect F_ExtraRow 100,368") && has(got, "rect F_PickRow 100,477"));
 	CHECK(has(got, "text F_Extra" "Text 20"));
 
 	CHECK(page.OnCommand(gui, "F_ExtraUp") && value == 21);
@@ -661,19 +705,19 @@ static void Forms(D2RL::WidgetService service) {
 			    .ValueWidth(300),
 			form::Select("Late", "Late", {}, { [] { return 0; }, [](int) {} }),
 		}),
-	}, { 70, 60, 16 } };
+	}, { 70, 16 } };
 	low.SetItems("Late", { "later" });
 	CHECK(low.Json().find("later") != std::string::npos);
 	handles.clear();
 	(void)Taken();
 	low.Bind(gui, 1);
 	got = Taken();
-	CHECK(has(got, "rect G_NoteRow 0,60") && has(got, "text G_NoteLabel max 10"));
+	CHECK(has(got, "rect G_NoteRow 0,68") && has(got, "text G_NoteLabel max 10"));
 	top = 20;
 	value = 0;
 	low.Refresh(gui);
 	CHECK(low.OnCommand(gui, "G_LevelUp") && value == 2);
-	CHECK(low.Height() == 60 + 44 + 109 + 70);
+	CHECK(low.Height() == 100 + 44 + 109 + 70 - 32);
 }
 
 static void ListMath() {

@@ -34,33 +34,28 @@ constexpr char Path[] = "data/global/ui/layouts/shimizoki-drop-tweaks/DropTweaks
 // D2RLoader refuses the panel if these do not have the plugin ID.
 static_assert(std::string_view(Name) == "shimizoki-drop-tweaks/DropTweaks" && std::string_view(Name).starts_with(app::PluginId) && std::string_view(Path).substr(std::string_view("data/global/ui/layouts/").size()).starts_with(app::PluginId));
 
-constexpr ui::Box Frame { -581, -874, 1'162, 1'507 };
-constexpr int     InnerWidth = 815;
-
-// Everything below the tabs. The positions in a page are relative to this.
-constexpr ui::Box PageBox { Frame.x + 175, Frame.y + 290, InnerWidth, 1'070 };
-constexpr int     ButtonsY = 950;
-constexpr int     StatusY  = 885;
+constexpr auto WindowSpec = ui::shell::Side();
+constexpr auto PageBox    = ui::shell::PlacesOf(WindowSpec, true).body; // the positions in a page are relative to this
+constexpr int  InnerWidth = PageBox.width;
+constexpr int     ButtonsY = PageBox.height - ui::SmallButton.height; // at the bottom of the body
+constexpr int     StatusY  = ButtonsY - 65;
 
 constexpr ui::TextStyle Section { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" };
 constexpr ui::TextStyle Small { "$FontColorWhite", "$SmallFontSize", "left" };
 constexpr ui::TextStyle SmallCenter { "$FontColorWhite", "$SmallFontSize", "center" };
 
-ui::CloseButton Close { "Close", { Frame.x + Frame.width - 87, Frame.y + 9 } };
+ui::PanelShell  Shell { Name, WindowSpec, { .title = app::Text.Ref("Title"), .tabs = true } };
 ui::Label       Status { "Status" };
 ui::Mouse       Mouse;
 
 enum class Page { Drops, Rarity, Declutter, Log };
 bool Unsaved = false;
 
-// The tabs, in the order of Page. They share the width inside of the gold border that the waypoint art has.
-constexpr int     TabY = Frame.y + 201;
-constexpr ui::Box TabBorder { Frame.x + 150, TabY + ui::TabArt::Height - 1, 862, 1'112 }; // the painted one
+// The tabs, in the order of Page.
 constexpr std::array<const char*, 4> TabKeys { "TabDrops", "TabRarity", "TabDeclutter", "TabLog" };
-ui::TabList       Tabs { "Tabs", { app::Text.Ref(TabKeys[0]), app::Text.Ref(TabKeys[1]), app::Text.Ref(TabKeys[2]), app::Text.Ref(TabKeys[3]) }, Frame.x + 148, TabY, 865 };
-ui::TabSprites    TabPictures;
-ui::BorderSprites Borders;
-ui::Bumpers       Shoulders; // of a controller
+ui::TabList    Tabs { "Tabs", { app::Text.Ref(TabKeys[0]), app::Text.Ref(TabKeys[1]), app::Text.Ref(TabKeys[2]), app::Text.Ref(TabKeys[3]) }, Shell.TabRow().x, Shell.TabRow().y, Shell.TabRow().width };
+ui::TabSprites TabPictures;
+ui::Bumpers    Shoulders; // of a controller
 
 // Changes the settings. They are written to the file when the mouse button is up.
 template <class Change> void Edit(Change change) {
@@ -124,7 +119,7 @@ form::Form Odds { "Odds", { 0, 0, InnerWidth, StatusY }, {
     form::Section("Rarity", { OddsRow(rarity::Unique, "Unique"), OddsRow(rarity::Set, "Set"), OddsRow(rarity::Rare, "Rare"), OddsRow(rarity::Magic, "Magic") }),
     form::Section("Quality", { OddsRow(rarity::Superior, "Superior"), OddsRow(rarity::Broken, "Broken") }),
     form::Section("EtherealSockets", { OddsRow(rarity::Ethereal, "Ethereal"), OddsRow(rarity::Sockets, "Sockets") }),
-}, { 70, 60, 16 } };
+}, { 70, 16 } };
 ui::Button ResetOdds { "ResetOdds", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
 
 // Page 3: the declutter list. It can have any length. The rows are a window on it.
@@ -197,13 +192,8 @@ bool ListOpen = false; // the list of the dropdown is over the rows, so they tak
 auto Shown() -> Page { return static_cast<Page>(Tabs.Chosen().value_or(0)); }
 
 auto BuildLayout() -> std::string {
-	ui::PanelLayout layout(Name, "Close", Frame);
-	layout.Add(ui::WheelSurface(Frame));
-	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
-	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
-	layout.Add(Close.Json());
-
-	layout.Add(Tabs.Json(TabPictures, { Borders.Image(ui::BorderStyle::Gold, "TabBorder", TabBorder) }));
+	ui::PanelLayout layout = Shell.Layout();
+	layout.Add(Tabs.Json(TabPictures, Shell.Border()));
 
 	for (form::Form* form : { &Drops, &Odds, &Log }) form->Localize(app::Text);
 	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Drops), { Drops.Json(), Reset.Json() }));
@@ -273,10 +263,9 @@ void Refresh() {
 }
 
 void Bind(ui::WidgetHandle panel) {
-	Close.Bind(Gui, panel);
+	Shell.Bind(Gui, panel);
 	Status.Bind(Gui, panel);
 	(void)TabPictures.Make(); // only if it did not happen at startup
-	(void)Borders.Make();
 	Tabs.Bind(Gui, panel); // and the pages
 	// The row sets its labels itself, and that does not resolve a key.
 	for (size_t i = 0; i < TabKeys.size(); ++i) Tabs.SetText(Gui, i, app::Text.Get(TabKeys[i]));
@@ -317,6 +306,7 @@ void SaveChanges() {
 void OnClosed() {
 	Add.Closed(Gui);
 	Clutter.Closed();
+	Shell.Closed();
 	SaveChanges();
 }
 
@@ -459,14 +449,13 @@ ui::PanelGroup Group {
 
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
 	Scrolling.Add(Clutter);
+	Shell.Load(Gui.context, resources, app::PluginId, Scrolling);
 	if (!Scrolling.Listen(Gui.context, input, Gui.widgets)) Gui.context->LogInfo("This D2RLoader cannot scroll the declutter list with the mouse wheel.");
 	for (auto* page : { &Drops, &Odds, &Log }) page->Load(Gui.context, resources, app::PluginId);
 	Tabs.SetPanel(PageBox);
 	Tabs.AddSprites(TabPictures);
-	Borders.Add(ui::BorderStyle::Gold, TabBorder);
-	// Without these the tabs have no art, and Load() logs why.
+	// Without this the tabs have no art, and Load() logs why.
 	(void)TabPictures.Load(Gui.context, resources, app::PluginId);
-	(void)Borders.Load(Gui.context, resources, app::PluginId);
 	const bool listening = Shoulders.Listen(Gui.context, input, [](int direction) {
 		if (!Group.IsOpen(0) || !Tabs.Step(Gui, direction)) return false;
 		Mouse.Reset();

@@ -100,9 +100,10 @@ struct Words {
 };
 
 // The heights of a form. The defaults are those of the Options menu; lower them for a panel with many rows.
+// The head of a section is not one of them: its title is centered in it, so another height moves the title
+// against its divider, and headings no longer match between forms.
 struct Metrics {
 	int row  = theme::Row;
-	int head = theme::SectionHead;
 	int gap  = theme::SectionGap; // between sections
 };
 

@@ -20,6 +20,7 @@ add_library(d2rl_ui STATIC
 	scroll_area.cpp
 	scroll_bar.cpp
 	scroll_input.cpp
+	shell.cpp
 	settings_menu.cpp
 	slider.cpp
 	sort_arrows.cpp

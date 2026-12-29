@@ -37,21 +37,23 @@ panel, and each of the two frames can have a border.
 | Mouse wheel scrolling | KillCounter | own input listener, `ScrollBar` has no wheel | done: `List`, `ScrollInput` |
 | Sortable column header | KillCounter | text placed next to `SortArrows` over a `List` | open |
 | Table with a header | TZTweaks (zones) | rows and header built by hand in a `List` | open |
-| Window chrome (window, title, close, tabs) | KillCounter | own `Chrome` struct | open |
+| Window chrome (window, title, close, tabs) | every panel | `PanelShell` | done |
 | Row remove button | DropTweaks | raw button, close to `CloseButton` with a tooltip and sound | open |
 | Panel background from the waypoint art | DropTweaks, RepositionPOI | plain image | open |
 | Section heading | DropTweaks | text box with a local style | open |
 | Status icon that is shown and hidden | TZTweaks (active zone) | image and `setWidgetVisible` | open |
 | Swappable image, movable container, changing text | SpriteTest | raw widget calls | open |
 
-## Panel content box
+## Panel shell
 
-A shared frame component: the panel, its padding and the box inside it, with default paddings for every plugin. Use it
-in `Tabs` pages, but do not tie it to them.
+One component for the window around a panel: frame, title, close and back, wheel, tabs and the content box with default
+paddings. Every plugin panel uses it, and the layout is accepted in game: [design/panel-shell](design/panel-shell/3-implementation.md). It takes in the panel
+content box and the window chrome.
 
-- Today each plugin sets its content and list widths by hand, so paddings drift apart.
-- It can add the `WheelSurface` itself. A panel without a list (ExperienceTweaks, TZTweaks settings, KillCounter
-  settings) still lets the wheel through to the game: cover those too.
+- Tune single panels on the screen with `padding`, where the default looks wrong.
+- The game lets the wheel through only over a closed dropdown. The shell stops it for every panel.
+- Test with a controller: focus order and the default widget of each panel.
+- Later: a footer in the shell, for a row of buttons at the bottom (TZ Tweaks settings has three).
 
 ## Scroll list
 

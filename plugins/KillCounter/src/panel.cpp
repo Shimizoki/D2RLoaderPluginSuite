@@ -6,7 +6,6 @@
 
 #include <d2rl_ui/d2rl_ui.hpp>
 #include <d2rl_ui/form.hpp>
-#include <d2rl_ui/window.hpp>
 
 #include <algorithm>
 #include <cstring>
@@ -28,19 +27,16 @@ using app::Lock;
 using app::Now;
 using app::Text;
 
-constexpr ui::Box               Frame { -750, -830, 1'500, 1'500 };
-constexpr const ui::FrameStyle& Style = ui::frames::ModalXlOneSlot;
-constexpr int                   Left  = Frame.x + 110;
-constexpr int                   Width = Frame.width - 220;
-constexpr int                   Right = Left + Width;
+constexpr auto    WindowSpec = ui::shell::Dialog(1'500, 1'500, -80);
+constexpr auto    Places     = ui::shell::PlacesOf(WindowSpec, true);
+constexpr ui::Box Frame      = Places.frame;
+constexpr ui::Box Content    = Places.body; // below the tabs, inside the box
+constexpr int     Left       = Content.x;
+constexpr int     Width      = Content.width;
+constexpr int     Right      = Left + Width;
 
-// The tabs stand on the box that has the content of the view, and share its width. Their last row is its top edge.
-constexpr ui::Box Content { Frame.x + 70, Frame.y + 224, Frame.width - 140, 1'208 };
-constexpr int     TabHeight  = 91;
-constexpr int     TabY       = Content.y - (TabHeight - 1);
-constexpr size_t  RewardsTab = 1, SettingsTab = 2; // the monsters are tab 0
-
-constexpr const char* ContentEdge = "[0.36,0.30,0.19,0.9]";
+constexpr int    TabHeight  = 91;
+constexpr size_t RewardsTab = 1, SettingsTab = 2; // the monsters are tab 0
 
 constexpr int ListRight   = Right - ui::scroll::Width - ui::List::Gutter; // the rows of a list end here
 constexpr int MonsterRows = 15;
@@ -59,8 +55,8 @@ constexpr int ZoneX     = Left + TypeWidth + ActWidth + 2 * Gap;
 constexpr int ZoneWidth = Right - ZoneX;
 constexpr int ColumnY   = Frame.y + 495;
 
-constexpr int MonstersY  = Frame.y + 244; // the top of the settings
-constexpr int ButtonY    = Frame.y + 1'310; // the buttons at the bottom of the excludes
+constexpr int MonstersY  = Content.y; // the top of the settings
+constexpr int ButtonY    = Content.y + Content.height - ui::SmallButton.height; // the buttons at the bottom of the excludes
 
 // The text of the excludes.
 constexpr int    EditorRows    = 19;
@@ -74,17 +70,6 @@ constexpr ui::TextStyle Heading { "$FontColorGoldYellow", "$MediumFontSize", "le
 constexpr ui::TextStyle Number { "$FontColorLightGold", "$MediumFontSize", "right" };
 constexpr ui::TextStyle Small { "$FontColorWhite", "$SmallFontSize", "left" };
 constexpr ui::TextStyle Centered { "$FontColorWhite", "$SmallFontSize", "center" };
-
-// A dark box with a thin edge. The top edge comes with the tabs, to be over the ones that are not chosen.
-auto ContentTop() -> std::string { return ui::Element("RectangleWidget", "ContentTop", ui::Fields(ui::Box { Content.x, Content.y, Content.width, 3 }).Raw("color", ContentEdge)); }
-
-void ContentBox(ui::PanelLayout& layout) {
-	const auto box = [&](const std::string& name, const ui::Box& at, const char* color) { layout.Add(ui::Element("RectangleWidget", name, ui::Fields(at).Raw("color", color))); };
-	box("ContentBack", Content, "[0.02,0.02,0.02,0.6]");
-	box("ContentBottom", { Content.x, Content.y + Content.height - 3, Content.width, 3 }, ContentEdge);
-	box("ContentLeft", { Content.x, Content.y, 3, Content.height }, ContentEdge);
-	box("ContentRight", { Content.x + Content.width - 3, Content.y, 3, Content.height }, ContentEdge);
-}
 
 kc::Prefs Prefs; // UI thread only
 bool      PrefsRead = false;
@@ -132,30 +117,26 @@ auto RewardsOn() -> bool {
 ui::TabSprites TabPictures;
 ui::Bumpers    Shoulders; // of a controller
 
-// The same window and controls for all views. The widgets belong to one view each.
+// The same window and tabs for all views. The widgets belong to one view each.
 struct Chrome {
 	// `tab` is the one of this view, which stays chosen.
-	Chrome(size_t tab, uint32_t seed)
-	    : window("Frame", Frame, Style, seed), close("Close", ui::SlotButton(Frame, Style, Frame.width - Style.mount.x)), own(tab) {
+	Chrome(const char* name, size_t tab, uint32_t seed)
+	    : shell(name, WindowSpec, { .title = Text.Ref("Title"), .tabs = true, .seed = seed }), own(tab) {
 		tabs.Choose({}, own);
 	}
 
 	// The layout takes the references. Text that the code sets on a tab does not, so Bind sets the words.
 	static constexpr const char* TabKeys[] { "TabMonsters", "TabRewards", "TabSettings" };
 
-	// The window, the title and the tabs. The controls of the view go on top.
-	void Json(ui::PanelLayout& layout) const {
-		layout.Add(ui::WheelSurface(Frame));
-		layout.Add(window.Json());
-		layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, Text.Ref("Title"), ui::TitleStyle));
-		layout.Add(close.Json());
-		ContentBox(layout);
-		layout.Add(tabs.Json(TabPictures, { ContentTop() }));
+	// The window and the tabs. The controls of the view go on top.
+	auto Layout() const -> ui::PanelLayout {
+		ui::PanelLayout layout = shell.Layout();
+		layout.Add(tabs.Json(TabPictures, shell.Border()));
+		return layout;
 	}
 
 	void Bind(ui::WidgetHandle panel) {
-		window.Bind(Gui, panel);
-		close.Bind(Gui, panel);
+		shell.Bind(Gui, panel);
 		(void)TabPictures.Make(); // only if it did not happen at startup
 		tabs.Bind(Gui, panel);
 		for (size_t i = 0; i < std::size(TabKeys); ++i) tabs.SetText(Gui, i, Text.Get(TabKeys[i]));
@@ -184,11 +165,10 @@ struct Chrome {
 		return next;
 	}
 
-	ui::WindowImage window;
-	ui::CloseButton close;
-	size_t          own;
-	ui::TabList     tabs { "Tabs", { Text.Ref("TabMonsters"), Text.Ref("TabRewards"), Text.Ref("TabSettings") }, Content.x, TabY, Content.width, TabHeight };
-	ui::Mouse       mouse;
+	ui::PanelShell shell;
+	size_t         own;
+	ui::TabList    tabs { "Tabs", { Text.Ref("TabMonsters"), Text.Ref("TabRewards"), Text.Ref("TabSettings") }, shell.TabRow().x, shell.TabRow().y, shell.TabRow().width, TabHeight };
+	ui::Mouse      mouse;
 };
 
 // ------------------------------------------------------------ monsters
@@ -208,7 +188,7 @@ struct ZoneList {
 };
 
 struct MonsterView {
-	Chrome                   chrome { 0, 3 };
+	Chrome                   chrome { "shimizoki-kill-counter/Monsters", 0, 3 };
 	ui::List                 list { "List", { Left, MonsterRowY, Width, MonsterRows * MonsterRow }, { .rowHeight = MonsterRow, .gap = 0, .wheelRows = 3 } };
 	std::vector<kc::Row>     rows; // all of them; the list shows some
 	ui::Label                noRows { "NoRows" };
@@ -250,7 +230,7 @@ struct RewardLine {
 };
 
 struct RewardView {
-	Chrome                  chrome { RewardsTab, 4 };
+	Chrome                  chrome { "shimizoki-kill-counter/Rewards", RewardsTab, 4 };
 	ui::List                list { "List", { Left, RewardRowY + 4, Width, RewardRows * RewardRow - 8 }, { .rowHeight = RewardRow - 8, .gap = 8, .wheelRows = 1 } };
 	ui::Dropdown            filter { "Filter", -240, Frame.y + 260, { Text.Ref("FilterAll"), Text.Ref("FilterIncomplete"), Text.Ref("FilterComplete") }, 480 };
 	std::vector<RewardLine> lines;
@@ -267,7 +247,6 @@ std::unique_ptr<MonsterView>     Monsters;
 std::unique_ptr<RewardView>      Rewards;
 std::unique_ptr<ui::PanelGroup>  Group;
 ui::ScrollInput                  Scrolling; // the mouse wheel and a controller, for the lists
-ui::WheelBlock                   SettingsWheel; // the settings view has no list
 
 auto MonsterLayout() -> std::string {
 	auto& v = *Monsters;
@@ -282,8 +261,7 @@ auto MonsterLayout() -> std::string {
 		zone.list.SetItems(std::move(items));
 	}
 
-	ui::PanelLayout layout("shimizoki-kill-counter/Monsters", "Close", Frame);
-	v.chrome.Json(layout);
+	ui::PanelLayout layout = v.chrome.Layout();
 
 	const auto pair = [&](const char* name, const char* value, int x, int y) {
 		layout.Add(ui::TextBox(name, { x, y, 420, 40 }, "", Heading));
@@ -484,8 +462,7 @@ auto MonsterCommand(std::string_view command) -> bool {
 
 auto RewardLayout() -> std::string {
 	auto& v = *Rewards;
-	ui::PanelLayout layout("shimizoki-kill-counter/Rewards", "Close", Frame);
-	v.chrome.Json(layout);
+	ui::PanelLayout layout = v.chrome.Layout();
 	layout.Add(v.list.Json([](int slot, const ui::Box& row) -> std::vector<std::string> {
 		const auto& line  = Rewards->lines[static_cast<size_t>(slot)];
 		auto        parts = Card(row.width, row.height);
@@ -680,12 +657,12 @@ auto Dynamic(const char* row, const char* text, kc::Kind kind) -> form::Node {
 void SetRewards(bool on);
 
 // The rows are a little low, so that all of them fit.
-constexpr form::Metrics Low { 80, 56, 8 };
+constexpr form::Metrics Low { 76, 8 };
 
 struct SettingsView {
-	Chrome     chrome { SettingsTab, 5 };
+	Chrome     chrome { "shimizoki-kill-counter/Settings", SettingsTab, 5 };
 	ui::Mouse  mouse;
-	form::Form page { "Kc", { Left, MonstersY, Width, Content.y + Content.height - MonstersY }, {
+	form::Form page { "Kc", { Left, MonstersY, Width, Content.height }, {
 	    form::Section("TabMonsters", {
 	        form::Select("OpenStyle", "OpenStyle", { "Default", "KeepState", "CurrentLocation" }, Choice("OpenStyle", &kc::Prefs::open)),
 	        form::Select("KillSort", "SortOrder", { "Default", "KeepState", "NameAsc", "NameDsc", "CountAsc", "CountDsc" }, Choice("KillSort", &kc::Prefs::killSort)),
@@ -714,7 +691,7 @@ struct ExcludesView {
 		for (int i = 0; i < EditorRows; ++i) lines.emplace_back("Line" + std::to_string(i));
 	}
 
-	Chrome                  chrome { SettingsTab, 6 };
+	Chrome                  chrome { "shimizoki-kill-counter/Excludes", SettingsTab, 6 };
 	// The text is a list of its lines.
 	ui::List                list { "List", { Left, EditorY, Width, EditorRows * EditorLine }, { .rowHeight = EditorLine, .gap = 0, .wheelRows = 1 } };
 	ui::Button              save { "SaveExcludes", Text.Ref("Save"), { -ui::SmallButton.width - 20, ButtonY }, ui::SmallButton };
@@ -734,8 +711,7 @@ constexpr size_t ExcludesIndex = 3;
 
 auto SettingsLayout() -> std::string {
 	auto&           v = *Settings;
-	ui::PanelLayout layout("shimizoki-kill-counter/Settings", "Close", Frame);
-	v.chrome.Json(layout);
+	ui::PanelLayout layout = v.chrome.Layout();
 	v.page.Localize(Text);
 	layout.Add(v.page.Json());
 	return layout.Json();
@@ -748,7 +724,6 @@ void RefreshSettings() {
 }
 
 void BindSettings(ui::WidgetHandle panel) {
-	SettingsWheel.Bind(Gui, panel);
 	auto& v = *Settings;
 	ReadPrefs();
 	v.chrome.Bind(panel);
@@ -807,8 +782,7 @@ void SettingChanged(std::string_view row) {
 
 auto ExcludesLayout() -> std::string {
 	auto&           v = *Excludes;
-	ui::PanelLayout layout("shimizoki-kill-counter/Excludes", "Close", Frame);
-	v.chrome.Json(layout);
+	ui::PanelLayout layout = v.chrome.Layout();
 	layout.Add(ui::TextBox("ExcludeTitle", { Left, Frame.y + 244, Width, 50 }, "", Heading));
 	layout.Add(ui::TextBox("ExcludeHint", { Left, Frame.y + 296, Width, 44 }, Text.Ref("ExcludeHint"), Small));
 	layout.Add(ui::Element("RectangleWidget", "EditorBack", ui::Fields(ui::Box { Left, EditorY - 8, ListRight - Left, EditorRows * EditorLine + 16 }).Raw("color", "[0.03,0.03,0.03,0.85]")));
@@ -962,9 +936,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	(void)TabPictures.Load(context, resources, app::PluginId); // without it the tabs have no art, and it logs why
 	Excludes = std::make_unique<ExcludesView>();
 	Excludes->chrome.tabs.AddSprites(TabPictures); // all views have tabs of the same sizes
-	(void)Excludes->chrome.window.Load(context, resources, app::PluginId);
 	Monsters = std::make_unique<MonsterView>();
-	(void)Monsters->chrome.window.Load(context, resources, app::PluginId);
 
 	std::vector<ui::PanelView> views { {
 		.id      = "Monsters",
@@ -976,6 +948,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 		.frame   = MonsterFrame,
 		.closed =
 		    [] {
+			    Monsters->chrome.shell.Closed();
 			    Monsters->list.Closed();
 			    CurrentZones().list.Closed(Gui);
 			    KeepView();
@@ -984,7 +957,6 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	} };
 	{ // also without rewards, so the views keep their places
 		Rewards = std::make_unique<RewardView>();
-		(void)Rewards->chrome.window.Load(context, resources, app::PluginId);
 		views.push_back({
 		    .id      = "Rewards",
 		    .name    = "shimizoki-kill-counter/Rewards",
@@ -993,11 +965,14 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 		    .bind    = [](ui::WidgetHandle panel, bool) { BindRewards(panel); },
 		    .refresh = RefreshRewards,
 		    .frame   = RewardFrame,
-		    .closed  = [] { Rewards->list.Closed(); },
+		    .closed  =
+		        [] {
+			        Rewards->chrome.shell.Closed();
+			        Rewards->list.Closed();
+		        },
 		});
 	}
 	Settings = std::make_unique<SettingsView>();
-	(void)Settings->chrome.window.Load(context, resources, app::PluginId);
 	Settings->page.Load(context, resources, app::PluginId);
 	views.push_back({
 	    .id      = "Settings",
@@ -1008,7 +983,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	    .refresh = RefreshSettings,
 	    .frame   = SettingsFrame,
 	    .closed  = [] {
-		    SettingsWheel.Closed();
+		    Settings->chrome.shell.Closed();
 		    Settings->page.Closed(Gui);
 	    },
 	});
@@ -1021,12 +996,13 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	    .refresh   = RefreshExcludes,
 	    .frame     = ExcludesFrame,
 	    .closed    = [] {
+		    Excludes->chrome.shell.Closed();
 		    Excludes->list.Closed();
 		    StopTyping();
 	    },
 	});
 	for (ui::List* list : { &Monsters->list, &Rewards->list, &Excludes->list }) Scrolling.Add(*list);
-	Scrolling.Add(SettingsWheel);
+	for (Chrome* chrome : { &Monsters->chrome, &Rewards->chrome, &Settings->chrome, &Excludes->chrome }) chrome->shell.Load(context, resources, app::PluginId, Scrolling);
 	if (!Scrolling.Listen(context, app::Input, Gui.widgets)) context->LogWarn("Could not use the mouse wheel. Scroll the lists with the scrollbar.");
 	// Nothing needs Apply.
 	Group = std::make_unique<ui::PanelGroup>(std::move(views), ui::PanelChanges { .has = [](bool) { return false; }, .apply = [] {}, .discard = [](bool) {}, .ask = [](bool) {} }, app::Dirty);

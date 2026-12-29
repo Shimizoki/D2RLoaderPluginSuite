@@ -4,7 +4,6 @@
 #include "zones.hpp"
 
 #include <d2rl_ui/d2rl_ui.hpp>
-#include <d2rl_ui/window.hpp>
 
 #include <cstdlib>
 #include <iterator>
@@ -18,12 +17,13 @@ using app::Gui;
 
 // The titled modal, with the back and close buttons in its top corner slots. The tabs and the marker of the active zone
 // are from the waypoint panel. The rows of that panel are too high for the ten zones of Act I, so these rows are lower.
-constexpr ui::Box Frame { -581, -830, 1'162, 1'420 };
-constexpr const ui::FrameStyle& Style = ui::frames::ModalXlTwoSlots;
-constexpr int     Inner     = Frame.x + 175; // the content starts here
-constexpr int     InnerEnd  = Frame.x + 990;
-constexpr int     HeaderY   = Frame.y + 231;
-constexpr int     RowsY     = Frame.y + 311;
+constexpr auto    WindowSpec = ui::shell::Side(1'420);
+constexpr auto    Places     = ui::shell::PlacesOf(WindowSpec, true);
+constexpr ui::Box Frame      = Places.frame;
+constexpr int     Inner      = Places.body.x; // the content starts here
+constexpr int     InnerEnd   = Places.body.x + Places.body.width;
+constexpr int     HeaderY    = Places.body.y;
+constexpr int     RowsY      = HeaderY + 80;
 constexpr int     RowHeight = 78;
 constexpr int     RowCount  = 10; // on the screen. No act of the stock game has more zones, but a mod can
 constexpr int     ListWidth = InnerEnd - Inner; // the rows and their scrollbar
@@ -51,18 +51,15 @@ auto MakeRows() -> std::vector<Row> {
 	return rows;
 }
 
-ui::WindowImage                 Window { "Frame", Frame, Style, 2 };
-// Cut out of Waypoints_Base, where the tabs are 12 units in from its left and 15 down from its top.
-ui::ArtPiece                    Pane { "Pane", { Frame.x + 136, Frame.y + 135, 890, 1'210 }, "data/hd/global/ui/panel/waypoints/waypoints_base.sprite", 136, 186 };
-ui::CloseButton                 Close { "Close", ui::SlotButton(Frame, Style, Frame.width - Style.mount.x) };
-ui::SquareButton                Back { "Back", ui::SlotButton(Frame, Style, Style.mount.x), ui::BackIcon };
+// The act tabs draw the gold border of their page themselves.
+ui::PanelShell                  Shell { Name, WindowSpec, { .title = app::Text.Ref("ListTitle"), .tabs = true, .back = true, .border = ui::shell::Border::None, .defaultWidget = "Back", .seed = 2 } };
 ui::Checkbox                    AllAct { "AllAct", Inner, HeaderY };
-ui::Button                      AllowAll { "AllowAll", app::Text.Ref("AllowAll"), { Frame.x + (Frame.width - 275) / 2, Frame.y + 1'200, 0.75F }, ui::SmallButton };
+ui::Button                      AllowAll { "AllowAll", app::Text.Ref("AllowAll"), { Frame.x + (Frame.width - 275) / 2, Places.body.y + Places.body.height - ui::Scaled(ui::SmallButton.height, 0.75F), 0.75F }, ui::SmallButton };
 ui::Label                       AllText { "AllText" };
 ui::Label                       Status { "ListStatus" };
 ui::Label                       Count { "ListCount" };
 std::vector<Row>                Rows = MakeRows();
-ui::ActTabs                     Tabs { { Frame.x + 148, Frame.y + 150 } };
+ui::ActTabs                     Tabs { { Shell.TabRow().x, Shell.TabRow().y } };
 
 int ShownAct = 1;
 
@@ -122,8 +119,7 @@ void FillRow(const D2RL::PluginContext* context, int slot, int item) {
 void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const D2RL::InputService* input) {
 	Scrolling.Add(Zones);
 	if (!Scrolling.Listen(context, input, Gui.widgets)) context->LogInfo("This D2RLoader cannot scroll the zone list with the mouse wheel.");
-	(void)Window.Load(context, resources, app::PluginId);
-	Pane.Load(context, resources, app::PluginId);
+	Shell.Load(context, resources, app::PluginId, Scrolling);
 	Tabs.Load(context, resources, app::PluginId);
 }
 
@@ -132,14 +128,7 @@ auto BuildLayout() -> std::string {
 	constexpr int LevelX = RowWidth - 200;
 	constexpr int IconX  = LevelX - 95;
 
-	ui::PanelLayout layout(Name, "Back", Frame);
-	layout.Add(ui::WheelSurface(Frame));
-	layout.Add(Window.Json());
-	layout.Add(Pane.Json());
-	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 30, 972, 71 }, app::Text.Ref("ListTitle"), ui::TitleStyle));
-	layout.Add(Close.Json());
-	layout.Add(Back.Json());
-
+	ui::PanelLayout layout = Shell.Layout();
 	layout.Add(Tabs.Json());
 
 	layout.Add(AllAct.Json());
@@ -154,17 +143,14 @@ auto BuildLayout() -> std::string {
 	}));
 
 	constexpr ui::TextStyle Small { "$FontColorWhite", "$SmallFontSize", "center" };
-	layout.Add(ui::TextBox("ListStatus", { Frame.x + 111, Frame.y + 1'101, Frame.width - 222, 44 }, "", Small));
-	layout.Add(ui::TextBox("ListCount", { Inner, Frame.y + 1'149, InnerEnd - Inner, 44 }, "", Small));
+	layout.Add(ui::TextBox("ListStatus", { Frame.x + 111, HeaderY + 903, Frame.width - 222, 44 }, "", Small));
+	layout.Add(ui::TextBox("ListCount", { Inner, HeaderY + 951, InnerEnd - Inner, 44 }, "", Small));
 	layout.Add(AllowAll.Json());
 	return layout.Json();
 }
 
 void Bind(const D2RL::PluginContext* context, ui::WidgetHandle panel) {
-	Window.Bind(Gui, panel);
-	Pane.Bind(Gui, panel);
-	Close.Bind(Gui, panel);
-	Back.Bind(Gui, panel);
+	Shell.Bind(Gui, panel);
 	AllAct.Bind(Gui, panel);
 	AllowAll.Bind(Gui, panel);
 	for (auto* label : { &AllText, &Status, &Count }) label->Bind(Gui, panel);
@@ -206,7 +192,10 @@ void OnFrame() {
 	(void)Zones.Frame(Gui, Mouse);
 }
 
-void OnClosed() { Zones.Closed(); }
+void OnClosed() {
+	Zones.Closed();
+	Shell.Closed();
+}
 
 auto OnCommand(const D2RL::PluginContext* context, std::string_view command) -> bool {
 	if (Zones.OnCommand(Gui, command)) return true;
