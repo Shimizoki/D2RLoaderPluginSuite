@@ -1,8 +1,8 @@
 // Builds tabs of any size from the game's picture of the waypoint tab. No game or SDK dependencies.
 //
 // The picture has two frames: the active tab with its blue marker, and an inactive one. A tab of another size keeps the
-// corners and the gold border, and fills the rest with the stone of the picture: its soft light stretched once over the
-// tab, and its grain mirrored back and forth. The marker is cut out, so that it keeps its shape. The game has no art for a hovered, pressed or disabled tab, so those are made
+// corners, and makes the gold border and the stone between them new: the soft light of the picture stretched once over
+// the tab, and its grain in random pieces, never mirrored. The marker is cut out, so that it keeps its shape. The game has no art for a hovered, pressed or disabled tab, so those are made
 // from the inactive one.
 #pragma once
 
@@ -23,7 +23,7 @@ class TabArt {
 public:
 	static constexpr const char* File = "data/hd/global/ui/panel/waypoints/waypoints_tab.sprite";
 
-	static constexpr int Version   = 1; // changes when the same size gives another picture, to name sprites by content
+	static constexpr int Version   = 2; // changes when the same size gives another picture, to name sprites by content
 	static constexpr int Height    = 66; // of the tab in the game
 	static constexpr int Shadow    = 3;  // rows below a tab, so a picture is this much higher than its tab
 	static constexpr int MinWidth  = 16;
