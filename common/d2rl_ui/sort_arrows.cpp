@@ -9,17 +9,16 @@ namespace {
 // The frames of the scroll arrows: gray, and gold.
 constexpr uint32_t Dim    = 2;
 constexpr uint32_t Bright = 3;
-constexpr float    Scale  = 1.2F;
 
 }
 
-SortArrows::SortArrows(std::string name, const Position& at) : name_(std::move(name)), at_(at) {}
+SortArrows::SortArrows(std::string name, const Position& at, float scale) : name_(std::move(name)), at_(at), scale_(scale) {}
 
 auto SortArrows::Json() const -> std::string {
 	const auto arrow = [&](const char* suffix, const char* filename, int y) {
-		return Element("ButtonWidget", name_ + suffix, Fields(Position { at_.x, at_.y + y, Scale }).Text("filename", filename).Int("pressedFrame", 1).Int("hoveredFrame", 3).Text("sound", "cursor_menu_select_hd"));
+		return Element("ButtonWidget", name_ + suffix, Fields(Position { at_.x, at_.y + y, scale_ }).Text("filename", filename).Int("pressedFrame", 1).Int("hoveredFrame", 3).Text("sound", "cursor_menu_select_hd"));
 	};
-	return Join({ arrow("Up", R"(FrontEnd\HD\Final\FrontEnd_ScrollUpBtn)", 0), arrow("Down", R"(FrontEnd\HD\Final\FrontEnd_ScrollDownBtn)", Height / 2) });
+	return Join({ arrow("Up", R"(FrontEnd\HD\Final\FrontEnd_ScrollUpBtn)", 0), arrow("Down", R"(FrontEnd\HD\Final\FrontEnd_ScrollDownBtn)", HeightAt(scale_) / 2) });
 }
 
 void SortArrows::Bind(const Ui& ui, WidgetHandle panel) {

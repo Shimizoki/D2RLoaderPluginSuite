@@ -34,7 +34,8 @@ This also copies the default reward tables, if the mod has none yet.
 - Filters: type (Normal, Super Unique, Boss), act, zone.
 - Search by name. Tags search for something else: `act:2`, `zone:cold plains`, `id:suckernest`. End a tag
   with `;` to type a name after it: `zone:tower cellar level 4; countess`.
-- Sort by name or kills: the up or down arrow sets the order, a second click removes it.
+- Sort by name or kills: click a column title for its first order, again for the other one, a third time for none.
+  The up or down arrow sets that order, and a second click on it removes it.
 - Monsters with the same English name are one row.
 
 ## Rewards

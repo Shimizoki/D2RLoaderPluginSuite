@@ -28,6 +28,7 @@ add_library(d2rl_ui STATIC
 	tab_list.cpp
 	bumpers.cpp
 	tab_sprites.cpp
+	table.cpp
 	tabs.cpp
 	ui.cpp
 	window.cpp

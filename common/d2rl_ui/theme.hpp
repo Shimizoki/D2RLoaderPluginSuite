@@ -34,6 +34,18 @@ inline constexpr float SliderScale    = 0.7F;
 inline constexpr float SliderMinScale = 0.6F;
 inline constexpr float ButtonScale    = 0.7F;
 
+// Of a Table (design/table), from the header of the Key bindings and the rows of the Ladder.
+inline constexpr int TableHeader      = 58; // the two sort arrows
+inline constexpr int TableHeaderGap   = 12;
+inline constexpr int TableCellPadding = 10; // at the two ends of a row
+inline constexpr int TableArrowGap    = 12;  // between a title and its arrows
+inline constexpr int TableRow         = 54;
+inline constexpr int   TableTitlePoints = 32;    // $MediumLargeFontSize
+inline constexpr float TableArrowScale  = 1.2F;  // of the arrows next to a title of TableTitlePoints
+
+// An em of the fonts of the game, in panel units for each point of the size. Measured on the screen.
+inline constexpr float UnitsPerPoint = 1.28F;
+
 // Black over a disabled slider or dropdown: the SDK cannot gray their text or handle.
 inline constexpr float DisabledShade = 0.55F;
 

@@ -120,13 +120,15 @@ struct TextStyle {
 	const char* size  = "$MediumFontSize";
 	const char* align = "left";
 	bool        ellipsis = false; // cut a text that is too long with "..."; D2R then shows all of it on hover
+	const char* face     = nullptr; // such as "Formal", for the default one of the game otherwise
 };
 
 inline constexpr TextStyle TitleStyle { "$FontColorGoldYellow", "$LargeFontSize", "center" };
 
 inline auto TextBox(std::string_view name, const Box& box, std::string_view text, const TextStyle& style = {}) -> std::string {
 	Fields fields(box);
-	fields.Text("text", text).Raw("style", R"({"fontColor":)" + Quote(style.color) + R"(,"pointSize":)" + Quote(style.size) + R"(,"spacing":"$ReducedSpacing","alignment":{"h":)" + Quote(style.align) + R"(,"v":"center"}})");
+	const std::string face = style.face != nullptr ? R"("fontFace":)" + Quote(style.face) + "," : std::string {};
+	fields.Text("text", text).Raw("style", "{" + face + R"("fontColor":)" + Quote(style.color) + R"(,"pointSize":)" + Quote(style.size) + R"(,"spacing":"$ReducedSpacing","alignment":{"h":)" + Quote(style.align) + R"(,"v":"center"}})");
 	if (style.ellipsis) fields.Bool("truncateWithEllipsis", true);
 	return Element("TextBoxWidget", name, fields);
 }
