@@ -164,7 +164,7 @@ void Form::Layout() {
 	for (Block& block : blocks_) {
 		if (!block.title.empty()) {
 			const int lines  = flex::Lines(Translated(block.title).text, box_.width, theme::TitleCharWidth, theme::TitleWideCharWidth);
-			block.headHeight = metrics_.head + (lines - 1) * theme::TitleLineHeight;
+			block.headHeight = theme::SectionHead + (lines - 1) * theme::TitleLineHeight;
 			block.head.emplace(block.name, Box { box_.x, box_.y, box_.width, block.headHeight });
 		}
 		for (Entry& entry : block.entries) {
@@ -266,7 +266,8 @@ void Form::Build(Row& row, int controlColumn) {
 }
 
 void Form::Arrange(bool ask) {
-	int y = 0;
+	int  y     = 0;
+	bool first = true;
 	for (Block& block : blocks_) {
 		const bool blockShown = !ask || !block.visible || block.visible();
 		for (Entry& entry : block.entries) {
@@ -274,7 +275,10 @@ void Form::Arrange(bool ask) {
 		}
 		const bool any = std::ranges::any_of(block.entries, [](const Entry& entry) { return std::ranges::any_of(entry.rows, &Row::shown); });
 		if (!any) continue;
-		if (y > 0) y += metrics_.gap;
+		// The letters of a title at the top of the form are at the top of its box.
+		if (first && block.head) y -= (theme::SectionHead - theme::HeadingCaps) / 2;
+		else if (!first) y += metrics_.gap;
+		first = false;
 		if (block.head) {
 			block.head->MoveTo({ box_.x, box_.y + y, box_.width, block.headHeight });
 			y += block.headHeight;
@@ -308,7 +312,7 @@ auto Form::Json() const -> std::string {
 		if (block.head) {
 			parts.push_back(block.head->Json({
 			    Element("TextBoxWidget", block.name + "Title", Fields(Box { 0, 0, box_.width, block.headHeight }).Text("text", Translated(block.title).ref).Raw("style", TitleStyle)),
-			    Element("ImageWidget", block.name + "Divider", Fields(Box { 0, block.headHeight - 10, box_.width, theme::Divider }).Text("filename", DividerArt)),
+			    Element("ImageWidget", block.name + "Divider", Fields(Box { 0, block.headHeight - theme::SectionHead + theme::DividerY, box_.width, theme::Divider }).Text("filename", DividerArt)),
 			}));
 		}
 		for (const Entry& entry : block.entries) {
@@ -367,7 +371,7 @@ void Form::Bind(const Ui& ui, WidgetHandle panel) {
 	for (Block& block : blocks_) {
 		if (block.head) {
 			block.head->Bind(ui, panel);
-			CutArt(ui, panel, block.name + "Divider", DividerFile, { 0, block.headHeight - 10, box_.width, theme::Divider }, "form_divider", block.divider);
+			CutArt(ui, panel, block.name + "Divider", DividerFile, { 0, block.headHeight - theme::SectionHead + theme::DividerY, box_.width, theme::Divider }, "form_divider", block.divider);
 		}
 		for (Entry& entry : block.entries) {
 			for (Row& row : entry.rows) {

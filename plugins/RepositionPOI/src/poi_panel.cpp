@@ -29,17 +29,19 @@ constexpr char Name[] = "shimizoki-reposition-poi/RepositionPoi";
 constexpr char Path[] = "data/global/ui/layouts/shimizoki-reposition-poi/RepositionPoihd.json";
 
 // The frame and the tabs are from the waypoint panel, as in Allowed Terror Zones.
-constexpr ui::Box Frame { -581, -874, 1'162, 1'507 };
-constexpr int     Inner       = Frame.x + 175; // the content starts here
-constexpr int     InnerWidth  = 815;
-constexpr int     TownY       = Frame.y + 282;
-constexpr int     BlocksY     = Frame.y + 362;
-constexpr int     BlockHeight = 338;
+constexpr auto    WindowSpec  = ui::shell::Side();
+constexpr auto    Content     = ui::shell::PlacesOf(WindowSpec, true).body;
+constexpr int     Inner       = Content.x; // the content starts here
+constexpr int     InnerWidth  = Content.width;
+constexpr int     TownY       = Content.y;
+constexpr int     BlocksY     = Content.y + 72;
+constexpr int     BlockHeight = 333;
 constexpr int     PageRows    = 3; // blocks on the screen
 constexpr int     ListWidth   = InnerWidth; // the rows and their scrollbar
 constexpr int     BlockWidth  = ListWidth - ui::List::Gutter - ui::scroll::Width;
 constexpr int     ValueRoom   = 74; // for the number left of a slider
 // Stacked sliders are higher than a block, and the blocks then cover each other.
+static_assert(BlocksY + 3 * BlockHeight <= Content.y + Content.height);
 static_assert(ui::flex::Resolve(BlockWidth, ValueRoom + ui::Scaled(ui::slider::Width, ui::theme::SliderScale), ValueRoom + ui::Scaled(ui::slider::Width, ui::theme::SliderMinScale)).variant == ui::flex::Variant::Inline);
 
 // The index of the thing that a block shows now. The blocks are the slots of a list of everything in the act.
@@ -106,7 +108,7 @@ struct Block {
 	          Axis(blockRow, "Y", &poi::Settings::y, "TooltipY",
 	              [] { return ui::Range { TownNow().y.min, TownNow().y.max }; }),
 	          form::Text("Status", "HostOnly").Title([blockRow] { return StatusOf(blockRow); }).LabelLines(2), // room for a long one
-	      }, { 64, 64, 0 }) {}
+	      }, { 64, 0 }) {}
 
 	static constexpr int   HeadHeight = 58;
 	static constexpr float HereScale  = 0.6F;
@@ -133,8 +135,9 @@ auto MakeBlocks() -> std::vector<Block> {
 	return blocks;
 }
 
-ui::CloseButton    Close { "Close", { Frame.x + Frame.width - 87, Frame.y + 9 } };
-ui::ActTabs        Tabs { { Frame.x + 148, Frame.y + 201 } };
+// The act tabs draw the gold border of their page themselves.
+ui::PanelShell     Shell { Name, WindowSpec, { .title = app::Text.Ref("Title"), .tabs = true, .border = ui::shell::Border::None } };
+ui::ActTabs        Tabs { { Shell.TabRow().x, Shell.TabRow().y } };
 ui::Label          Town { "Town" };
 std::vector<Block> Blocks = MakeBlocks();
 ui::Mouse          Mouse;
@@ -152,11 +155,7 @@ auto ShownIn(int blockRow) -> std::optional<size_t> {
 auto InAct() -> int { return static_cast<int>(std::ranges::count(poi::Pois, ShownAct, &poi::Poi::act)); }
 
 auto BuildLayout() -> std::string {
-	ui::PanelLayout layout(Name, "Close", Frame);
-	layout.Add(ui::WheelSurface(Frame));
-	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
-	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
-	layout.Add(Close.Json());
+	ui::PanelLayout layout = Shell.Layout();
 	layout.Add(Tabs.Json());
 	layout.Add(ui::TextBox("Town", { Inner, TownY, InnerWidth, 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center", true }));
 	for (auto& block : Blocks) block.rows.Localize(app::Text);
@@ -198,7 +197,7 @@ void Refresh() {
 }
 
 void Bind(ui::WidgetHandle panel) {
-	Close.Bind(Gui, panel);
+	Shell.Bind(Gui, panel);
 	Tabs.Bind(Gui, panel);
 	Town.Bind(Gui, panel);
 	for (auto& block : Blocks) {
@@ -268,6 +267,7 @@ ui::PanelGroup Group {
 	        .closed  =
 	            [] {
 		            Things.Closed();
+		            Shell.Closed();
 		            SaveChanges();
 	            },
 	    },
@@ -287,6 +287,7 @@ ui::PanelGroup Group {
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
 	Tabs.Load(Gui.context, resources, app::PluginId);
 	Scrolling.Add(Things);
+	Shell.Load(Gui.context, resources, app::PluginId, Scrolling);
 	if (!Scrolling.Listen(Gui.context, input, Gui.widgets)) Gui.context->LogInfo("This D2RLoader cannot scroll the panel with the mouse wheel.");
 	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame });
 }

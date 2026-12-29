@@ -7,7 +7,6 @@
 #include <d2rl_ui/form.hpp>
 #include <d2rl_ui/panel_group.hpp>
 #include <d2rl_ui/scroll_input.hpp>
-#include <d2rl_ui/window.hpp>
 
 #include <algorithm>
 #include <array>
@@ -39,22 +38,28 @@ constexpr char GapPath[]   = "data/global/ui/layouts/shimizoki-experience-tweaks
 // D2RLoader refuses a panel if these do not have the plugin ID.
 static_assert(std::string_view(Name).starts_with(app::PluginId) && std::string_view(Path).substr(std::string_view("data/global/ui/layouts/").size()).starts_with(app::PluginId));
 
-constexpr ui::Box Frame { -581, -874, 1'162, 1'507 };
-// The sub panel of the monster levels is higher, for its tabs.
-constexpr ui::Box LevelFrame { -581, -874, 1'162, 1'130 };
-constexpr ui::Box GapFrame { -581, -874, 1'162, 1'300 };
-constexpr const ui::FrameStyle& SubStyle = ui::frames::ModalXlTwoSlots;
-constexpr int     InnerWidth = 815;
-constexpr int     InnerX     = Frame.x + 175;
+// The sub panels are lower than the main one, with the top in the same place. The one of the monster levels is higher,
+// for its tabs.
+constexpr int FrameTop = -874;
+constexpr auto SubSpec(int height) -> ui::shell::Spec { return ui::shell::Side(height, FrameTop + (height + 1) / 2); }
+constexpr auto MainSpec  = ui::shell::Side();
+constexpr auto LevelSpec = SubSpec(1'130);
+constexpr auto GapSpec   = SubSpec(1'300);
+
+constexpr auto MainPlaces  = ui::shell::PlacesOf(MainSpec, true);
+constexpr auto LevelPlaces = ui::shell::PlacesOf(LevelSpec, false);
+constexpr auto GapPlaces   = ui::shell::PlacesOf(GapSpec, true);
 
 // The pages of the main panel, below its tabs. The positions in a page are relative to this.
-constexpr ui::Box PageBox { InnerX, Frame.y + 290, InnerWidth, 1'070 };
-constexpr int     ButtonsY = 950;
-constexpr int     ValueRoom = 400; // for values like "99 niveles por encima"
+constexpr ui::Box PageBox    = MainPlaces.body;
+constexpr int     InnerWidth = PageBox.width; // the same in all three panels
+constexpr int     InnerX     = PageBox.x;
+constexpr int     ButtonsY   = PageBox.height - ui::SmallButton.height; // at the bottom of the body
+constexpr int     ValueRoom  = 400; // for values like "99 niveles por encima"
 
 // The sub panels: where the curve starts, and below that the places in them, relative to it.
-constexpr int LevelEditorY  = LevelFrame.y + 171;
-constexpr int GapEditorY    = GapFrame.y + 235;
+constexpr int LevelEditorY = LevelPlaces.body.y;
+constexpr int GapEditorY   = GapPlaces.body.y;
 
 struct SubLayout {
 	int editor;   // the top of the curve, in the layout
@@ -65,21 +70,9 @@ struct SubLayout {
 constexpr SubLayout LevelLayout { LevelEditorY, 470, 580, 595 };
 constexpr SubLayout GapLayout { GapEditorY, 585, 685, 695 };
 
-// The pane of a sub panel is put together from strips of Waypoints_Base, so that it keeps its stone border at any height.
-// In that picture the border is at x 136 to 1026 and y 186 to 1396, and the gold line at the top of the page at y 266.
-// The two lower strips meet below the line above the table, which hides the join.
-constexpr char PaneArt[]    = "data/hd/global/ui/panel/waypoints/waypoints_base.sprite";
-constexpr int  PaneLeft     = 136;
-constexpr int  PaneTop      = 186;
-constexpr int  PaneBottom   = 1'396;
-constexpr int  PaneWidth    = 890;
-constexpr int  PaneY        = 135; // in a sub panel
-constexpr int  StoneHeight  = 14;
-constexpr int  PageTop      = 264; // just above the gold line
-constexpr int  LevelSeam    = LevelLayout.editor + LevelLayout.divider - LevelFrame.y;
-constexpr int  GapSeam      = GapLayout.editor + GapLayout.divider - GapFrame.y;
-constexpr int  LevelPaneEnd = 1'060;
-constexpr int  GapPaneEnd   = 1'230;
+// The line above the table hides the join of the two strips of a sub panel.
+constexpr int LevelSeam = LevelLayout.editor + LevelLayout.divider - FrameTop;
+constexpr int GapSeam   = GapLayout.editor + GapLayout.divider - FrameTop;
 
 constexpr ui::TextStyle Section { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" };
 constexpr ui::TextStyle Small { "$FontColorWhite", "$SmallFontSize", "left" };
@@ -93,7 +86,6 @@ enum class MainTab { Experience, Logs };
 bool Higher = false; // the side of the monster panel
 
 ui::Mouse       Mouse;
-ui::WheelBlock  Wheel;
 ui::ScrollInput Scrolling; // only to hold the wheel back; these panels have no list
 bool      Unsaved  = false;
 int       MaxLevel = xp::DefaultMaxLevel; // of the game, read on every open
@@ -185,7 +177,7 @@ auto GapNote() -> std::string {
 }
 
 // The curve of a sub panel, above its table. The rows are a little low, so that all of them fit.
-constexpr form::Metrics Low { 80, 100, 24 };
+constexpr form::Metrics Low { 80, 24 };
 
 form::Form Level { "Level", { InnerX, LevelLayout.editor, InnerWidth, LevelLayout.reset }, {
     CurveRow(View::Level),
@@ -234,7 +226,7 @@ struct Table {
 	void Add(ui::PanelLayout& layout, const SubLayout& at) const {
 		const int y = at.editor + at.table;
 		// As wide as the page of the pane.
-		layout.Add(ui::Element("RectangleWidget", id + "Divider", ui::Fields(ui::Box { LevelFrame.x + 151, at.editor + at.divider - 1, 860, 3 }).Raw("color", "[0.55,0.5,0.42,0.7]")));
+		layout.Add(ui::Element("RectangleWidget", id + "Divider", ui::Fields(ui::Box { LevelPlaces.frame.x + 151, at.editor + at.divider - 1, 860, 3 }).Raw("color", "[0.55,0.5,0.42,0.7]")));
 		layout.Add(ui::TextBox(id + "Title", { InnerX, y, InnerWidth, 56 }, "", Section));
 		layout.Add(ui::TextBox(id + "Hint", { InnerX, y + 52, InnerWidth, 40 }, "", Small));
 		for (int i = 0; i < 2 * SamplesPerRow; ++i) {
@@ -267,14 +259,10 @@ struct Table {
 };
 
 // Main panel
-ui::CloseButton Close { "Close", { Frame.x + Frame.width - 87, Frame.y + 9 } };
-// The tabs share the width inside of the gold border of the waypoint art, which is drawn over the unchosen ones.
-constexpr int     TabY = Frame.y + 201;
-constexpr ui::Box TabBorder { Frame.x + 150, TabY + ui::TabArt::Height - 1, 862, 1'112 }; // the painted one
-ui::TabList       Tabs { "Tabs", { app::Text.Ref("TabXp"), app::Text.Ref("TabLogs") }, Frame.x + 148, TabY, 865 };
-ui::TabSprites    TabPictures;
-ui::BorderSprites Borders;
-ui::Bumpers       Shoulders; // of a controller
+ui::PanelShell MainShell { Name, MainSpec, { .title = app::Text.Ref("Title"), .tabs = true } };
+ui::TabList    Tabs { "Tabs", { app::Text.Ref("TabXp"), app::Text.Ref("TabLogs") }, MainShell.TabRow().x, MainShell.TabRow().y, MainShell.TabRow().width };
+ui::TabSprites TabPictures;
+ui::Bumpers    Shoulders; // of a controller
 
 auto Tab() -> MainTab { return static_cast<MainTab>(Tabs.Chosen().value_or(0)); }
 
@@ -309,25 +297,17 @@ form::Form Logs { "Logs", { 0, 0, InnerWidth, ButtonsY - 40 }, {
 ui::Button    Reset { "Reset", "@d2r:CfgDefault", { PageBox.x, PageBox.y + ButtonsY }, ui::SmallButton }; // of the shown tab
 
 // Sub panels
-ui::WindowImage  LevelWindow { "LevelFrame", LevelFrame, SubStyle, 1 };
-ui::ArtPiece     LevelStone { "LevelStone", { LevelFrame.x + PaneLeft, LevelFrame.y + PaneY, PaneWidth, StoneHeight }, PaneArt, PaneLeft, PaneTop };
-ui::ArtPiece     LevelBody { "LevelBody", { LevelFrame.x + PaneLeft, LevelFrame.y + PaneY + StoneHeight, PaneWidth, LevelSeam - PaneY - StoneHeight }, PaneArt, PaneLeft, PageTop };
-ui::ArtPiece     LevelFoot { "LevelFoot", { LevelFrame.x + PaneLeft, LevelFrame.y + LevelSeam, PaneWidth, LevelPaneEnd - LevelSeam }, PaneArt, PaneLeft, PaneBottom - (LevelPaneEnd - LevelSeam) };
-ui::CloseButton  LevelClose { "Close", ui::SlotButton(LevelFrame, SubStyle, LevelFrame.width - SubStyle.mount.x) };
-ui::SquareButton LevelBack { "Back", ui::SlotButton(LevelFrame, SubStyle, SubStyle.mount.x), ui::BackIcon };
-ui::Button       LevelReset { "LevelReset", "@d2r:CfgDefault", { InnerX, LevelLayout.editor + LevelLayout.reset }, ui::SmallButton };
-Table            LevelTable { "LevelTable" };
+ui::PanelShell LevelShell { LevelName, LevelSpec, { .title = app::Text.Ref("HeadingLevel"), .back = true, .seam = LevelSeam, .defaultWidget = "Back" } };
+ui::Button     LevelReset { "LevelReset", "@d2r:CfgDefault", { InnerX, LevelLayout.editor + LevelLayout.reset }, ui::SmallButton };
+Table          LevelTable { "LevelTable" };
 
-ui::WindowImage  GapWindow { "GapFrame", GapFrame, SubStyle, 2 };
-ui::ArtPiece     GapHead { "GapHead", { GapFrame.x + PaneLeft, GapFrame.y + PaneY, PaneWidth, GapSeam - PaneY }, PaneArt, PaneLeft, PaneTop }; // with room for the tabs
-ui::ArtPiece     GapFoot { "GapFoot", { GapFrame.x + PaneLeft, GapFrame.y + GapSeam, PaneWidth, GapPaneEnd - GapSeam }, PaneArt, PaneLeft, PaneBottom - (GapPaneEnd - GapSeam) };
-ui::CloseButton  GapClose { "Close", ui::SlotButton(GapFrame, SubStyle, GapFrame.width - SubStyle.mount.x) };
-ui::SquareButton GapBack { "Back", ui::SlotButton(GapFrame, SubStyle, SubStyle.mount.x), ui::BackIcon };
-ui::Button       GapReset { "GapReset", "@d2r:CfgDefault", { InnerX, GapLayout.editor + GapLayout.reset }, ui::SmallButton }; // of the shown side
-constexpr int     SideTabY = GapFrame.y + 150;
-constexpr ui::Box SideBorder { GapFrame.x + 150, SideTabY + ui::TabArt::Height - 1, 862, 997 }; // down to the painted line of GapFoot
-ui::TabList       SideTabs { "SideTabs", { app::Text.Ref("SideLower"), app::Text.Ref("SideHigher") }, GapFrame.x + 148, SideTabY, 865 };
-Table            GapTable { "GapTable" };
+ui::PanelShell GapShell { GapName, GapSpec, { .title = app::Text.Ref("HeadingGap"), .tabs = true, .back = true, .seam = GapSeam, .defaultWidget = "Back", .seed = 2 } };
+ui::Button     GapReset { "GapReset", "@d2r:CfgDefault", { InnerX, GapLayout.editor + GapLayout.reset }, ui::SmallButton }; // of the shown side
+ui::TabList    SideTabs { "SideTabs", { app::Text.Ref("SideLower"), app::Text.Ref("SideHigher") }, GapShell.TabRow().x, GapShell.TabRow().y, GapShell.TabRow().width };
+Table          GapTable { "GapTable" };
+
+// In the order of View.
+ui::PanelShell* const Shells[] { &MainShell, &LevelShell, &GapShell };
 
 auto CurveName(xp::Curve curve) -> std::string {
 	constexpr const char* Keys[] { "CurveVanilla", "CurveNone", "CurveLinear", "CurveExponential", "CurveEase" };
@@ -428,16 +408,14 @@ void Refresh() {
 }
 
 void Opened(View view, ui::WidgetHandle panel) {
-	Wheel.Bind(Gui, panel);
+	Shells[static_cast<size_t>(view)]->Bind(Gui, panel);
 	Shown = view;
 	Mouse.Reset();
 	ReadGame();
 }
 
 void BindMain(ui::WidgetHandle panel) {
-	Close.Bind(Gui, panel);
 	(void)TabPictures.Make(); // only if it did not happen at startup
-	(void)Borders.Make();
 	Tabs.Bind(Gui, panel); // and the pages
 	Tabs.SetText(Gui, static_cast<size_t>(MainTab::Experience), app::Text.Get("TabXp"));
 	Tabs.SetText(Gui, static_cast<size_t>(MainTab::Logs), app::Text.Get("TabLogs"));
@@ -450,10 +428,6 @@ void BindMain(ui::WidgetHandle panel) {
 
 void BindLevel(ui::WidgetHandle panel) {
 	Opened(View::Level, panel);
-	LevelWindow.Bind(Gui, panel);
-	for (auto* piece : { &LevelStone, &LevelBody, &LevelFoot }) piece->Bind(Gui, panel);
-	LevelClose.Bind(Gui, panel);
-	LevelBack.Bind(Gui, panel);
 	LevelReset.Bind(Gui, panel);
 	Level.Bind(Gui, panel);
 	LevelTable.Bind(panel);
@@ -462,13 +436,8 @@ void BindLevel(ui::WidgetHandle panel) {
 
 void BindGap(ui::WidgetHandle panel) {
 	Opened(View::Gap, panel);
-	GapWindow.Bind(Gui, panel);
-	for (auto* piece : { &GapHead, &GapFoot }) piece->Bind(Gui, panel);
-	GapClose.Bind(Gui, panel);
-	GapBack.Bind(Gui, panel);
 	GapReset.Bind(Gui, panel);
 	(void)TabPictures.Make();
-	(void)Borders.Make();
 	SideTabs.Bind(Gui, panel);
 	SideTabs.SetText(Gui, 0, app::Text.Get("SideLower"));
 	SideTabs.SetText(Gui, 1, app::Text.Get("SideHigher"));
@@ -479,12 +448,8 @@ void BindGap(ui::WidgetHandle panel) {
 }
 
 auto BuildMain() -> std::string {
-	ui::PanelLayout layout(Name, "Close", Frame);
-	layout.Add(ui::WheelSurface(Frame));
-	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
-	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
-	layout.Add(Close.Json());
-	layout.Add(Tabs.Json(TabPictures, { Borders.Image(ui::BorderStyle::Gold, "TabBorder", TabBorder) }));
+	ui::PanelLayout layout = MainShell.Layout();
+	layout.Add(Tabs.Json(TabPictures, MainShell.Border()));
 
 	Experience.Localize(app::Text);
 	Logs.Localize(app::Text);
@@ -496,13 +461,7 @@ auto BuildMain() -> std::string {
 }
 
 auto BuildLevel() -> std::string {
-	ui::PanelLayout layout(LevelName, "Back", LevelFrame);
-	layout.Add(ui::WheelSurface(LevelFrame));
-	layout.Add(LevelWindow.Json());
-	for (const auto* piece : { &LevelStone, &LevelBody, &LevelFoot }) layout.Add(piece->Json());
-	layout.Add(ui::TextBox("Heading", { LevelFrame.x + 91, LevelFrame.y + 30, 972, 71 }, app::Text.Ref("HeadingLevel"), ui::TitleStyle));
-	layout.Add(LevelClose.Json());
-	layout.Add(LevelBack.Json());
+	ui::PanelLayout layout = LevelShell.Layout();
 	LevelTable.Add(layout, LevelLayout);
 	layout.Add(LevelReset.Json());
 	Level.Localize(app::Text);
@@ -511,14 +470,8 @@ auto BuildLevel() -> std::string {
 }
 
 auto BuildGap() -> std::string {
-	ui::PanelLayout layout(GapName, "Back", GapFrame);
-	layout.Add(ui::WheelSurface(GapFrame));
-	layout.Add(GapWindow.Json());
-	for (const auto* piece : { &GapHead, &GapFoot }) layout.Add(piece->Json());
-	layout.Add(ui::TextBox("Heading", { GapFrame.x + 91, GapFrame.y + 30, 972, 71 }, app::Text.Ref("HeadingGap"), ui::TitleStyle));
-	layout.Add(GapClose.Json());
-	layout.Add(GapBack.Json());
-	layout.Add(SideTabs.Json(TabPictures, { Borders.Image(ui::BorderStyle::Gold, "SideBorder", SideBorder) }));
+	ui::PanelLayout layout = GapShell.Layout();
+	layout.Add(SideTabs.Json(TabPictures, GapShell.Border()));
 	GapTable.Add(layout, GapLayout);
 	layout.Add(GapReset.Json());
 	Gap.Localize(app::Text);
@@ -536,7 +489,7 @@ void CloseList() {
 }
 
 void OnClosed() {
-	Wheel.Closed();
+	for (auto* shell : Shells) shell->Closed();
 	CloseList();
 	SaveChanges();
 }
@@ -640,17 +593,14 @@ auto OnView(std::string_view command) -> bool {
 }
 
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
-	Scrolling.Add(Wheel);
+	for (auto* shell : Shells) shell->Load(Gui.context, resources, app::PluginId, Scrolling);
 	if (!Scrolling.Listen(Gui.context, input, Gui.widgets)) Gui.context->LogInfo("This D2RLoader cannot keep the mouse wheel on the panel.");
 	for (auto* page : { &Experience, &Logs, &Level, &Gap }) page->Load(Gui.context, resources, app::PluginId);
 	Tabs.SetPanel(PageBox);
 	Tabs.AddSprites(TabPictures);
 	SideTabs.AddSprites(TabPictures);
-	Borders.Add(ui::BorderStyle::Gold, TabBorder);
-	Borders.Add(ui::BorderStyle::Gold, SideBorder);
-	// Without these the tabs have no art, and Load() logs why.
+	// Without this the tabs have no art, and Load() logs why.
 	(void)TabPictures.Load(Gui.context, resources, app::PluginId);
-	(void)Borders.Load(Gui.context, resources, app::PluginId);
 	const bool listening = Shoulders.Listen(Gui.context, input, [](int direction) {
 		if (Group.IsOpen(static_cast<size_t>(View::Main))) {
 			if (!Tabs.Step(Gui, direction)) return false;
@@ -665,10 +615,6 @@ auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationSe
 		return true;
 	});
 	if (!listening) Gui.context->LogInfo("This D2RLoader cannot switch tabs with a controller.");
-	// If D2RLoader cannot read the art, the sub panels keep the stretched modal of the game.
-	(void)LevelWindow.Load(Gui.context, resources, app::PluginId);
-	(void)GapWindow.Load(Gui.context, resources, app::PluginId);
-	for (auto* piece : { &LevelStone, &LevelBody, &LevelFoot, &GapHead, &GapFoot }) piece->Load(Gui.context, resources, app::PluginId);
 	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame });
 }
 

@@ -3,10 +3,11 @@
 // which top corners hold a button. The second dropdown puts button slots along the top edge. "New damage" builds them
 // again from another seed. "Tabs" goes to a second view with built tabs (tabs_view.hpp), and "Panels" there to a third
 // with framed, tabbed panels (frames_view.hpp). "Rows" goes to a trial of setting rows (rows_view.hpp), and "Scroll" there to the scroll
-// list and area (scroll_view.hpp). Open it with U or the console command spritetest.
+// list and area (scroll_view.hpp). "Shell" goes to the samples of the panel shell (shell_view.hpp). Open it with U or the console command spritetest.
 #include "frames_view.hpp"
 #include "rows_view.hpp"
 #include "scroll_view.hpp"
+#include "shell_view.hpp"
 #include "text_view.hpp"
 #include "tabs_view.hpp"
 
@@ -156,7 +157,9 @@ ui::Button       Corners { "Slots", "Slots", { 13, 365 }, ui::SmallButton };
 ui::Button       Reroll { "Reroll", "New damage", { 405, 365 }, ui::SmallButton };
 ui::Button       ToRows { "ToRows", "Rows", { -796, 458, 0.7F }, ui::SmallButton };
 ui::Button       ToTabs { "ToTabs", "Tabs", { 540, 458, 0.7F }, ui::SmallButton };
+ui::Button       ToShell { "ToShell", "Shell", { 540, 540, 0.7F }, ui::SmallButton };
 ui::CloseButton  Close { "Close", { 640, -470 } };
+constexpr size_t ShellViews = 6; // the index of the first sample
 ui::CloseButton  RightSlot { "RightSlot", { 0, 0 }, false };
 ui::SquareButton LeftSlot { "LeftSlot", { 0, 0 }, ui::BackIcon };
 ui::SquareButton TopSlotA { "TopSlotA", { 0, 0 }, ui::BackIcon };
@@ -259,7 +262,7 @@ void Apply(const D2RL::PluginContext* context) {
 }
 
 auto Layout() -> std::string {
-	ui::PanelLayout layout { PanelName, "Close", { -800, -470, 1600, 940 } };
+	ui::PanelLayout layout { PanelName, "Close", { -800, -470, 1600, 1080 } };
 	layout.Add(ui::Element("ImageWidget", "Art", ui::Fields(Place(Views[0])).Text("filename", ModalArt)));
 	layout.Add(ui::TextBox("Label", { -622, 465, 1245, 40 }, "", ui::TitleStyle));
 	layout.Add(ui::Container("LeftSlotBox", { 10'000, 0, 90, 90 }, { LeftSlot.Json() }));
@@ -273,6 +276,7 @@ auto Layout() -> std::string {
 	layout.Add(Reroll.Json());
 	layout.Add(ToRows.Json());
 	layout.Add(ToTabs.Json());
+	layout.Add(ToShell.Json());
 	layout.Add(Close.Json());
 	layout.Add(Size.Json()); // the dropdowns last, so their lists are above the rest
 	layout.Add(TopSlot.Json());
@@ -309,6 +313,7 @@ ui::PanelGroup Group {
 			        Reroll.Bind(Gui, panel);
 			        ToRows.Bind(Gui, panel);
 			        ToTabs.Bind(Gui, panel);
+			        ToShell.Bind(Gui, panel);
 			        Close.Bind(Gui, panel);
 			        Apply(Gui.context);
 		        },
@@ -365,6 +370,46 @@ ui::PanelGroup Group {
 	    .refresh = [] {},
 	    .frame   = [] { scroll_view::Frame(Gui); },
 	    .closed  = [] { scroll_view::Closed(Gui); },
+	},
+	{
+	    .id      = "SpriteTestShell1",
+	    .name    = "shimizoki-sprite-test/SpriteTestShell1",
+	    .path    = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestShell1hd.json",
+	    .layout  = [] { return shell_view::Layout(0); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { shell_view::Bind(0, Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = [] { shell_view::Frame(0, Gui); },
+	    .closed  = [] { shell_view::Closed(0); },
+	},
+	{
+	    .id      = "SpriteTestShell2",
+	    .name    = "shimizoki-sprite-test/SpriteTestShell2",
+	    .path    = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestShell2hd.json",
+	    .layout  = [] { return shell_view::Layout(1); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { shell_view::Bind(1, Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = [] { shell_view::Frame(1, Gui); },
+	    .closed  = [] { shell_view::Closed(1); },
+	},
+	{
+	    .id      = "SpriteTestShell3",
+	    .name    = "shimizoki-sprite-test/SpriteTestShell3",
+	    .path    = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestShell3hd.json",
+	    .layout  = [] { return shell_view::Layout(2); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { shell_view::Bind(2, Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = [] { shell_view::Frame(2, Gui); },
+	    .closed  = [] { shell_view::Closed(2); },
+	},
+	{
+	    .id      = "SpriteTestShell4",
+	    .name    = "shimizoki-sprite-test/SpriteTestShell4",
+	    .path    = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestShell4hd.json",
+	    .layout  = [] { return shell_view::Layout(3); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { shell_view::Bind(3, Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = [] { shell_view::Frame(3, Gui); },
+	    .closed  = [] { shell_view::Closed(3); },
 	} },
 	{
 	    .has     = [](bool) { return false; },
@@ -374,6 +419,13 @@ ui::PanelGroup Group {
 	},
 	Changed,
 };
+
+auto ShellCommand(std::string_view command) -> bool {
+	for (size_t i = 0; i < shell_view::Count; ++i) {
+		if (Group.IsOpen(ShellViews + i)) return shell_view::OnCommand(static_cast<int>(i), Gui, command);
+	}
+	return false;
+}
 
 auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedEvents::UiMessageEvent* event, void*) noexcept -> D2RL::SharedEvents::UiMessageAction {
 	using D2RL::SharedEvents::UiMessageAction;
@@ -402,6 +454,21 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 	} else if (command == "ToTabs") {
 		Group.Show(1);
 		Group.Update();
+	} else if (command == "ToShell") {
+		Group.Show(ShellViews);
+		Group.Update();
+	} else if (command == "ShellDone" || command == "Back") {
+		Group.Show(0);
+		Group.Update();
+	} else if (command == "ShellNext") {
+		for (size_t i = 0; i < shell_view::Count; ++i) {
+			if (!Group.IsOpen(ShellViews + i)) continue;
+			Group.Show(ShellViews + (i + 1) % shell_view::Count);
+			Group.Update();
+			break;
+		}
+	} else if (command == "Action") {
+		context->LogInfo("Action was clicked.");
 	} else if (command == "ToRows") {
 		Group.Show(3);
 		Group.Update();
@@ -419,6 +486,8 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 		Group.Update();
 	} else if (Group.IsOpen(5) && scroll_view::OnCommand(Gui, command)) {
 		// a control of the sixth view
+	} else if (ShellCommand(command)) {
+		// a tab or the list of a shell sample
 	} else if (command == "RowsBack") {
 		Group.Show(0);
 		Group.Update();
@@ -490,6 +559,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	if (!frames_view::Load(context, Resources, PluginId)) return fail("border art.");
 	rows_view::Load(context, Resources, PluginId);
 	scroll_view::Load(context, Resources, input, widgets, PluginId);
+	shell_view::Load(context, Resources, input, widgets, PluginId);
 	if (!Group.Register(Gui, { .panels = Panels, .threads = Threads, .resources = Resources, .strings = nullptr, .inGame = InGame })) return fail("panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {

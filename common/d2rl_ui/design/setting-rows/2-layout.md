@@ -30,7 +30,7 @@ Written as it would be in React. Sizes come from [1-references.md](1-references.
 | `space.sectionGap` | 24 | ours |
 | `size.row` | 100 | Options |
 | `size.rowDense` | 90 | Create Game |
-| `size.sectionHead` | 100, divider at y 90 | Options |
+| `size.sectionHead` | 100, divider at y 78 | Options has it at 90; moved up so the room is below the line |
 | `size.labelMin` | 300 | ours, see the rules |
 | `size.fieldOffset` | 54 | Create Game, label above field |
 | `size.leadingGap` | 30 (70 box, text at 100) | Create Game |
