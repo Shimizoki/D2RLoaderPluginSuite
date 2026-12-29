@@ -9,7 +9,11 @@ namespace text_view {
 namespace {
 
 constexpr char Long[]  = "Todas las pociones de utilidad y otras cosas";
-constexpr char Items[] = "Todos los tipos de monstruo";
+// The dropdown grid: each text with each right margin of the closed box.
+constexpr std::array<const char*, 4> Items { "Todos los tipos de monstruo", "Monstruos campeones y raros", "Todas las pociones de utilidad", "Mm Ww Mm Ww Mm Ww Mm Ww" };
+constexpr std::array<int, 4>         Margins { 65, 70, 75, 80 };
+constexpr int                        ColumnStep = 380;
+constexpr int                        GridRow    = 6; // the first row of the grid, below its column heads
 
 constexpr int LabelX = -1060;
 constexpr int TestX  = -560;
@@ -39,39 +43,20 @@ auto Text(const std::string& name, int row, const char* text, bool ellipsis, boo
 	return ui::Element("TextBoxWidget", name, fields);
 }
 
-// The closed dropdown shows its text in `color`. The open list is one shared panel of the game.
-auto Fields(int row, const char* color, const char* margin) -> ui::Fields {
-	ui::Fields fields(ui::Box { TestX, RowY(row), Narrow, 56 });
+auto Dropdown(int text, int column) -> std::string {
+	ui::Fields fields(ui::Box { TestX + column * ColumnStep, RowY(GridRow + text), Narrow, 56 });
 	fields.Raw("background/rect", ui::Fields::Json({ 0, 0, Narrow, 56 }))
 	    .Raw("background/leftCapOffset", R"({"x":0,"y":0})")
 	    .Raw("background/rightCapOffset", R"({"x":0,"y":0})")
 	    .Int("pressedFrame", 1)
 	    .Int("disabledFrame", 2)
 	    .Int("hoveredFrame", 3)
-	    .Raw("textMargin", margin)
-	    .Raw("textColor", color)
-	    .Raw("states", "[" + ui::Quote(Items) + R"(,"Todos"])");
-	return fields;
-}
-
-constexpr const char* ListText = R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"}})";
-constexpr const char* Gold     = R"("$FontColorLightGold")";
-
-// way 0: as the plugins have it. 1 to 3: ellipsis, with more room kept free on the right, so that the cut comes
-// earlier. 4: its own text is invisible.
-auto Dropdown(const std::string& name, int row, int way) -> std::string {
-	constexpr std::array<const char*, 3> Margins { R"({"left":24,"right":80})", R"({"left":24,"right":95})", R"({"left":24,"right":115})" };
-	ui::Fields fields = Fields(row, way == 4 ? "[0,0,0,0]" : Gold, way >= 1 && way <= 3 ? Margins[static_cast<size_t>(way - 1)] : R"({"left":24,"right":70})");
-	fields.Raw("text/style", ListText);
-	if (way >= 1 && way <= 3) fields.Bool("text/truncateWithEllipsis", true);
-	return ui::Element("DropdownListWidget", name, fields);
-}
-
-// A text box over the closed dropdown of way 4, between its left edge and its arrow.
-auto Over(int row) -> std::string {
-	ui::Fields fields(ui::Box { TestX + 24, RowY(row), Narrow - 94, 56 });
-	fields.Text("text", Items).Raw("style", ListText).Bool("truncateWithEllipsis", true);
-	return ui::Element("TextBoxWidget", "DropText", fields);
+	    .Raw("textMargin", R"({"left":24,"right":)" + std::to_string(Margins[static_cast<size_t>(column)]) + "}")
+	    .Raw("text/style", R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"}})")
+	    .Bool("text/truncateWithEllipsis", true)
+	    .Text("textColor", "$FontColorLightGold")
+	    .Raw("states", "[" + ui::Quote(Items[static_cast<size_t>(text)]) + R"(,"Todos"])");
+	return ui::Element("DropdownListWidget", "Drop" + std::to_string(text) + std::to_string(column), fields);
 }
 
 ui::Label Set { "SetAtRunTime" };
@@ -83,11 +68,14 @@ auto Layout(const char* panelName) -> std::string {
 	layout.Add(ui::Element("RectangleWidget", "Back", ui::Fields(ui::Box { -1120, -620, 2240, 1240 }).Raw("color", "[0.02,0.02,0.02,0.97]")));
 	layout.Add(ui::TextBox("Heading", { -1060, -600, 1600, 60 }, "Long text: which rows end in ... on one line and show the whole text on hover?", ui::TitleStyle));
 
-	const std::array<const char*, 10> notes { "1: plain", "2: ellipsis", "3: ellipsis, hover on the text", "4: ellipsis, hover button over it", "5: ellipsis, text set by code",
-		"6: dropdown, plain", "7: dropdown, right margin 80", "8: dropdown, right margin 95", "9: dropdown, right margin 115", "10: dropdown, text box over it" };
+	const std::array<const char*, 5> notes { "1: plain", "2: ellipsis", "3: ellipsis, hover on the text", "4: ellipsis, hover button over it", "5: ellipsis, text set by code" };
 	for (int row = 0; row < static_cast<int>(notes.size()); ++row) {
 		layout.Add(Note("Note" + std::to_string(row), row, notes[static_cast<size_t>(row)]));
-		if (row < 5) layout.Add(Edge("Edge" + std::to_string(row), row));
+		layout.Add(Edge("Edge" + std::to_string(row), row));
+	}
+	layout.Add(Note("GridNote", GridRow - 1, "Dropdowns, right margin:"));
+	for (int column = 0; column < static_cast<int>(Margins.size()); ++column) {
+		layout.Add(ui::TextBox("Head" + std::to_string(column), { TestX + column * ColumnStep, RowY(GridRow - 1), Narrow, 56 }, std::to_string(Margins[static_cast<size_t>(column)]).c_str(), { "$FontColorWhite", "$SmallFontSize", "center" }));
 	}
 	layout.Add(Text("Plain", 0, Long, false, false));
 	layout.Add(Text("Cut", 1, Long, true, false));
@@ -99,8 +87,9 @@ auto Layout(const char* panelName) -> std::string {
 	layout.Add(ui::Element("ButtonWidget", "Over", over));
 	layout.Add(Text("SetAtRunTime", 4, "", true, false));
 	// The lowest first, so that an open list is above the ones below it.
-	for (int way = 4; way >= 0; --way) layout.Add(Dropdown("Drop" + std::to_string(way), 5 + way, way));
-	layout.Add(Over(9));
+	for (int text = static_cast<int>(Items.size()) - 1; text >= 0; --text) {
+		for (int column = 0; column < static_cast<int>(Margins.size()); ++column) layout.Add(Dropdown(text, column));
+	}
 
 	layout.Add(ui::Button("TextBack", "Back", { -1100, 550, ui::theme::ButtonScale }, ui::SmallButton).Json());
 	layout.Add(ui::CloseButton("Close", { 1025, -610 }).Json());
