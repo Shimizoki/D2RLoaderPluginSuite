@@ -6,7 +6,7 @@ Open the panel with **K** (rebindable in D2RLoader Controls) or the console comm
 
 ## Features
 
-- Move the NPCs of all five towns.
+- Move the NPCs of all five towns. Scroll a town's list with the mouse wheel, the arrows or the handle.
 - Move where town portals arrive, where you enter each town, and Anya's red portal.
 - Set X and Y with sliders, or press **Here** to use your character's position.
 - Turn wandering off for NPCs that walk.

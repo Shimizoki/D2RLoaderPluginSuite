@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <string_view>
+#include <vector>
 
 namespace d2rl_ui::flex {
 
@@ -66,6 +67,46 @@ constexpr auto Lines(std::string_view text, int width, int narrow = theme::CharW
 		space = false;
 	}
 	return lines;
+}
+
+// A column of a list row. A fixed one has a width. The others share what is left, and keep at least `least`.
+struct Column {
+	int  width = 0; // 0 for a flexible column
+	int  least = 0; // of a flexible column
+	bool wraps = false; // goes to a second line when the columns do not fit
+};
+
+struct Cell {
+	int x = 0, width = 0, line = 0;
+};
+
+// Places the columns of a row, left to right. The columns that can wrap go to a second line only if the least widths
+// do not fit on one. A flexible column alone on a line can be narrower than its least width.
+inline auto Columns(int width, const std::vector<Column>& columns, int gap = theme::ColumnGap) -> std::vector<Cell> {
+	const auto need = [&](const Column& column) { return column.width > 0 ? column.width : column.least; };
+	int        total = columns.empty() ? 0 : -gap;
+	for (const Column& column : columns) total += need(column) + gap;
+
+	std::vector<Cell> cells(columns.size());
+	for (int line = 0; line < 2; ++line) {
+		const auto here = [&](const Column& column) { return (total > width && column.wraps) == (line == 1); };
+		int        fixed = 0, flexible = 0, count = 0;
+		for (const Column& column : columns) {
+			if (!here(column)) continue;
+			++count;
+			if (column.width > 0) fixed += column.width;
+			else ++flexible;
+		}
+		if (count == 0) continue;
+		const int share = flexible > 0 ? std::max(0, (width - fixed - (count - 1) * gap) / flexible) : 0;
+		int       x     = 0;
+		for (size_t i = 0; i < columns.size(); ++i) {
+			if (!here(columns[i])) continue;
+			cells[i] = { x, columns[i].width > 0 ? columns[i].width : share, line };
+			x += cells[i].width + gap;
+		}
+	}
+	return cells;
 }
 
 // A row is never lower than its text.

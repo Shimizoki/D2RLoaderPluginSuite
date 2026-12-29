@@ -676,6 +676,114 @@ static void Forms(D2RL::WidgetService service) {
 	CHECK(low.Height() == 60 + 44 + 109 + 70);
 }
 
+static void ListMath() {
+	namespace model = ui::list_model;
+	CHECK(model::Slots(690, 76, 6) == 8 && model::Slots(684, 76, 0) == 9 && model::Slots(10, 76, 6) == 1);
+	CHECK(model::WheelRows(56) == 2 && model::WheelRows(130) == 1 && model::WheelRows(20) == 5);
+	CHECK(model::ItemOf(0, 9, 3, 20) == 3 && model::ItemOf(8, 9, 3, 20) == 11 && !model::ItemOf(9, 9, 0, 20) && !model::ItemOf(2, 9, 0, 2) && !model::ItemOf(-1, 9, 0, 2));
+	CHECK(model::ToShow(2, 5, 9) == -3 && model::ToShow(5, 5, 9) == 0 && model::ToShow(13, 5, 9) == 0 && model::ToShow(20, 5, 9) == 7);
+	CHECK(model::SlotInPath("LongRow3/LongPick3", "Long") == 3 && model::SlotInPath("Page/LongRow12", "Long") == 12);
+	CHECK(!model::SlotInPath("VeryLongRow3/x", "Long") && !model::SlotInPath("LongRows/x", "Long") && !model::SlotInPath("LongRow3x", "Long") && !model::SlotInPath("", "Long"));
+	CHECK(model::StickInterval(0.2F) == 0 && model::StickInterval(0.5F) == 200 && model::StickInterval(-1.0F) == 50);
+
+	model::Repeat repeat;
+	CHECK(!repeat.Tick(1000));
+	repeat.Start(1000);
+	CHECK(!repeat.Tick(1399) && repeat.Tick(1400) && !repeat.Tick(1450) && repeat.Tick(1500) && repeat.fired);
+	repeat.Stop();
+	CHECK(!repeat.Tick(5000));
+}
+
+static void Columns() {
+	const std::vector<ui::flex::Column> three { { .least = 200 }, { .width = 345 }, { .width = 100 } };
+	auto                                cells = ui::flex::Columns(700, three, 10);
+	CHECK(cells[0].x == 0 && cells[0].width == 235 && cells[1].x == 245 && cells[2].x == 600 && cells[2].line == 0);
+
+	// Too narrow: the column that can wrap goes to a second line.
+	const std::vector<ui::flex::Column> wrap { { .least = 200 }, { .width = 345, .wraps = true }, { .width = 100 } };
+	cells = ui::flex::Columns(500, wrap, 10);
+	CHECK(cells[0].line == 0 && cells[0].width == 390 && cells[2].x == 400 && cells[1].line == 1 && cells[1].x == 0 && cells[1].width == 345);
+	CHECK(ui::flex::Columns(700, {}).empty());
+}
+
+static void Lists(D2RL::WidgetService service) {
+	// Everything is on the screen at twice its panel units, and only the area of the list is asked for.
+	service.getWidgetScreenRect = [](const PluginContext*, WidgetHandle, D2RL::Widgets::ScreenRect* rect) noexcept {
+		*rect = { 0, 0, 1630, 1376 };
+		return Result::Success;
+	};
+	const PluginContext context {};
+	const ui::Ui        gui { &context, &service, "plugin" };
+	const auto          has = [](const Calls& list, const char* call) { return std::find(list.begin(), list.end(), call) != list.end(); };
+
+	ui::List list("L", { 10, 20, 815, 490 }, { .rowHeight = 76, .gap = 6 });
+	CHECK(list.Slots() == 6 && list.RowWidth() == 815 - 8 - 36);
+	std::vector<std::pair<int, int>> filled;
+	list.SetFill([&filled](int slot, int item) { filled.emplace_back(slot, item); });
+
+	const auto json = list.Json([](int slot, const ui::Box& row) -> std::vector<std::string> { return { ui::TextBox("T" + std::to_string(slot), { 0, 0, row.width, row.height }, "") }; }, "Nothing");
+	CHECK(json.find("LRow0") != std::string::npos && json.find("LRow5") != std::string::npos && json.find("LRow6") == std::string::npos);
+	CHECK(json.find("LRow5") < json.find("LRow0") && json.find("Nothing") != std::string::npos && json.find("LBarUp") != std::string::npos);
+	CHECK(!list.IsOpen() && !list.Scroll(1)); // before the panel exists
+
+	handles.clear();
+	(void)Taken();
+	list.Bind(gui, 1);
+	list.SetCount(gui, 2);
+	auto got = Taken();
+	CHECK(filled.size() == 2 && filled[1] == std::pair(1, 1));
+	CHECK(has(got, "rect LRow1 10,102") && has(got, "rect LRow2 10010,184") && has(got, "rect LBarBox 10789,20"));
+	CHECK(list.ItemOf(1) == 1 && !list.ItemOf(2));
+
+	list.SetCount(gui, 0);
+	got = Taken();
+	CHECK(has(got, "rect LEmpty 10,20") && has(got, "rect LRow0 10010,20"));
+
+	filled.clear();
+	list.SetCount(gui, 20);
+	CHECK(has(Taken(), "rect LBarBox 789,20") && filled.size() == 6);
+	filled.clear();
+	CHECK(list.OnCommand(gui, "LBarDown") && list.First() == 1 && filled.front() == std::pair(0, 1));
+	CHECK(!list.OnCommand(gui, "LPick0"));
+	list.EnsureVisible(gui, 15);
+	CHECK(list.First() == 10);
+	list.SetCount(gui, 8);
+	CHECK(list.First() == 2 && list.ItemOf(5) == 7);
+	list.ScrollToTop(gui);
+	CHECK(list.First() == 0);
+
+	// A wheel notch is one row of 82 units. Down is negative. Outside of the list the game keeps the wheel.
+	list.SetCount(gui, 20);
+	CHECK(list.Wheel({ 100, 100 }, -1) && list.First() == 1);
+	CHECK(list.Wheel({ 100, 100 }, -3) && list.First() == 4);
+	CHECK(!list.Wheel({ 2000, 100 }, -1) && list.First() == 4);
+	CHECK(list.OnPanel({ 100, 100 }) && !list.OnPanel({ 2000, 100 }));
+	// Under a dropdown list the rows stay on the screen. The arrows do nothing, and the wheel still moves them.
+	(void)Taken();
+	list.SetCovered(true);
+	CHECK(!list.IsOpen() && !list.Scroll(1));
+	CHECK(list.OnCommand(gui, "LBarDown") && !list.OnCommand(gui, "LPick0") && list.First() == 4);
+	CHECK(Taken().empty());
+	// Also after the panel saw the press that opened the dropdown list, and not the release.
+	list.SetCovered(false);
+	const ui::Mouse pressed; // the button is down until the first Update
+	(void)list.Frame(gui, pressed);
+	CHECK(list.Wheel({ 100, 100 }, -1) && list.First() == 4);
+	list.SetCovered(true);
+	CHECK(list.Wheel({ 100, 100 }, -1) && list.First() == 5);
+	list.SetCovered(false);
+	CHECK(list.IsOpen() && list.First() == 5);
+	list.Closed();
+	CHECK(!list.Wheel({ 100, 100 }, -1) && !list.OnPanel({ 100, 100 }));
+
+	// A scroll area has a scrollbar only if the content is higher.
+	ui::ScrollArea area("A", { 0, 0, 700, 500 });
+	CHECK(area.ContentWidth() == 700 - 8 - 36);
+	const auto high = area.Json({ "{}" }, 900);
+	CHECK(high.find("ScrollViewWidget") != std::string::npos && high.find(R"("viewName":"AView")") != std::string::npos && high.find(R"("rowHeight":900)") != std::string::npos);
+	CHECK(area.Json({ "{}" }, 400).find("ScrollControllerWidget") == std::string::npos);
+}
+
 int main() {
 	auto          service = Fake();
 	PluginContext context {};
@@ -694,6 +802,9 @@ int main() {
 	Scrollbars(service);
 	Flex();
 	Forms(service);
+	ListMath();
+	Columns();
+	Lists(service);
 
 	// The popup calls the game by address, so an unknown D2RLoader version must never reach that call.
 	ui::ConfirmPopup popup(nullptr);

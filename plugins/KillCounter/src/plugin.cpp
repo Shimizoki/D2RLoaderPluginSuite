@@ -258,18 +258,6 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	if (events->registerUiMessageListener(context, &listener, &listenerHandle) != D2RL::SharedEvents::Result::Success) return Fail(context, "button listener.");
 	if (!tracker::Start(context, lifecycle)) return Fail(context, "kill listener.");
 
-	D2RL::Input::ListenerHandle wheelHandle = D2RL::Input::InvalidListenerHandle;
-	const D2RL::Input::InputListenerRegistration wheel {
-		.structSize = D2RL::Input::InputListenerRegistrationSize,
-		.stage      = D2RL::Input::InputStage::First,
-		.devices    = static_cast<uint32_t>(D2RL::Input::InputDeviceMask::Mouse),
-		.events     = static_cast<uint32_t>(D2RL::Input::InputEventMask::Wheel),
-		.callback   = panel::OnWheel,
-	};
-	if (!D2RL::HasInputServiceField(app::Input, D2RL::InputServiceRegisterInputListenerFieldEnd) || app::Input->registerInputListener(context, &wheel, &wheelHandle) != D2RL::Input::Result::Success) {
-		context->LogWarn("Could not use the mouse wheel. Scroll the lists with the scrollbar.");
-	}
-
 	const D2RL::Input::ActionRegistration action {
 		.structSize       = D2RL::Input::ActionRegistrationSize,
 		.logicalId        = "toggle-panel",

@@ -16,7 +16,5 @@ auto Reveal() -> bool; // opens the panel, and leaves an open one as it is
 
 auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedEvents::UiMessageEvent* event, void*) noexcept -> D2RL::SharedEvents::UiMessageAction;
 
-// The mouse wheel, for an input listener of the stage First.
-auto __cdecl OnWheel(const D2RL::PluginContext* context, D2RL::Input::InputEvent* event, void*) noexcept -> D2RL::Input::InputEventResult;
 
 }

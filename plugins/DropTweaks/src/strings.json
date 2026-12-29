@@ -39,7 +39,6 @@
 	{ "Key": "Common", "enUS": "Common", "jaJP": "定番", "esES": "Comunes", "esMX": "Comunes", "zhCN": "常用", "zhTW": "常用" },
 	{ "Key": "ListEmpty", "enUS": "Empty list: every item drops as normal.", "jaJP": "一覧が空です。すべて通常どおりドロップします。", "esES": "Lista vacía: todo cae con normalidad.", "esMX": "Lista vacía: todo cae con normalidad.", "zhCN": "列表为空：所有物品正常掉落。", "zhTW": "清單為空：所有物品正常掉落。" },
 	{ "Key": "KeepHint", "enUS": "Chance to keep a drop. 0% is never.", "jaJP": "ドロップを残す確率です。0%は一切なし。", "esES": "Probabilidad de conservar el objeto. 0% es nunca.", "esMX": "Probabilidad de conservar el objeto. 0% es nunca.", "zhCN": "保留掉落的几率。0% 表示从不保留。", "zhTW": "保留掉落的機率。0% 表示從不保留。" },
-	{ "Key": "PageOf", "enUS": "{0} - {1} of {2}", "jaJP": "{0}～{1} / {2}", "esES": "{0} - {1} de {2}", "esMX": "{0} - {1} de {2}", "zhCN": "{0} - {1}，共 {2}", "zhTW": "{0} - {1}，共 {2}" },
 	{ "Key": "Removed", "enUS": "Removed since the game started: {0}", "jaJP": "ゲーム起動後に除去した数: {0}", "esES": "Eliminados desde que inició el juego: {0}", "esMX": "Eliminados desde que inició el juego: {0}", "zhCN": "游戏启动后已移除：{0}", "zhTW": "遊戲啟動後已移除：{0}" },
 	{ "Key": "DeclutterFails", "enUS": "Declutter does not work on this game version.", "jaJP": "このゲームバージョンでは整理機能が使えません。", "esES": "La limpieza no funciona en esta versión.", "esMX": "La limpieza no funciona en esta versión.", "zhCN": "清理功能在此游戏版本中无效。", "zhTW": "清理功能在此遊戲版本中無效。" },
 

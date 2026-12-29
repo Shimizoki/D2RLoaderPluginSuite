@@ -6,7 +6,7 @@
 namespace panels {
 
 // Registers the layouts and the panels. `strings` can be null.
-auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings) -> bool;
+auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool;
 
 auto UpdateLayouts() -> bool; // after a change of tz::Data()
 auto Toggle() -> bool;
