@@ -22,6 +22,32 @@ private:
 	bool        escape_;
 };
 
+// The art of a RemoveButton.
+struct RemoveArt {
+	const char* filename;
+	float       scale;
+	int         hoveredFrame;
+	int         pressedFrame;
+};
+
+inline constexpr RemoveArt RedXArt { R"(PANEL\closebtn_4x)", 0.55F, 3, 1 };
+inline constexpr RemoveArt RejectArt { R"(Lobby\FriendsList\FriendsList_RejectInvite_Button)", 1.0F, 1, 2 };
+
+// Takes an entry out of a list, on its row. It always has a tooltip, as it has no words.
+class RemoveButton {
+public:
+	RemoveButton(std::string name, const Position& at, std::string tooltip, const RemoveArt& art = RedXArt);
+
+	auto Json() const -> std::string;
+	void Bind(const Ui& ui, WidgetHandle panel) const;
+
+private:
+	std::string name_;
+	Position    at_;
+	std::string tooltip_;
+	RemoveArt   art_;
+};
+
 // The picture on a SquareButton. The position is relative to the button.
 struct Icon {
 	const char* filename;

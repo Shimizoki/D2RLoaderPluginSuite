@@ -3,7 +3,10 @@
 // which top corners hold a button. The second dropdown puts button slots along the top edge. "New damage" builds them
 // again from another seed. "Tabs" goes to a second view with built tabs (tabs_view.hpp), and "Panels" there to a third
 // with framed, tabbed panels (frames_view.hpp). "Rows" goes to a trial of setting rows (rows_view.hpp), and "Scroll" there to the scroll
-// list and area (scroll_view.hpp). "Shell" goes to the samples of the panel shell (shell_view.hpp), and "Table" to the tables (table_view.hpp). Open it with U or the console command spritetest.
+// list and area (scroll_view.hpp). "Shell" goes to the samples of the panel shell (shell_view.hpp), and "Table" to the tables (table_view.hpp). "Cards" goes to the row art at several
+// sizes (cards_view.hpp), and "Buttons" there to buttons of any width (buttons_view.hpp). Open it with U or the console command spritetest.
+#include "buttons_view.hpp"
+#include "cards_view.hpp"
 #include "frames_view.hpp"
 #include "rows_view.hpp"
 #include "scroll_view.hpp"
@@ -163,6 +166,8 @@ ui::CloseButton  Close { "Close", { 640, -470 } };
 constexpr size_t ShellViews = 6; // the index of the first sample
 constexpr size_t TableViews = ShellViews + shell_view::Count; // the table, and then its styles
 ui::Button       ToTable { "ToTable", "Table", { -796, 540, 0.7F }, ui::SmallButton };
+ui::Button       ToCards { "ToCards", "Cards", { -536, 540, 0.7F }, ui::SmallButton };
+constexpr size_t CardViews = TableViews + 2;
 ui::CloseButton  RightSlot { "RightSlot", { 0, 0 }, false };
 ui::SquareButton LeftSlot { "LeftSlot", { 0, 0 }, ui::BackIcon };
 ui::SquareButton TopSlotA { "TopSlotA", { 0, 0 }, ui::BackIcon };
@@ -281,6 +286,7 @@ auto Layout() -> std::string {
 	layout.Add(ToTabs.Json());
 	layout.Add(ToShell.Json());
 	layout.Add(ToTable.Json());
+	layout.Add(ToCards.Json());
 	layout.Add(Close.Json());
 	layout.Add(Size.Json()); // the dropdowns last, so their lists are above the rest
 	layout.Add(TopSlot.Json());
@@ -319,6 +325,7 @@ ui::PanelGroup Group {
 			        ToTabs.Bind(Gui, panel);
 			        ToShell.Bind(Gui, panel);
 			        ToTable.Bind(Gui, panel);
+			        ToCards.Bind(Gui, panel);
 			        Close.Bind(Gui, panel);
 			        Apply(Gui.context);
 		        },
@@ -435,6 +442,26 @@ ui::PanelGroup Group {
 	    .refresh = [] {},
 	    .frame   = {},
 	    .closed  = {},
+	},
+	{
+	    .id      = "SpriteTestCards",
+	    .name    = "shimizoki-sprite-test/SpriteTestCards",
+	    .path    = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestCardshd.json",
+	    .layout  = [] { return cards_view::Layout("shimizoki-sprite-test/SpriteTestCards"); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { cards_view::Bind(Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = [] { cards_view::Frame(Gui); },
+	    .closed  = [] { cards_view::Closed(Gui); },
+	},
+	{
+	    .id      = "SpriteTestButtons",
+	    .name    = "shimizoki-sprite-test/SpriteTestButtons",
+	    .path    = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestButtonshd.json",
+	    .layout  = [] { return buttons_view::Layout("shimizoki-sprite-test/SpriteTestButtons"); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { buttons_view::Bind(Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = {},
+	    .closed  = {},
 	} },
 	{
 	    .has     = [](bool) { return false; },
@@ -487,6 +514,22 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 		Group.Update();
 	} else if ((Group.IsOpen(TableViews) || Group.IsOpen(TableViews + 1)) && table_view::OnCommand(Gui, command)) {
 		// a control of a table view
+	} else if (command == "ToCards") {
+		Group.Show(CardViews);
+		Group.Update();
+	} else if (command == "ToButtons") {
+		Group.Show(CardViews + 1);
+		Group.Update();
+	} else if (command == "ButtonsBack") {
+		Group.Show(CardViews);
+		Group.Update();
+	} else if (Group.IsOpen(CardViews + 1) && buttons_view::OnCommand(Gui, command)) {
+		// a control of the buttons view
+	} else if (command == "CardsBack") {
+		Group.Show(0);
+		Group.Update();
+	} else if (Group.IsOpen(CardViews) && cards_view::OnCommand(Gui, command)) {
+		// a control of the cards view
 	} else if (command == "ToTabs") {
 		Group.Show(1);
 		Group.Update();
@@ -597,6 +640,8 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	scroll_view::Load(context, Resources, input, widgets, PluginId);
 	shell_view::Load(context, Resources, input, widgets, PluginId);
 	table_view::Load(context, Resources, input, widgets, PluginId);
+	cards_view::Load(context, Resources, PluginId);
+	buttons_view::Load(context, Resources, PluginId);
 	if (!Group.Register(Gui, { .panels = Panels, .threads = Threads, .resources = Resources, .strings = nullptr, .inGame = InGame })) return fail("panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {

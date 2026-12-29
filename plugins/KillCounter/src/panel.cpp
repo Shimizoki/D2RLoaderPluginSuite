@@ -4,6 +4,7 @@
 #include "prefs.hpp"
 #include "rewards.hpp"
 
+#include <d2rl_ui/button_art.hpp>
 #include <d2rl_ui/d2rl_ui.hpp>
 #include <d2rl_ui/form.hpp>
 
@@ -44,7 +45,10 @@ constexpr int MonsterRowY = Frame.y + 565;
 constexpr int MonsterRow  = 56;
 constexpr int RewardRows  = 8;
 constexpr int RewardRowY  = Frame.y + 365; // the last row ends where the last monster does
-constexpr int RewardRow   = 130;
+constexpr int RewardRow   = 130; // from one row to the next
+constexpr int RewardGap   = 4;
+constexpr int CardStart   = 40; // past the bar at the left of a card
+constexpr int CardEnd     = 16;
 constexpr int ActCount    = 5;
 
 constexpr int FilterY   = Frame.y + 415;
@@ -94,19 +98,6 @@ void WritePrefs() {
 	std::ofstream out(file, std::ios::binary | std::ios::trunc);
 	out << kc::Format(Prefs);
 	if (!out) Gui.context->LogWarn("Could not save the panel settings.");
-}
-
-// A dark box with a thin edge and a gold strip at the left, for one entry of a list. For a container of this size.
-auto Card(int width, int height) -> std::vector<std::string> {
-	std::vector<std::string> parts;
-	const auto box = [&](const char* name, const ui::Box& at, const char* color) { parts.push_back(ui::Element("RectangleWidget", name, ui::Fields(at).Raw("color", color))); };
-	constexpr const char* Edge = "[0.30,0.29,0.27,0.8]";
-	box("CardBack", { 0, 0, width, height }, "[0.11,0.11,0.13,0.9]");
-	box("CardTop", { 0, 0, width, 2 }, Edge);
-	box("CardBottom", { 0, height - 2, width, 2 }, Edge);
-	box("CardRight", { width - 2, 0, 2, height }, Edge);
-	box("CardStrip", { 0, 0, 6, height }, "[0.45,0.36,0.18,0.95]");
-	return parts;
 }
 
 auto RewardsOn() -> bool {
@@ -224,7 +215,7 @@ struct Shown {
 struct RewardLine {
 	explicit RewardLine(int i)
 	    : number(std::to_string(i)), name("RewardName" + number), items("RewardItems" + number), progress("RewardProgress" + number),
-	      claim("Claim" + number, Text.Ref("Claim"), { ListRight - Left - 236, 44, 0.6F }, ui::SmallButton) {}
+	      claim("Claim" + number, Text.Ref("Claim"), {}, ui::SmallButton) {} // placed by the layout
 	std::string number;
 	ui::Label   name, items, progress;
 	ui::Button  claim;
@@ -233,7 +224,7 @@ struct RewardLine {
 
 struct RewardView {
 	Chrome                  chrome { "shimizoki-kill-counter/Rewards", RewardsTab, 4 };
-	ui::List                list { "List", { Left, RewardRowY + 4, Width, RewardRows * RewardRow - 8 }, { .rowHeight = RewardRow - 8, .gap = 8, .wheelRows = 1 } };
+	ui::List                list { "List", { Left, RewardRowY, Width, RewardRows * RewardRow - RewardGap }, { .rowHeight = RewardRow - RewardGap, .gap = RewardGap, .wheelRows = 1, .art = &ui::card::arts::LootFilter } };
 	ui::Dropdown            filter { "Filter", -240, Frame.y + 260, { Text.Ref("FilterAll"), Text.Ref("FilterIncomplete"), Text.Ref("FilterComplete") }, 480 };
 	std::vector<RewardLine> lines;
 	std::vector<Shown>      rows; // all of them; the list shows some
@@ -249,6 +240,7 @@ std::unique_ptr<MonsterView>     Monsters;
 std::unique_ptr<RewardView>      Rewards;
 std::unique_ptr<ui::PanelGroup>  Group;
 ui::ScrollInput                  Scrolling; // the mouse wheel and a controller, for the lists
+ui::card_art::Source             Art;       // for the built cards and buttons
 
 auto MonsterLayout() -> std::string {
 	auto& v = *Monsters;
@@ -458,14 +450,19 @@ auto MonsterCommand(std::string_view command) -> bool {
 auto RewardLayout() -> std::string {
 	auto& v = *Rewards;
 	ui::PanelLayout layout = v.chrome.Layout();
-	layout.Add(v.list.Json([](int slot, const ui::Box& row) -> std::vector<std::string> {
-		const auto& line  = Rewards->lines[static_cast<size_t>(slot)];
-		auto        parts = Card(row.width, row.height);
-		parts.push_back(ui::TextBox("RewardName" + line.number, { 28, 10, 760, 50 }, "", Heading));
-		parts.push_back(ui::TextBox("RewardItems" + line.number, { 28, 60, row.width - 270, 44 }, "", Small));
-		parts.push_back(ui::TextBox("RewardProgress" + line.number, { row.width - 516, 41, 260, 60 }, "", Number));
-		parts.push_back(line.claim.Json());
-		return parts;
+	// The button is as wide as its words in the language of the game.
+	const ui::ButtonStyle claim = ui::button_art::Sized(Art, ui::button_art::Small, ui::button_art::Width(Art, ui::button_art::Small, Text.Get("Claim")));
+	const int             at    = v.list.RowWidth() - CardEnd - claim.width;
+	for (auto& line : v.lines) line.claim = ui::Button("Claim" + line.number, Text.Ref("Claim"), { at, (RewardRow - RewardGap - claim.height) / 2 }, claim);
+	layout.Add(v.list.Json([at](int slot, const ui::Box&) -> std::vector<std::string> {
+		const auto& line     = Rewards->lines[static_cast<size_t>(slot)];
+		const int   progress = at - 280;
+		return {
+			ui::TextBox("RewardName" + line.number, { CardStart, 12, progress - CardStart, 50 }, "", Heading),
+			ui::TextBox("RewardItems" + line.number, { CardStart, 62, progress - CardStart, 44 }, "", Small),
+			ui::TextBox("RewardProgress" + line.number, { progress, 43, 260, 60 }, "", Number),
+			line.claim.Json(),
+		};
 	}));
 	layout.Add(ui::TextBox("Status", { Left, Frame.y + 318, Width, 44 }, "", Centered));
 	layout.Add(v.filter.Json());
@@ -953,6 +950,8 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	} };
 	{ // also without rewards, so the views keep their places
 		Rewards = std::make_unique<RewardView>();
+		Art     = { context, resources, app::PluginId };
+		Rewards->list.Load(context, resources, app::PluginId);
 		views.push_back({
 		    .id      = "Rewards",
 		    .name    = "shimizoki-kill-counter/Rewards",

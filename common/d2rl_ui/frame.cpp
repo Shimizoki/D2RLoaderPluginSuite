@@ -1,4 +1,5 @@
 #include "frame.hpp"
+#include "grain.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,30 +13,18 @@ namespace d2rl_ui {
 
 namespace {
 
+using grain::Cover;
+using grain::Crop;
+using grain::Plane;
+using grain::Quilt;
+using grain::Random;
+
 constexpr int Join = 24; // pixels over which the original next to a corner fades into the edge
 
 constexpr float ChipStrength = 13; // difference from the profile, in levels, that counts as damage
 constexpr int   ChipArea     = 24; // the least pixels of damage that is worth a chip
 constexpr float BoldSpacing  = 230;
 constexpr int   BoldShare    = 12; // the strongest of this many chips of the pool are the bold ones
-
-// Rows, columns and channels of floats.
-struct Plane {
-	int                width = 0, height = 0, channels = 0;
-	std::vector<float> values;
-
-	Plane() = default;
-	Plane(int w, int h, int c) : width(w), height(h), channels(c), values(static_cast<size_t>(w) * static_cast<size_t>(h) * static_cast<size_t>(c)) {}
-
-	auto At(int x, int y) -> float* { return values.data() + (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * static_cast<size_t>(channels); }
-	auto At(int x, int y) const -> const float* { return values.data() + (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * static_cast<size_t>(channels); }
-};
-
-auto Crop(const Plane& source, int x, int y, int width, int height) -> Plane {
-	Plane out(width, height, source.channels);
-	for (int row = 0; row < height; ++row) std::copy_n(source.At(x, y + row), width * source.channels, out.At(0, row));
-	return out;
-}
 
 void Paste(Plane& target, const Plane& source, int x, int y) {
 	for (int row = 0; row < source.height; ++row) std::copy_n(source.At(0, row), source.width * source.channels, target.At(x, y + row));
@@ -64,25 +53,6 @@ auto FlipRows(const Plane& p) -> Plane {
 auto FlipColumns(const Plane& p) -> Plane {
 	return Remap(p, p.width, p.height, [&](int x, int y) { return std::pair { p.width - 1 - x, y }; });
 }
-
-// The same numbers on every compiler, which the standard distributions do not promise.
-class Random {
-public:
-	explicit Random(uint32_t seed) : state_(seed) {}
-
-	auto Unit() -> float { return static_cast<float>(Next() >> 40) * 0x1p-24f; } // [0, 1)
-	auto Range(float low, float high) -> float { return low + (high - low) * Unit(); }
-	auto Below(int count) -> int { return static_cast<int>(Next() % static_cast<uint64_t>(count)); }
-
-private:
-	auto Next() -> uint64_t { // splitmix64
-		uint64_t z = (state_ += 0x9E3779B97F4A7C15ULL);
-		z          = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
-		z          = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
-		return z ^ (z >> 31);
-	}
-	uint64_t state_;
-};
 
 // An index beyond an end comes back from that end, without the end pixel twice.
 auto Reflect(int i, int size) -> int {
@@ -161,32 +131,6 @@ auto Stretch(const Plane& source, int width) -> Plane {
 	return out;
 }
 
-// The weights of a cross-fade between two strips of grain. Dividing by their length keeps the contrast of the grain.
-auto Fade(float from, float to, int i, int overlap) -> float {
-	const float part = static_cast<float>(i + 1) / static_cast<float>(overlap + 1);
-	return (from * (1 - part) + to * part) / std::sqrt((1 - part) * (1 - part) + part * part);
-}
-
-// A strip of the given length, from random pieces of the source that fade into each other. The source holds
-// differences around zero.
-auto Quilt(const Plane& source, int length, int piece, Random& random, bool mirror) -> Plane {
-	piece             = std::min(piece, source.width);
-	const int overlap = piece / 4;
-	Plane     out(length + piece, source.height, source.channels);
-	for (int x = 0; x < length; x += piece - overlap) {
-		const int  start    = random.Below(source.width - piece + 1);
-		const bool mirrored = mirror && random.Unit() < 0.5f;
-		for (int y = 0; y < source.height; ++y) {
-			for (int i = 0; i < piece; ++i) {
-				const float* from = source.At(start + (mirrored ? piece - 1 - i : i), y);
-				float*       to   = out.At(x + i, y);
-				for (int c = 0; c < source.channels; ++c) to[c] = x > 0 && i < overlap ? Fade(to[c], from[c], i, overlap) : from[c];
-			}
-		}
-	}
-	return Crop(out, 0, 0, length, source.height);
-}
-
 struct Chip {
 	int   top = 0; // row
 	Plane difference; // 3 channels
@@ -225,6 +169,10 @@ auto Components(const Plane& mask) -> std::vector<std::vector<std::pair<int, int
 // One edge of the frame. The run is the picture between two corners, with row 0 at the outside of the window.
 class Edge {
 public:
+	// The stone of the edge without its damage, around zero, row 0 at the outside; and its light by row.
+	auto Grain() const -> const Plane& { return grain_; }
+	auto Light() const -> const Plane& { return profile_; }
+
 	Edge(Plane run, bool flipped, int frame, int piece, float period, bool matchLight)
 	    : run_(std::move(run)), flipped_(flipped), piece_(piece), period_(period), matchLight_(matchLight) {
 		FindProfile();
@@ -348,7 +296,7 @@ public:
 		}
 		if (length == 0) return image;
 
-		const Plane grain = Quilt(grain_, length, piece_, random, true);
+		const Plane grain = Quilt(grain_, length, piece_, random);
 		for (int y = 0; y < solid_; ++y) {
 			for (int x = 0; x < length; ++x) {
 				for (int c = 0; c < 3; ++c) image.At(x, y)[c] += grain.At(x, y)[c];
@@ -504,7 +452,7 @@ private:
 	}
 
 	static void Stamp(Plane& image, const Chip& chip, float at, float fade, Random& random) {
-		const bool  mirrored = random.Unit() < 0.5f;
+		const bool  mirrored = random.Unit() < 0.5f; // damage may be: it is placed by itself, so no bands show
 		const int   width    = std::max(static_cast<int>(static_cast<float>(chip.difference.width) * random.Range(0.7f, 1.4f)), 4);
 		if (width > image.width) return;
 		const Plane difference = Stretch(mirrored ? FlipColumns(chip.difference) : chip.difference, width);
@@ -555,8 +503,27 @@ struct Split {
 	Plane border; // 4 channels
 };
 
+// The stone at a size of width x height, with `core` at x, y in it and new stone around that: the light goes on from
+// the nearest side of the core, and on it is the grain of the core in random pieces.
+auto Surround(const Plane& core, int x, int y, int width, int height) -> Plane {
+	constexpr int Soft = 24, Piece = 96;
+	const Plane   light = Turn(BoxColumns(Turn(BoxColumns(core, Soft)), Soft));
+	Plane         fine  = core;
+	for (size_t i = 0; i < fine.values.size(); ++i) fine.values[i] -= light.values[i];
+	Random random(0x57011E);
+	Plane  out = Cover(fine, width, height, Piece, Piece, random);
+	for (int row = 0; row < height; ++row) {
+		for (int column = 0; column < width; ++column) {
+			const float* at = light.At(std::clamp(column - x, 0, core.width - 1), std::clamp(row - y, 0, core.height - 1));
+			for (int c = 0; c < 3; ++c) out.At(column, row)[c] = std::clamp(out.At(column, row)[c] + at[c], 0.0f, 255.0f);
+		}
+	}
+	Paste(out, core, x, y);
+	return out;
+}
+
 // Takes the picture apart: the dark inside is found by its color, and the shadow that the frame casts on it is taken
-// out of the stone and put into the frame layer. The stone under the frame is mirrored from the inside.
+// out of the stone and put into the frame layer. The stone under the frame is made new from that of the inside.
 auto TakeApart(const Bitmap& art, const FrameStyle& style, Split& out) -> bool {
 	const int W = style.width, H = style.height;
 	const auto [Left, Top, Right, Bottom] = style.inside;
@@ -653,7 +620,7 @@ auto TakeApart(const Bitmap& art, const FrameStyle& style, Split& out) -> bool {
 		}
 	}
 
-	// The stone: the clean middle, with the box and the corner notches filled from elsewhere, mirrored outwards.
+	// The stone: the clean middle, with the box and the corner notches filled from elsewhere.
 	const int     Y0 = Top + 8, Y1 = Bottom - 8, X0 = Left + 8, X1 = Right - 8;
 	Plane         core = Crop(clean, X0, Y0, X1 - X0, Y1 - Y0);
 	std::vector<uint8_t> bad(static_cast<size_t>(core.width) * static_cast<size_t>(core.height));
@@ -675,7 +642,7 @@ auto TakeApart(const Bitmap& art, const FrameStyle& style, Split& out) -> bool {
 	}
 	if (std::find(bad.begin(), bad.end(), uint8_t { 1 }) != bad.end()) return false;
 
-	out.stone  = Remap(core, W, H, [&](int x, int y) { return std::pair { Reflect(x - X0, core.width), Reflect(y - Y0, core.height) }; });
+	out.stone = Surround(core, X0, Y0, W, H);
 	out.border = Plane(W, H, 4);
 	for (int y = 0; y < H; ++y) {
 		for (int x = 0; x < W; ++x) {
@@ -836,9 +803,10 @@ struct Button {
 // Puts button slots into the top edge of a window (see FrameMount). `group` holds buttons that are closer to each other
 // than separate slots can be, from left to right, so that they share one opening. The opening is made as bright as what
 // it interrupts, row by row, and fades into it at both ends and at the bottom.
-void Mount(Plane& frame, const Plane& art, const FrameMount& mount, std::span<const Button> group) {
+void Mount(Plane& frame, const Plane& art, const FrameMount& mount, std::span<const Button> group, const Edge& topRail, uint32_t seed) {
 	constexpr int Reach = 24, Overlap = 8, Near = 12, Fade = 12, BottomFade = 6;
-	constexpr int Hidden = 28, Groove = 3; // under a button; from the end of the rail to the dark line beside it
+	constexpr int Hidden = 28;        // under a button
+	constexpr int Run = 220, Clear = 80; // plain rail beside the corner slot, and how far from its middle it ends
 	const Button &first = group.front(), &last = group.back();
 	if (group.size() == 1 && first.corner) return;
 
@@ -853,10 +821,24 @@ void Mount(Plane& frame, const Plane& art, const FrameMount& mount, std::span<co
 		size_t i = 1;
 		while (group[i].middle < x) ++i;
 		const int a = group[i - 1].middle, b = group[i].middle;
-		// A divider: the end of the rail, mirrored, half way. Or the dark line beside that end, so nothing shows between.
+		// A divider: the end of the rail, mirrored, half way. Or nothing: what shows there is made new (see below).
 		if (b - a >= mount.thin) return slot - mount.cap - std::abs(2 * x - a - b) / 2;
 		const int near = std::min(x - a, b - x); // to the nearer button
-		return near < Hidden ? slot - near : slot - mount.cap + Groove;
+		return slot - std::min(near, Hidden);
+	};
+
+	// Between buttons that sit side by side, a strip of the rail shows. It has no material of its own in the picture, so
+	// it is made new: the light of each row of the plain rail, and its grain in random pieces.
+	const Plane& fine = topRail.Grain();
+	Random       random(seed ^ 0x6A9u);
+	const Plane  grain = Quilt(fine, frame.width, 48, random);
+	// How much of column x is that strip: it starts under a button, and fades in there.
+	const auto between = [&](int x) {
+		for (size_t i = 1; i < group.size(); ++i) {
+			const int a = group[i - 1].middle, b = group[i].middle;
+			if (x > a && x < b && b - a < mount.thin) return std::clamp(static_cast<float>(std::min(x - a, b - x) - Hidden + 3) / 3, 0.0f, 1.0f);
+		}
+		return 0.0f;
 	};
 
 	std::vector<float> values;
@@ -871,7 +853,12 @@ void Mount(Plane& frame, const Plane& art, const FrameMount& mount, std::span<co
 		const float low = std::min(static_cast<float>(mount.rows - y) / (BottomFade + 1), 1.0f);
 		for (int c = 0; c < 3; ++c) {
 			const auto rail  = [&](int x) { return frame.At(std::clamp(x, 0, frame.width - 1), y)[c]; };
-			const auto piece = [&](int x) { return art.At(from(x), y)[c]; };
+			const float light = median([&](int i) { return art.At(i, y)[c]; }, slot - Clear - Run, slot - Clear);
+			const auto  piece = [&](int x) {
+				const float part = between(x), own = art.At(from(x), y)[c];
+				if (part <= 0 || y >= grain.height) return own;
+				return own + (std::clamp(light + grain.At(std::clamp(x, 0, grain.width - 1), y)[c], 0.0f, 255.0f) - own) * part;
+			};
 			// How much brighter the window is at an end than the piece that goes there.
 			const auto gainAt = [&](const Button& button, int outer) {
 				if (button.corner) {
@@ -898,7 +885,7 @@ void Mount(Plane& frame, const Plane& art, const FrameMount& mount, std::span<co
 // than separate cups can be share one, with a rib between them if there is room for it. The cup of a corner button reaches
 // to the side of the window, so that the moulding comes down the side rail, round the button and on along the top. It
 // takes the place of the corner ornament.
-void Cup(Plane& frame, const Plane& art, const FrameStyle& style, std::span<const Button> buttons) {
+void Cup(Plane& frame, const Plane& art, const FrameStyle& style, std::span<const Button> buttons, const Edge& topRail, uint32_t seed) {
 	constexpr int   Under = 20, UnderFade = 8; // rows of the rail's shadow that go along, and over which they fade out
 	constexpr int   SideRow = 200;             // where the side rails of the picture are read
 	constexpr int   FlatRow = 8;               // the first row of the flat of the rail
@@ -1012,6 +999,12 @@ void Cup(Plane& frame, const Plane& art, const FrameStyle& style, std::span<cons
 		}
 	}
 
+	// Inside a cup the flat of the rail goes on further down than the picture has it, so it is made new: its light where
+	// the moulding starts, and the grain of the flat in random pieces.
+	Random      random(seed ^ 0xC0Fu);
+	const Plane flatGrain = Cover(Crop(topRail.Grain(), 0, FlatRow, topRail.Grain().width, cup.flat - FlatRow), frame.width, rows - cup.flat, 48, cup.flat - FlatRow, random);
+	const float* flatLight = topRail.Light().At(0, cup.flat);
+
 	const float reach = static_cast<float>(cup.fillet + 6);
 	const int   from  = std::max(static_cast<int>(tabs.front().left - reach), atLeft ? cup.flat : 0);
 	const int   to    = std::min(static_cast<int>(tabs.back().right + reach) + 1, frame.width - (atRight ? cup.flat : 0));
@@ -1022,18 +1015,7 @@ void Cup(Plane& frame, const Plane& art, const FrameStyle& style, std::span<cons
 			for (const Tab& tab : tabs) beyond = std::min(beyond, std::max({ tab.left - cx, cx - tab.right, 0.0f }));
 
 			const float raw   = static_cast<float>(cup.inner) + distance(cx, cy) - 0.5f; // depth into the rail's cross-section
-			// Inside the cup, the few rows of the flat of the rail repeat, up and down in turn, each time from further along.
-			float depth = raw;
-			int   along = x;
-			if (raw < static_cast<float>(cup.flat)) {
-				const float rowsOfFlat = static_cast<float>(cup.flat - FlatRow), into = cy - static_cast<float>(cup.flat); // by rows, so that damage is not drawn out
-				const int   time = static_cast<int>(into / rowsOfFlat);
-				const float step = std::fmod(into, rowsOfFlat);
-				depth            = time % 2 == 0 ? static_cast<float>(cup.flat) - step : static_cast<float>(FlatRow) + step;
-				const int between = frame.width - 2 * style.cornerWidth;
-				if (time > 0 && between > 0) along = style.cornerWidth + (((x - style.cornerWidth + time * 67) % between) + between) % between;
-			}
-			depth = std::clamp(depth, 0.0f, static_cast<float>(cup.inner + Under));
+			const float depth = std::clamp(raw, static_cast<float>(cup.flat), static_cast<float>(cup.inner + Under));
 			const float weight = std::clamp((static_cast<float>(cup.inner + Under) - depth) / UnderFade, 0.0f, 1.0f) * std::clamp((reach - beyond) / 6, 0.0f, 1.0f);
 			if (weight <= 0) continue;
 
@@ -1042,7 +1024,12 @@ void Cup(Plane& frame, const Plane& art, const FrameStyle& style, std::span<cons
 			// Past the inner edge the side rails have the dark inside, so there the shadow is that of the top.
 			const float sideways = gx * gx / std::max(gx * gx + gy * gy, 1e-6f) * std::clamp((static_cast<float>(cup.inner) - depth) / 6, 0.0f, 1.0f)
 			    * std::clamp((raw - static_cast<float>(cup.flat - 4)) / 4, 0.0f, 1.0f);
-			Pixel       mould    = mix(down(along, depth), sample(art, depth, gx > 0, SideRow + y), sideways);
+			Pixel       mould    = mix(down(x, depth), sample(art, depth, gx > 0, SideRow + y), sideways);
+			if (raw < static_cast<float>(cup.flat)) { // over two pixels from the moulding into the flat
+				const float* fine = flatGrain.At(x, y - cup.flat);
+				const Pixel  flat { flatLight[0] + fine[0], flatLight[1] + fine[1], flatLight[2] + fine[2], 255 };
+				mould = mix(mould, flat, std::min((static_cast<float>(cup.flat) - raw) / 2, 1.0f));
+			}
 
 			for (const float rib : ribs) {
 				const float off = std::abs(cx - rib);
@@ -1110,17 +1097,7 @@ struct FrameArt::Parts {
 
 	auto Background(int width, int height, Random& random) const -> Plane {
 		// Stone quilted in rows as high as the source allows, and the rows quilted onto each other.
-		constexpr int Overlap = StonePiece / 4;
-		Plane         out(width, height + StonePiece, 3);
-		for (int y = 0; y < height; y += StonePiece - Overlap) {
-			const int   start = random.Below(stone.height - StonePiece + 1);
-			const Plane part  = Quilt(Crop(stone, 0, start, stone.width, StonePiece), width, StonePiece, random, false);
-			for (int row = 0; row < StonePiece; ++row) {
-				for (int x = 0; x < width; ++x) {
-					for (int c = 0; c < 3; ++c) out.At(x, y + row)[c] = y > 0 && row < Overlap ? Fade(out.At(x, y + row)[c], part.At(x, row)[c], row, Overlap) : part.At(x, row)[c];
-				}
-			}
-		}
+		const Plane out = Cover(stone, width, height, StonePiece, StonePiece, random);
 
 		const auto reach = [](const std::vector<float>& factor, int distance) { return distance < static_cast<int>(factor.size()) ? factor[static_cast<size_t>(distance)] : 1.0f; };
 		Plane      result(width, height, 3);
@@ -1273,11 +1250,11 @@ auto FrameArt::Build(int width, int height, uint32_t seed, std::span<const int> 
 		// Buttons that are too close for slots of their own are one group.
 		const std::vector<Button> buttons = Buttons(style_, width, slots);
 		if (style_.cup.inner > 0) {
-			Cup(frame, art, style_, buttons);
+			Cup(frame, art, style_, buttons, *parts.top, seed);
 		} else {
 			for (size_t first = 0, i = 1; i <= buttons.size(); ++i) {
 				if (i < buttons.size() && buttons[i].middle - buttons[i - 1].middle < 2 * style_.mount.half) continue;
-				Mount(frame, art, style_.mount, std::span { buttons }.subspan(first, i - first));
+				Mount(frame, art, style_.mount, std::span { buttons }.subspan(first, i - first), *parts.top, seed);
 				first = i;
 			}
 		}

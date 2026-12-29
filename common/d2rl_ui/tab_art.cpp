@@ -1,8 +1,11 @@
 #include "tab_art.hpp"
+#include "grain.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 namespace d2rl_ui {
 
@@ -11,42 +14,46 @@ namespace {
 constexpr int PictureWidth = 349, PictureHeight = 82;
 constexpr int Corner = 8; // the gold border and its corners
 
-// A frame of the picture: where its tab is, and the stone to fill with, from the left of the picture. The stone of the
-// active frame ends before the marker.
-struct Source {
-	int left, right, stone, stoneEnd;
+// A frame of the picture: where its tab is, and its plain columns on both sides of the marker, from the left of the
+// picture. Its borders are made new from those.
+struct Span {
+	int first, end;
 };
-constexpr Source Frames[] { { 0, 174, 8, 68 }, { 175, 347, 183, 339 } };
+struct Source {
+	int                 left, right;
+	std::array<Span, 2> stone; // the second may be empty
+};
+constexpr Source Frames[] { { 0, 174, { { { 8, 68 }, { 102, 146 } } } }, { 175, 347, { { { 183, 339 }, {} } } } };
+constexpr int    Piece = 40; // columns and rows of one piece of grain
+
+// The stone between the borders is made new from these, for both frames. The active frame has a gouge right of the
+// marker, which would show again and again, so nothing is taken from there.
+struct Plain {
+	int  frame;
+	Span columns;
+};
+constexpr Plain Stone[] { { 0, { 8, 68 } }, { 1, { 183, 339 } } };
 
 // Rows of the picture. Those from BottomStart are the lower border and its shadow.
 constexpr int StoneStart = Corner, BottomStart = 58, SourceHeight = TabArt::Height + TabArt::Shadow;
 
 // The marker covers these columns of the active frame. The soft light across a tab is its average over this many
 // columns to each side; what differs from that is the grain of the stone.
-constexpr int MarkerFirst = 68, MarkerEnd = 102, Soft = 10;
+constexpr int MarkerFirst = 68, MarkerEnd = 102, Soft = 10, SoftRows = 3;
 
-// The average color of a row around a column of a frame, from inside its borders.
+// The average color around a column of a frame, from inside its borders. Between the borders it is also taken over a
+// few rows to each side, or single rows of the picture would be drawn out into streaks.
 void SoftLight(const Bitmap& picture, const Source& source, int column, int row, float (&light)[4]) {
 	const int first = std::max(source.left + Corner, column - Soft);
 	const int last  = std::min(source.right - Corner - 1, column + Soft);
+	const int rows  = std::max(0, std::min({ SoftRows, row - StoneStart, BottomStart - 1 - row }));
 	for (float& c : light) c = 0;
-	for (int x = first; x <= last; ++x) {
-		for (int c = 0; c < 4; ++c) light[c] += picture.At(x, row)[c];
+	for (int y = row - rows; y <= row + rows; ++y) {
+		for (int x = first; x <= last; ++x) {
+			for (int c = 0; c < 4; ++c) light[c] += picture.At(x, y)[c];
+		}
 	}
-	for (float& c : light) c /= static_cast<float>(last - first + 1);
-}
-
-// Back and forth over `count` entries, so that there is no seam.
-auto Mirrored(int at, int count) -> int {
-	const int step = at % (2 * count);
-	return step < count ? step : 2 * count - 1 - step;
-}
-
-// The entry of the picture for entry `at` of a side that is `size` long: both ends as they are, the stone between them.
-auto Sample(int at, int size, int first, int lead, int end, int trail, int stone, int stoneEnd) -> int {
-	if (at < lead) return first + at;
-	if (at >= size - trail) return end - (size - at);
-	return stone + Mirrored(at - lead, stoneEnd - stone);
+	for (float& c : light) c /= static_cast<float>((last - first + 1) * (2 * rows + 1));
 }
 
 // Brightness times `gain`, after the color is taken out by `gray` of the way.
@@ -85,19 +92,82 @@ auto TabArt::Body(int frame, int width, int height) const -> Bitmap {
 	// A low tab has less room for the lower border.
 	const int bottom = SourceHeight - BottomStart;
 	const int top    = std::min(Corner, body.height - bottom);
+	const int middle = body.height - top - bottom, inner = width - 2 * Corner;
+	const int stoneRows = BottomStart - StoneStart;
+
+	// Columns of the picture without their soft light, side by side: this is what new material is made of.
+	std::vector<std::pair<const Source*, int>> own, shared;
+	for (const Span& span : source.stone) {
+		for (int x = span.first; x < span.end; ++x) own.push_back({ &source, x });
+	}
+	for (const Plain& plain : Stone) {
+		for (int x = plain.columns.first; x < plain.columns.end; ++x) shared.push_back({ &Frames[plain.frame], x });
+	}
+	const auto without = [&](const std::vector<std::pair<const Source*, int>>& from) {
+		grain::Plane plane(static_cast<int>(from.size()), SourceHeight, 4);
+		for (int y = 0; y < SourceHeight; ++y) {
+			for (int to = 0; to < plane.width; ++to) {
+				const auto [of, x] = from[static_cast<size_t>(to)];
+				float light[4];
+				SoftLight(picture_, *of, x, y, light);
+				for (int c = 0; c < 4; ++c) plane.At(to, y)[c] = static_cast<float>(picture_.At(x, y)[c]) - light[c];
+			}
+		}
+		return plane;
+	};
+	const grain::Plane border = without(own), stone = without(shared);
+	grain::Random random(static_cast<uint32_t>(width * 31 + height * 131071 + frame));
+	const auto    run = [&](int first, int rows) {
+		return grain::Quilt(grain::Crop(border, 0, first, border.width, rows), inner, Piece, random);
+	};
+	const grain::Plane above = run(0, top), below = run(SourceHeight - bottom, bottom);
+	const grain::Plane fill  = middle > 0 ? grain::Cover(grain::Crop(stone, 0, StoneStart, stone.width, stoneRows), inner, middle, Piece, Piece, random) : grain::Plane {};
+
+	// The same for the two sides, which run down: their rows lie along the planes.
+	const auto column = [&](int x) { return x < Corner ? source.left + x : source.right - (width - x); };
+	const auto softDown = [&](int x, int row, float (&light)[4]) {
+		const int first = std::max(StoneStart, row - Soft), last = std::min(BottomStart - 1, row + Soft);
+		for (float& c : light) c = 0;
+		for (int y = first; y <= last; ++y) {
+			for (int c = 0; c < 4; ++c) light[c] += picture_.At(x, y)[c];
+		}
+		for (float& c : light) c /= static_cast<float>(last - first + 1);
+	};
+	const auto side = [&](int first) {
+		grain::Plane along(stoneRows, Corner, 4);
+		for (int i = 0; i < stoneRows; ++i) {
+			for (int x = 0; x < Corner; ++x) {
+				float light[4];
+				softDown(first + x, StoneStart + i, light);
+				for (int c = 0; c < 4; ++c) along.At(i, x)[c] = static_cast<float>(picture_.At(first + x, StoneStart + i)[c]) - light[c];
+			}
+		}
+		return middle > 0 ? grain::Quilt(along, middle, Piece, random) : grain::Plane {};
+	};
+	const grain::Plane leftSide = side(source.left), rightSide = side(source.right - Corner);
+
 	for (int y = 0; y < body.height; ++y) {
-		const int row = Sample(y, body.height, 0, top, SourceHeight, bottom, StoneStart, BottomStart);
+		const bool upper = y < top, lower = y >= body.height - bottom;
+		// The row of the picture: of the borders as it is, and between them stretched.
+		const int row = upper ? y : lower ? SourceHeight - (body.height - y) : StoneStart + (y - top) * (stoneRows - 1) / std::max(middle - 1, 1);
 		for (int x = 0; x < width; ++x) {
-			const int column = Sample(x, width, source.left, Corner, source.right, Corner, source.stone, source.stoneEnd);
-			std::memcpy(body.At(x, y), picture_.At(column, row), 4);
-			if (x < Corner || x >= width - Corner) continue;
-			// The light of the whole tab is stretched over the width once, so that only the grain repeats.
-			const int   inner = source.right - source.left - 2 * Corner;
-			const int   at    = source.left + Corner + (x - Corner) * inner / (width - 2 * Corner);
-			float       wanted[4], here[4];
-			SoftLight(picture_, source, at, row, wanted);
-			SoftLight(picture_, source, column, row, here);
-			for (int c = 0; c < 4; ++c) body.At(x, y)[c] = static_cast<uint8_t>(std::clamp(static_cast<float>(body.At(x, y)[c]) + wanted[c] - here[c] + 0.5F, 0.0F, 255.0F));
+			const bool end = x < Corner || x >= width - Corner;
+			if (end && (upper || lower)) { // a corner
+				std::memcpy(body.At(x, y), picture_.At(column(x), row), 4);
+				continue;
+			}
+			float        light[4];
+			const float* fine;
+			if (end) {
+				softDown(column(x), row, light);
+				fine = (x < Corner ? leftSide : rightSide).At(y - top, x < Corner ? x : x - (width - Corner));
+			} else {
+				// The light of the whole tab is stretched over the width once.
+				const int at = source.left + Corner + (x - Corner) * (source.right - source.left - 2 * Corner) / inner;
+				SoftLight(picture_, source, at, row, light);
+				fine = upper ? above.At(x - Corner, y) : lower ? below.At(x - Corner, y - (body.height - bottom)) : fill.At(x - Corner, y - top);
+			}
+			for (int c = 0; c < 4; ++c) body.At(x, y)[c] = static_cast<uint8_t>(std::clamp(light[c] + fine[c] + 0.5F, 0.0F, 255.0F));
 		}
 	}
 	return body;

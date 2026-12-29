@@ -52,7 +52,7 @@ auto List::Json(const RowJson& row, std::string_view empty) const -> std::string
 	// From the bottom up, so that a control that opens downwards is over the next row.
 	for (int slot = Slots() - 1; slot >= 0; --slot) {
 		std::vector<std::string> children;
-		if (style_.card) children.push_back(Image(SlotName(slot) + "Card", { 0, 0 }, R"(PANEL\Loot_Filter\Slot_Large_List)", 0, false));
+		if (style_.card || style_.art != nullptr) children.push_back(Image(SlotName(slot) + "Card", { 0, 0 }, R"(PANEL\Loot_Filter\Slot_Large_List)", 0, false));
 		for (auto& child : row(slot, { 0, 0, RowWidth(), style_.rowHeight })) children.push_back(std::move(child));
 		parts.push_back(rows_[static_cast<size_t>(slot)].Json(children, false));
 	}
@@ -71,6 +71,12 @@ void List::Bind(const Ui& ui, WidgetHandle panel) {
 		rows_[static_cast<size_t>(slot)].Bind(ui, panel);
 		if (style_.card) {
 			card_art::Show(ui, panel, { context_, resources_, pluginId_.c_str() }, SlotName(slot) + "Card", card_art::ListItem, { 0, 0, RowWidth(), theme::CardHeight }, "list_card", sprite_);
+		}
+		if (style_.art != nullptr) {
+			if (sprite_.empty()) sprite_ = card_art::Sprite({ context_, resources_, pluginId_.c_str() }, *style_.art, 0, RowWidth(), style_.rowHeight);
+			const D2RL::Widgets::Rect rect { 0, 0, RowWidth(), style_.rowHeight };
+			const WidgetHandle        target = ui.Find(panel, SlotName(slot) + "Card");
+			if (!sprite_.empty() && ui.widgets->setImageSprite(ui.context, target, sprite_.c_str(), &rect) == Ok) (void)ui.widgets->setWidgetVisible(ui.context, target, true);
 		}
 	}
 	bar_.Bind(ui, panel);

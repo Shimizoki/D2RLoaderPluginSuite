@@ -15,6 +15,16 @@ auto CloseButton::Json() const -> std::string {
 
 void CloseButton::Bind(const Ui& ui, WidgetHandle panel) const { (void)ui.Connect(panel, name_); }
 
+RemoveButton::RemoveButton(std::string name, const Position& at, std::string tooltip, const RemoveArt& art) : name_(std::move(name)), at_(at), tooltip_(std::move(tooltip)), art_(art) {}
+
+auto RemoveButton::Json() const -> std::string {
+	Fields fields(Position { at_.x, at_.y, art_.scale * at_.scale });
+	fields.Text("filename", art_.filename).Int("hoveredFrame", art_.hoveredFrame).Int("pressedFrame", art_.pressedFrame).Text("tooltipString", tooltip_).Text("sound", "cursor_menu_select_hd");
+	return Element("ButtonWidget", name_, fields);
+}
+
+void RemoveButton::Bind(const Ui& ui, WidgetHandle panel) const { (void)ui.Connect(panel, name_); }
+
 SquareButton::SquareButton(std::string name, const Position& at, const Icon& icon, std::string tooltip) : name_(std::move(name)), at_(at), icon_(icon), tooltip_(std::move(tooltip)) {}
 
 auto SquareButton::Json() const -> std::string {

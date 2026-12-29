@@ -41,11 +41,17 @@ private:
 	WidgetHandle      surface_ = NoItem;
 };
 
+namespace card {
+struct Art;
+}
+
 struct ListStyle {
 	int  rowHeight = 76;
 	int  gap       = 6;
 	int  wheelRows = 0;     // of one wheel notch, 0 for the vanilla amount
 	bool card      = false; // the list-item art behind each row. It needs rowHeight theme::CardHeight and List::Load
+	// Or a card built from a row art (card_build.hpp), of any row height. It needs List::Load.
+	const card::Art* art = nullptr;
 };
 
 class List {

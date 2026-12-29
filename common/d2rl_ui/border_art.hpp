@@ -1,10 +1,12 @@
 // Borders of any size for tab panels and tabbed frames, cut from two pictures of the game. No game or SDK dependencies.
 //
 //   Gold   the line around the list of the waypoint panel, two units thick. Each side is that side of the line, stretched.
-//   Stone  what the waypoint panel has around that line: a lattice and a moulded rim. The lattice repeats, so it is
-//          tiled in step. The sides of the rim are stretched.
+//   Stone  what the waypoint panel has around that line: a lattice and a moulded rim. The lattice is a carving that
+//          repeats, so it is laid in step, each repeat from another place of the picture, with its own wear. The sides of
+//          the rim are stretched.
 //   Inlay  the recess of the weapon swap in the inventory: a bevel around rough dark stone, in shadow below the top and
-//          beside the sides. The stone is quilted from random pieces, so that a large one does not repeat.
+//          beside the sides. The stone is quilted from random pieces, so that a large one does not repeat,
+//          and none of them is mirrored.
 //
 // The inside of Gold and Stone is transparent, and an Inlay is opaque.
 #pragma once
@@ -44,7 +46,7 @@ public:
 	static constexpr const char* InventoryFile = "data/hd/global/ui/panel/inventory/background.sprite";
 	static constexpr int         Width = 1162, Height = 1507;
 
-	static constexpr int Version = 2; // changes when the same size gives another picture, to name sprites by content
+	static constexpr int Version = 3; // changes when the same size gives another picture, to name sprites by content
 	static constexpr int MaxSide = 4096;
 
 	static constexpr auto FileOf(BorderStyle style) -> const char* { return style == BorderStyle::Inlay ? InventoryFile : WaypointFile; }
