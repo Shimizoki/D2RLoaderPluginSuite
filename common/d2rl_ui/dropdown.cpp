@@ -24,7 +24,10 @@ auto Dropdown::Json() const -> std::string {
 	        .Int("disabledFrame", 2)
 	        .Int("hoveredFrame", 3)
 	        .Text("focusIndicatorFilename", "Controller/HoverImages/DropDown_Hover")
-	        .Raw("textMargin", R"({"left":24,"right":70})")
+	        // A text that is too long for the closed box ends in "...", and D2R shows all of it on hover. At a right
+	        // margin of 70, the cut text of "Todos los tipos de monstruo" still wrapped to a second line.
+	        .Raw("textMargin", R"({"left":24,"right":65})")
+	        .Bool("text/truncateWithEllipsis", true)
 	        .Raw("text/style", R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"}})")
 	        .Text("textColor", "$FontColorLightGold")
 	        .Raw("states", "[" + Join(states) + "]")
