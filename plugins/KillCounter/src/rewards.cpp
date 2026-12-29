@@ -234,7 +234,7 @@ void Finish(const D2RL::PluginContext* context, uint64_t reward, bool given) {
 	bool recorded = false;
 	{
 		const std::scoped_lock guard(Lock);
-		Now.message = given ? "" : "The reward could not be given. Make room in the inventory, or see the log.";
+		Now.message = given ? "" : "GiveFailed";
 		if (const auto* found = given ? Now.FindReward(reward) : nullptr; found != nullptr) {
 			kc::Claim(Now.progress, *found);
 			recorded = true;

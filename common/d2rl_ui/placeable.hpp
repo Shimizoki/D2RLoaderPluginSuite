@@ -19,6 +19,7 @@ public:
 	auto Json(const std::vector<std::string>& children, bool shown = true) const -> std::string;
 	void Bind(const Ui& ui, WidgetHandle panel);
 	void Show(const Ui& ui, bool on);
+	void MoveTo(const Box& box); // takes effect at the next Show() and Json()
 
 private:
 	auto BoxFor(bool on) const -> Box;

@@ -85,11 +85,12 @@ inline auto OpeningView(const Prefs& prefs, const Catalog& catalog, int levelId)
 			if (level.id != levelId) continue;
 			// A town has no monsters, so it is not in the list of zones.
 			const auto zones = ZoneNames(catalog, level.act);
-			if (std::find(zones.begin(), zones.end(), level.name) != zones.end()) view.act = level.act, view.zone = level.name;
+			if (std::find(zones.begin(), zones.end(), level.name) != zones.end()) view.act = level.act, view.zone = level.raw;
 			break;
 		}
 	}
 
+	if (!view.zone.empty()) view.zone = ZoneKey(catalog, view.zone);
 	view.sort       = SortBy::None;
 	view.descending = false;
 	switch (prefs.killSort) {
@@ -107,7 +108,7 @@ inline auto OpeningView(const Prefs& prefs, const Catalog& catalog, int levelId)
 template <class T>
 void SortRewards(std::vector<T>& rows, RewardSort sort, bool claimableFirst) {
 	if (sort != RewardSort::Default) {
-		std::stable_sort(rows.begin(), rows.end(), [&](const T& a, const T& b) { return sort == RewardSort::NameAsc ? Lower(a.name) < Lower(b.name) : Lower(b.name) < Lower(a.name); });
+		std::stable_sort(rows.begin(), rows.end(), [&](const T& a, const T& b) { return sort == RewardSort::NameAsc ? Before(a.name, b.name) : Before(b.name, a.name); });
 	}
 	if (claimableFirst) std::stable_partition(rows.begin(), rows.end(), [](const T& row) { return row.ready; });
 }

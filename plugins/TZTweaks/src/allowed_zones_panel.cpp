@@ -52,7 +52,7 @@ ui::ArtPiece                    Pane { "Pane", { Frame.x + 136, Frame.y + 135, 8
 ui::CloseButton                 Close { "Close", ui::SlotButton(Frame, Style, Frame.width - Style.mount.x) };
 ui::SquareButton                Back { "Back", ui::SlotButton(Frame, Style, Style.mount.x), ui::BackIcon };
 ui::Checkbox                    AllAct { "AllAct", Inner, HeaderY };
-ui::Button                      AllowAll { "AllowAll", "Allow All", { Frame.x + (Frame.width - 275) / 2, Frame.y + 1'200, 0.75F }, ui::SmallButton };
+ui::Button                      AllowAll { "AllowAll", app::Text.Ref("AllowAll"), { Frame.x + (Frame.width - 275) / 2, Frame.y + 1'200, 0.75F }, ui::SmallButton };
 ui::Label                       AllText { "AllText" };
 ui::Label                       Status { "ListStatus" };
 ui::Label                       Count { "ListCount" };
@@ -95,6 +95,7 @@ auto RowZone(int row) -> int {
 void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources) {
 	(void)Window.Load(context, resources, app::PluginId);
 	Pane.Load(context, resources, app::PluginId);
+	Tabs.Load(context, resources, app::PluginId);
 }
 
 auto BuildLayout() -> std::string {
@@ -105,7 +106,7 @@ auto BuildLayout() -> std::string {
 	ui::PanelLayout layout(Name, "Back", Frame);
 	layout.Add(Window.Json());
 	layout.Add(Pane.Json());
-	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 30, 972, 71 }, "Allowed Terror Zones", ui::TitleStyle));
+	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 30, 972, 71 }, app::Text.Ref("ListTitle"), ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(Back.Json());
 
@@ -113,7 +114,7 @@ auto BuildLayout() -> std::string {
 
 	layout.Add(AllAct.Json());
 	layout.Add(ui::TextBox("AllText", { NameX, HeaderY, 380, 66 }, "", { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }));
-	layout.Add(ui::TextBox("LevelHeading", { InnerEnd - 340, HeaderY, 340, 66 }, "Expected level", { "$FontColorGoldYellow", "$MediumFontSize", "right" }));
+	layout.Add(ui::TextBox("LevelHeading", { InnerEnd - 340, HeaderY, 340, 66 }, app::Text.Ref("ExpectedLevel"), { "$FontColorGoldYellow", "$MediumFontSize", "right" }));
 	for (const auto& row : Rows) {
 		layout.Add(row.place.Json({ row.box.Json() }));
 		layout.Add(ui::TextBox("Name" + row.number, { NameX, row.y, 430, 66 }, ""));
@@ -152,8 +153,8 @@ void Bind(const D2RL::PluginContext* context, ui::WidgetHandle panel) {
 
 void Refresh(const D2RL::PluginContext* context) {
 	const auto now = rotation::Read();
-	Status.Set(Gui, now.listStatus.empty() ? "Zones that are off get replaced." : now.listStatus);
-	Count.Set(Gui, std::to_string(tz::Zones().size() - now.settings.disabled.size()) + " of " + std::to_string(tz::Zones().size()) + " zones are on.");
+	Status.Set(Gui, now.listStatus.empty() ? app::Text.Get("OffReplaced") : now.listStatus);
+	Count.Set(Gui, app::Text.Get("ZonesOn", { std::to_string(tz::Zones().size() - now.settings.disabled.size()), std::to_string(tz::Zones().size()) }));
 
 	Tabs.Set(Gui, ShownAct);
 
@@ -178,8 +179,8 @@ void Refresh(const D2RL::PluginContext* context) {
 		row.level.Set(Gui, level);
 	}
 	AllAct.Set(Gui, whole);
-	constexpr const char* ActNames[] { "", "Act I", "Act II", "Act III", "Act IV", "Act V" };
-	AllText.Set(Gui, std::string("All of ") + ActNames[ShownAct]);
+	constexpr const char* ActNumbers[] { "", "I", "II", "III", "IV", "V" };
+	AllText.Set(Gui, app::Text.Get("AllOfAct", { ActNumbers[ShownAct] }));
 }
 
 auto OnCommand(const D2RL::PluginContext* context, std::string_view command) -> bool {
@@ -190,7 +191,7 @@ auto OnCommand(const D2RL::PluginContext* context, std::string_view command) -> 
 		flip = false;
 	} else if (command == "AllAct") {
 		zones = tz::ZonesInAct(ShownAct);
-	} else if (ui::ActTabs::OnCommand(command, ShownAct)) {
+	} else if (Tabs.OnCommand(Gui, command, ShownAct)) {
 		return true;
 	} else if (command.starts_with("Row")) {
 		const int zone = RowZone(std::atoi(command.data() + 3));

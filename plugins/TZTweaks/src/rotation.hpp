@@ -18,11 +18,11 @@ struct Snapshot {
 	int          cap           = 0;     // the level cap of that zone, or 0
 	int          allowedNative = -1;    // the zone that the game chose itself, or -1 if it is not known or not allowed
 	std::string  problem;               // why the plugin does nothing, or empty
-	std::string  status;
+	std::string  status;                // in the language of the game, as listStatus
 	std::string  listStatus;            // the same for the panel with the allowed zones
 };
 
-auto ZoneName(int zone) -> std::string;
+auto ZoneName(int zone) -> std::string; // in the language of the game
 
 // Reads the settings. Call it again after every change of tz::Data().
 void Load(const D2RL::PluginContext* context);

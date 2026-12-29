@@ -4,7 +4,7 @@
 
 namespace d2rl_ui {
 
-Checkbox::Checkbox(std::string name, int x, int y) : name_(std::move(name)), box_ { x, y, Size, Size } {}
+Checkbox::Checkbox(std::string name, int x, int y, std::string tooltip) : name_(std::move(name)), box_ { x, y, Size, Size }, tooltip_(std::move(tooltip)) {}
 
 auto Checkbox::Json() const -> std::string {
 	return Element("ToggleButtonWidget", name_,
@@ -20,10 +20,13 @@ auto Checkbox::Json() const -> std::string {
 	        .Text("focusIndicatorFilename", "Controller/HoverImages/CheckBox_Hover")
 	        .Raw("focusIndicatorPadding", R"({"left":5,"right":5})")
 	        .Raw("focusIndicatorOffset", R"({"x":0,"y":-4})")
-	        .Text("sound", "cursor_menu_select_hd"));
+	        .Text("sound", "cursor_menu_select_hd")
+	        .Tooltip(tooltip_));
 }
 
 void Checkbox::Bind(const Ui& ui, WidgetHandle panel) { widget_ = ui.Connect(panel, name_); }
+
+void Checkbox::SetEnabled(const Ui& ui, bool enabled) const { (void)ui.widgets->setWidgetEnabled(ui.context, widget_, enabled); }
 
 auto Checkbox::Checked(const Ui& ui, bool fallback) const -> bool {
 	bool shown = false;

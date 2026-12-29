@@ -1,50 +1,39 @@
 #include "act_tabs.hpp"
 
-#include <vector>
-
 namespace d2rl_ui {
 
-auto ActTabs::Json() const -> std::string {
-	constexpr const char*    Numerals[] { "", "I", "II", "III", "IV", "V" };
-	std::vector<std::string> buttons;
-	for (int act = 1; act <= Count; ++act) {
-		// Two buttons share the place of a tab, and Set() shows one of them.
-		const auto tab = [&](const char* name, int frame, const char* color) {
-			buttons.push_back(Element("ButtonWidget", name + std::to_string(act),
-			    Fields(Position { at_.x + (act - 1) * 173, at_.y })
-			        .Text("filename", R"(PANEL\Waypoints\Waypoints_Tab)")
-			        .Int("normalFrame", frame)
-			        .Int("pressedFrame", 0)
-			        .Int("hoveredFrame", frame)
-			        .Text("textString", Numerals[act])
-			        .Text("textColor", color)
-			        .Text("pointSize", "$MediumLargeFontSize")
-			        .Text("sound", "cursor_menu_select_hd")));
-		};
-		tab("ActiveTab", 0, "$TabsActiveTextColor");
-		tab("Tab", 1, "$TabsInactiveTextColor");
-	}
-	return Join(buttons);
+namespace {
+
+constexpr int Width = 865; // five tabs of the game's own width
+
 }
+
+ActTabs::ActTabs(const Position& at)
+    : border_ { at.x + 2, at.y + TabArt::Height - 1, 862, 1'112 }, tabs_("ActTabs", { "I", "II", "III", "IV", "V" }, at.x, at.y, Width) {
+	tabs_.SetTextSize("$MediumLargeFontSize");
+	tabs_.AddSprites(sprites_);
+	borders_.Add(BorderStyle::Gold, border_);
+}
+
+void ActTabs::Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const char* pluginId) {
+	(void)sprites_.Load(context, resources, pluginId);
+	(void)borders_.Load(context, resources, pluginId);
+}
+
+auto ActTabs::Json() const -> std::string { return tabs_.Json(sprites_, { borders_.Image(BorderStyle::Gold, "ActTabsBorder", border_) }); }
 
 void ActTabs::Bind(const Ui& ui, WidgetHandle panel) {
-	for (size_t act = 1; act <= Count; ++act) {
-		tabs_[act]   = ui.Connect(panel, "Tab" + std::to_string(act));
-		active_[act] = ui.Find(panel, "ActiveTab" + std::to_string(act));
-	}
+	(void)sprites_.Make(); // only if it did not happen at startup
+	(void)borders_.Make();
+	tabs_.Bind(ui, panel);
 }
 
-void ActTabs::Set(const Ui& ui, int act) const {
-	for (int i = 1; i <= Count; ++i) {
-		(void)ui.widgets->setWidgetVisible(ui.context, tabs_[static_cast<size_t>(i)], i != act);
-		(void)ui.widgets->setWidgetVisible(ui.context, active_[static_cast<size_t>(i)], i == act);
-	}
-}
+void ActTabs::Set(const Ui& ui, int act) { tabs_.Choose(ui, static_cast<size_t>(act - 1)); }
 
-auto ActTabs::OnCommand(std::string_view command, int& act) -> bool {
-	if (command.size() != 4 || !command.starts_with("Tab") || command[3] < '1' || command[3] > '0' + Count) return false;
-	act = command[3] - '0';
-	return true;
+auto ActTabs::OnCommand(const Ui& ui, std::string_view command, int& act) -> bool {
+	const auto tab = tabs_.OnCommand(ui, command);
+	if (tab) act = static_cast<int>(*tab) + 1;
+	return tab.has_value();
 }
 
 }

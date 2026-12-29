@@ -63,13 +63,16 @@ public:
 	using Format = std::function<std::string(int)>;
 
 	// The tooltip explains the setting, as in the Options menu. It can have several lines or be an "@d2r:Key".
-	Slider(std::string name, const Position& at, const Range& range, Format format, std::string tooltip = {});
+	// `valueWidth` is the room for the value on the left of the artwork.
+	Slider(std::string name, const Position& at, const Range& range, Format format, std::string tooltip = {}, int valueWidth = 310);
 
 	// The artwork and the value on its left.
 	auto Json() const -> std::string;
 	void Bind(const Ui& ui, WidgetHandle panel);
 	void Set(const Ui& ui, int value);
 	void SetRange(const Range& range); // the next Set() moves the handle
+
+	void SetEnabled(const Ui& ui, bool enabled); // a disabled slider takes no clicks and cannot be dragged
 
 	// Handles a click on an arrow. Returns false if the command is not from this slider.
 	auto OnCommand(std::string_view command, int& value) const -> bool;
@@ -88,9 +91,13 @@ private:
 	Range              range_;
 	Format             format_;
 	std::string        tooltip_;
+	int                valueWidth_;
 	Label              label_;
 	WidgetHandle       track_  = NoItem;
 	WidgetHandle       handle_ = NoItem;
+	WidgetHandle       down_   = NoItem;
+	WidgetHandle       up_     = NoItem;
+	bool               enabled_ = true;
 	std::optional<int> shown_;
 	bool               dragging_ = false;
 };

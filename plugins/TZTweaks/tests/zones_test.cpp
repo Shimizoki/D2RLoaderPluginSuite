@@ -44,6 +44,9 @@ static void Files() {
 		CHECK(zone.id == stock::Zones[i].id && zone.name == stock::Zones[i].name && zone.act == stock::Zones[i].act && zone.levels.size() == stock::Zones[i].levels.size());
 	}
 
+	for (const auto& zone : live.data.zones) CHECK(!tz::NameKeys(zone.id).empty());
+	CHECK(tz::NameKeys("Act5-UberTristram").empty());
+
 	// Different values are fine. A field that is gone or has a different type is not.
 	CHECK(tz::ParseZones(Replaced(text, "\"bound_incl_max\":96", "\"bound_incl_max\":110"), Now).data.bounds[0][2].high == 110);
 	CHECK(tz::ParseZones(Replaced(text, "\"zone_duration_minutes\":30", "\"zone_duration_minutes\":15"), Now).data.minutes == 15);

@@ -180,7 +180,8 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Gui = { context, widgets, PluginId };
 	if (!Gui.Usable()) return Fail(context, "widget functions.");
 	if (!multiplier::Register(context)) return Fail(context, "host frame callback.");
-	if (!drop_panel::Register(resources, strings)) return Fail(context, "panel.");
+	if (!Text.Load(context, resources, strings)) return Fail(context, "strings.");
+	if (!drop_panel::Register(resources, strings, input)) return Fail(context, "panel.");
 
 	const D2RL::SharedEvents::UiMessageListener uiListener {
 		.structSize = D2RL::SharedEvents::UiMessageListenerSize,
@@ -222,8 +223,11 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		.defaultSecondary = { .key = D2RL::Input::Key::None },
 		.callback         = OnHotkey,
 	};
+	const std::string                     actionKey = Text.Ref("Title"); // the at sign is needed
+	D2RL::Input::ActionRegistration       named     = action;
+	named.displayNameKey                            = actionKey.c_str();
 	D2RL::Input::ActionHandle actionHandle = D2RL::Input::InvalidHandle;
-	if (input->registerAction(context, &action, &actionHandle) != D2RL::Input::Result::Success) {
+	if (input->registerAction(context, &named, &actionHandle) != D2RL::Input::Result::Success) {
 		context->LogWarn("Could not register the hotkey. Use the console command drops.");
 	}
 

@@ -1,0 +1,33 @@
+[
+	{ "Key": "Title", "enUS": "Reposition POI", "jaJP": "POIの位置変更", "esES": "Reubicar puntos", "esMX": "Reubicar puntos", "zhCN": "兴趣点调整", "zhTW": "興趣點調整" },
+	{ "Key": "Here", "enUS": "Here", "jaJP": "ここ", "esES": "Aquí", "esMX": "Aquí", "zhCN": "此处", "zhTW": "此處" },
+	{ "Key": "Enable", "enUS": "Enable", "jaJP": "有効", "esES": "Activar", "esMX": "Activar", "zhCN": "启用", "zhTW": "啟用" },
+	{ "Key": "Wander", "enUS": "Wander", "jaJP": "歩き回る", "esES": "Deambular", "esMX": "Deambular", "zhCN": "游荡", "zhTW": "遊蕩" },
+	{ "Key": "TooltipX", "enUS": "Distance from the stash.\nHigher is down and to the right on the screen.", "jaJP": "保管箱からの距離。\n値が大きいほど画面の右下になります。", "esES": "Distancia desde el alijo.\nMás alto es abajo y a la derecha.", "esMX": "Distancia desde el arcón.\nMás alto es abajo y a la derecha.", "zhCN": "与储藏箱的距离。\n数值越大，越靠屏幕右下方。", "zhTW": "與儲物箱的距離。\n數值越大，越靠螢幕右下方。" },
+	{ "Key": "TooltipY", "enUS": "Distance from the stash.\nHigher is down and to the left on the screen.", "jaJP": "保管箱からの距離。\n値が大きいほど画面の左下になります。", "esES": "Distancia desde el alijo.\nMás alto es abajo y a la izquierda.", "esMX": "Distancia desde el arcón.\nMás alto es abajo y a la izquierda.", "zhCN": "与储藏箱的距离。\n数值越大，越靠屏幕左下方。", "zhTW": "與儲物箱的距離。\n數值越大，越靠螢幕左下方。" },
+
+	{ "Key": "TownPortal", "enUS": "Town Portal", "jaJP": "タウン・ポータル", "esES": "Portal a la ciudad", "esMX": "Portal al poblado", "zhCN": "城镇传送门", "zhTW": "城鎮傳送門" },
+	{ "Key": "PlayerSpawn", "enUS": "Player Spawn", "jaJP": "プレイヤーの出現位置", "esES": "Aparición del jugador", "esMX": "Aparición del jugador", "zhCN": "玩家出生点", "zhTW": "玩家出生點" },
+	{ "Key": "RedPortal", "enUS": "Anya's Red Portal", "jaJP": "アニャの赤いポータル", "esES": "Portal rojo de Anya", "esMX": "Portal rojo de Anya", "zhCN": "安雅的红色传送门", "zhTW": "安亞的紅色傳送門" },
+
+	{ "Key": "HostOnly", "enUS": "Changes show in a game that you host.", "jaJP": "変更は自分がホストするゲームで反映されます。", "esES": "Los cambios se ven en una partida que alojes.", "esMX": "Los cambios se ven en una partida que alojes.", "zhCN": "更改在你主持的游戏中生效。", "zhTW": "變更在你主持的遊戲中生效。" },
+	{ "Key": "NotInTown", "enUS": "{0} is not here. Go to the town of this act.", "jaJP": "{0}はここにありません。", "esES": "{0} no está aquí. Ve a la ciudad de este acto.", "esMX": "{0} no está aquí. Ve al poblado de este acto.", "zhCN": "{0}不在这里。请前往本幕的城镇。", "zhTW": "{0}不在這裡。請前往本幕的城鎮。" },
+	{ "Key": "NotYet", "enUS": "{0} is not here yet. Walk to the usual place.", "jaJP": "{0}はまだ現れていません。いつもの場所まで歩いてください。", "esES": "{0} aún no está. Camina hasta el lugar habitual.", "esMX": "{0} aún no está. Camina hasta el lugar habitual.", "zhCN": "{0}尚未出现。请走到原本的位置。", "zhTW": "{0}尚未出現。請走到原本的位置。" },
+	{ "Key": "NoStash", "enUS": "Cannot move {0}: the stash was not found.", "jaJP": "保管箱が見つからないため、{0}を移動できません。", "esES": "No se puede mover {0}: no se encontró el alijo.", "esMX": "No se puede mover {0}: no se encontró el arcón.", "zhCN": "无法移动{0}：找不到储藏箱。", "zhTW": "無法移動{0}：找不到儲物箱。" },
+	{ "Key": "PlacedAt", "enUS": "{0} is at X {1}, Y {2}.", "jaJP": "{0}の位置: X {1}、Y {2}", "esES": "{0} está en X {1}, Y {2}.", "esMX": "{0} está en X {1}, Y {2}.", "zhCN": "{0}位于 X {1}，Y {2}。", "zhTW": "{0}位於 X {1}，Y {2}。" },
+	{ "Key": "Blocked", "enUS": "The place is blocked.", "jaJP": "その場所はふさがれています。", "esES": "El lugar está bloqueado.", "esMX": "El lugar está bloqueado.", "zhCN": "该位置被阻挡。", "zhTW": "該位置被阻擋。" },
+	{ "Key": "OnlyWander", "enUS": "Only Wander works in this version of the game.", "jaJP": "このゲームバージョンでは「歩き回る」のみ使えます。", "esES": "Solo Deambular funciona en esta versión del juego.", "esMX": "Solo Deambular funciona en esta versión del juego.", "zhCN": "此游戏版本中只有“游荡”有效。", "zhTW": "此遊戲版本中只有「遊蕩」有效。" },
+	{ "Key": "Unsupported", "enUS": "This does not work in this version of the game.", "jaJP": "このゲームバージョンでは使えません。", "esES": "Esto no funciona en esta versión del juego.", "esMX": "Esto no funciona en esta versión del juego.", "zhCN": "此功能在该游戏版本中无效。", "zhTW": "此功能在該遊戲版本中無效。" },
+	{ "Key": "PortalUsual", "enUS": "Portals open at the usual place.", "jaJP": "ポータルはいつもの場所に開きます。", "esES": "Los portales se abren en el lugar habitual.", "esMX": "Los portales se abren en el lugar habitual.", "zhCN": "传送门会在原本的位置打开。", "zhTW": "傳送門會在原本的位置開啟。" },
+	{ "Key": "ArriveUsual", "enUS": "You arrive at the usual place.", "jaJP": "いつもの場所に到着します。", "esES": "Llegas al lugar habitual.", "esMX": "Llegas al lugar habitual.", "zhCN": "你将抵达原本的位置。", "zhTW": "你將抵達原本的位置。" },
+	{ "Key": "PortalNext", "enUS": "The next portal opens here.", "jaJP": "次のポータルはここに開きます。", "esES": "El próximo portal se abrirá aquí.", "esMX": "El próximo portal se abrirá aquí.", "zhCN": "下一个传送门将在此打开。", "zhTW": "下一個傳送門將在此開啟。" },
+	{ "Key": "ArriveNext", "enUS": "You arrive here next time.", "jaJP": "次回はここに到着します。", "esES": "La próxima vez llegarás aquí.", "esMX": "La próxima vez llegarás aquí.", "zhCN": "下次你将抵达这里。", "zhTW": "下次你將抵達這裡。" },
+	{ "Key": "RedNext", "enUS": "It opens here next game.", "jaJP": "次のゲームからここに開きます。", "esES": "Se abrirá aquí en la próxima partida.", "esMX": "Se abrirá aquí en la próxima partida.", "zhCN": "下一局游戏中它将在此打开。", "zhTW": "下一局遊戲中它將在此開啟。" },
+	{ "Key": "RedUsual", "enUS": "It opens next to Anya.", "jaJP": "アニャの隣に開きます。", "esES": "Se abre junto a Anya.", "esMX": "Se abre junto a Anya.", "zhCN": "它会在安雅身旁打开。", "zhTW": "它會在安亞身旁開啟。" },
+	{ "Key": "You", "enUS": "(You: X {1}, Y {2})", "jaJP": "（現在地: X {1}、Y {2}）", "esES": "(Tú: X {1}, Y {2})", "esMX": "(Tú: X {1}, Y {2})", "zhCN": "（你：X {1}，Y {2}）", "zhTW": "（你：X {1}，Y {2}）" },
+
+	{ "Key": "NoCain", "enUS": "Cain is not in town. He comes after you rescue him.", "jaJP": "ケインは町にいません。救出すると来ます。", "esES": "Caín no está en la ciudad. Llega cuando lo rescatas.", "esMX": "Cain no está en el poblado. Llega cuando lo rescatas.", "zhCN": "凯恩不在城镇。救出他后才会出现。", "zhTW": "凱恩不在城鎮。救出他後才會出現。" },
+	{ "Key": "NoNatalya", "enUS": "Natalya is not in town. She leaves during the act.", "jaJP": "ナターリャは町にいません。アクトの途中で去ります。", "esES": "Natalya no está en la ciudad. Se va durante el acto.", "esMX": "Natalya no está en el poblado. Se va durante el acto.", "zhCN": "娜塔亚不在城镇。她会在本幕中离开。", "zhTW": "娜塔亞不在城鎮。她會在本幕中離開。" },
+	{ "Key": "NoAnya", "enUS": "Anya is not in town. Rescue her first.", "jaJP": "アニャは町にいません。先に救出してください。", "esES": "Anya no está en la ciudad. Rescátala primero.", "esMX": "Anya no está en el poblado. Rescátala primero.", "zhCN": "安雅不在城镇。请先救出她。", "zhTW": "安亞不在城鎮。請先救出她。" },
+	{ "Key": "NoNihlathak", "enUS": "Nihlathak is gone. He leaves after Anya's rescue.", "jaJP": "ニーラサックはもういません。アニャの救出後に去ります。", "esES": "Nihlathak no está. Se va tras el rescate de Anya.", "esMX": "Nihlathak no está. Se va tras el rescate de Anya.", "zhCN": "尼拉塞克已离开。安雅获救后他就走了。", "zhTW": "尼拉塞克已離開。安亞獲救後他就走了。" }
+]

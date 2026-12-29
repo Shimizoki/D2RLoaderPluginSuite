@@ -125,11 +125,6 @@ inline auto FormatMultiplier(int extraTenths) -> std::string {
 	return std::to_string(total / 10) + "." + std::to_string(total % 10) + "x";
 }
 
-inline auto FormatTiming(int timing) -> std::string {
-	if (timing == 0) return "Even";
-	return (timing < 0 ? "Early " : "Late ") + std::to_string(timing < 0 ? -timing : timing);
-}
-
 inline auto FormatTenths(int tenths) -> std::string { return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10); }
 
 // A share as a percent, with one decimal below 10%.

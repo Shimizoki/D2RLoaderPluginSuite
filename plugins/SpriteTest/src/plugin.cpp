@@ -1,7 +1,13 @@
 // A temporary plugin that shows windows that d2rl_ui builds in the game, next to the original, one at a time in the
 // same place. The dropdown picks the size, "Frame" the kind of frame, "Title" the title band on or off, and "Slots"
 // which top corners hold a button. The second dropdown puts button slots along the top edge. "New damage" builds them
-// again from another seed. Open it with U or the console command spritetest.
+// again from another seed. "Tabs" goes to a second view with built tabs (tabs_view.hpp), and "Panels" there to a third
+// with framed, tabbed panels (frames_view.hpp). "Rows" goes to a trial of setting rows (rows_view.hpp). Open it with U or the console command spritetest.
+#include "frames_view.hpp"
+#include "rows_view.hpp"
+#include "text_view.hpp"
+#include "tabs_view.hpp"
+
 #include <d2rl_ui/d2rl_ui.hpp>
 #include <d2rl_ui/window.hpp>
 
@@ -23,6 +29,16 @@ namespace {
 constexpr char PluginId[]   = "shimizoki-sprite-test";
 constexpr char PanelName[]  = "shimizoki-sprite-test/SpriteTest";
 constexpr char LayoutPath[] = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTesthd.json";
+constexpr char TabsName[]   = "shimizoki-sprite-test/SpriteTestTabs";
+constexpr char TabsPath[]   = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestTabshd.json";
+
+constexpr char FramesName[] = "shimizoki-sprite-test/SpriteTestFrames";
+constexpr char FramesPath[] = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestFrameshd.json";
+
+constexpr char RowsName[] = "shimizoki-sprite-test/SpriteTestRows";
+constexpr char RowsPath[] = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestRowshd.json";
+constexpr char TextName[] = "shimizoki-sprite-test/SpriteTestText";
+constexpr char TextPath[] = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestTexthd.json";
 
 constexpr D2RL::PluginInfo Info {
 	.infoSize    = D2RL::PluginInfoSize,
@@ -40,6 +56,7 @@ const D2RL::ResourceService* Resources = nullptr;
 const D2RL::PanelService*    Panels    = nullptr;
 const D2RL::ThreadService*   Threads   = nullptr;
 std::atomic_bool             Changed   = false;
+ui::Bumpers                  Shoulders; // of a controller, for the tabs
 
 // The frames, each with the game's own picture of it and the time that taking it apart took. The first of a family,
 // title and slot setting has title and the game's own slots.
@@ -133,6 +150,8 @@ ui::Button       Frame { "Frame", "Frame", { -771, 365 }, ui::SmallButton };
 ui::Button       Band { "Title", "Title", { -379, 365 }, ui::SmallButton };
 ui::Button       Corners { "Slots", "Slots", { 13, 365 }, ui::SmallButton };
 ui::Button       Reroll { "Reroll", "New damage", { 405, 365 }, ui::SmallButton };
+ui::Button       ToRows { "ToRows", "Rows", { -796, 458, 0.7F }, ui::SmallButton };
+ui::Button       ToTabs { "ToTabs", "Tabs", { 540, 458, 0.7F }, ui::SmallButton };
 ui::CloseButton  Close { "Close", { 640, -470 } };
 ui::CloseButton  RightSlot { "RightSlot", { 0, 0 }, false };
 ui::SquareButton LeftSlot { "LeftSlot", { 0, 0 }, ui::BackIcon };
@@ -248,6 +267,8 @@ auto Layout() -> std::string {
 	layout.Add(Band.Json());
 	layout.Add(Corners.Json());
 	layout.Add(Reroll.Json());
+	layout.Add(ToRows.Json());
+	layout.Add(ToTabs.Json());
 	layout.Add(Close.Json());
 	layout.Add(Size.Json()); // the dropdowns last, so their lists are above the rest
 	layout.Add(TopSlot.Json());
@@ -282,10 +303,52 @@ ui::PanelGroup Group {
 			        Band.Bind(Gui, panel);
 			        Corners.Bind(Gui, panel);
 			        Reroll.Bind(Gui, panel);
+			        ToRows.Bind(Gui, panel);
+			        ToTabs.Bind(Gui, panel);
 			        Close.Bind(Gui, panel);
 			        Apply(Gui.context);
 		        },
 		    .refresh = [] {},
+	    .frame   = {},
+	    .closed  = {},
+	},
+	{
+	    .id      = "SpriteTestTabs",
+	    .name    = TabsName,
+	    .path    = TabsPath,
+	    .layout  = [] { return tabs_view::Layout(TabsName); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { tabs_view::Bind(Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = {},
+	    .closed  = {},
+	},
+	{
+	    .id      = "SpriteTestFrames",
+	    .name    = FramesName,
+	    .path    = FramesPath,
+	    .layout  = [] { return frames_view::Layout(FramesName); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { frames_view::Bind(Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = {},
+	    .closed  = {},
+	},
+	{
+	    .id      = "SpriteTestRows",
+	    .name    = RowsName,
+	    .path    = RowsPath,
+	    .layout  = [] { return rows_view::Layout(RowsName); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { rows_view::Bind(Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = [] { rows_view::Frame(Gui); },
+	    .closed  = [] { rows_view::Closed(Gui); },
+	},
+	{
+	    .id      = "SpriteTestText",
+	    .name    = TextName,
+	    .path    = TextPath,
+	    .layout  = [] { return text_view::Layout(TextName); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { text_view::Bind(Gui, panel); },
+	    .refresh = [] {},
 	    .frame   = {},
 	    .closed  = {},
 	} },
@@ -322,6 +385,36 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 	} else if (command == "Reroll") {
 		++Seed;
 		Apply(context);
+	} else if (command == "ToTabs") {
+		Group.Show(1);
+		Group.Update();
+	} else if (command == "ToRows") {
+		Group.Show(3);
+		Group.Update();
+	} else if (command == "ToText") {
+		Group.Show(4);
+		Group.Update();
+	} else if (command == "TextBack") {
+		Group.Show(3);
+		Group.Update();
+	} else if (command == "RowsBack") {
+		Group.Show(0);
+		Group.Update();
+	} else if (rows_view::OnCommand(Gui, command)) {
+		// a control of the fourth view
+	} else if (command == "ToFrames") {
+		Group.Show(2);
+		Group.Update();
+	} else if (command == "FramesBack") {
+		Group.Show(1);
+		Group.Update();
+	} else if (frames_view::OnCommand(Gui, command)) {
+		// a tab of the third view
+	} else if (command == "TabsBack") {
+		Group.Show(0);
+		Group.Update();
+	} else if (tabs_view::OnCommand(Gui, command)) {
+		// a tab of the second view
 	} else if (command == "RightSlot") {
 		(void)Group.OnCommand("Close"); // the close button of the window
 	} else if (command == "LeftSlot" || command == "TopSlotA" || command == "TopSlotB" || command == "TopSlotC") {
@@ -371,6 +464,9 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	for (Kind& kind : Kinds) {
 		if (!kind.windows.Load(context, Resources, PluginId)) return fail("window art.");
 	}
+	if (!tabs_view::Load(context, Resources, PluginId)) return fail("tab art.");
+	if (!frames_view::Load(context, Resources, PluginId)) return fail("border art.");
+	rows_view::Load(context, Resources, PluginId);
 	if (!Group.Register(Gui, { .panels = Panels, .threads = Threads, .resources = Resources, .strings = nullptr, .inGame = InGame })) return fail("panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {
@@ -391,6 +487,14 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	};
 	D2RL::Input::ActionHandle actionHandle = D2RL::Input::InvalidHandle;
 	if (input->registerAction(context, &action, &actionHandle) != D2RL::Input::Result::Success) context->LogWarn("Could not register the hotkey. Use the console command spritetest.");
+
+	const bool listening = Shoulders.Listen(context, input, [](int direction) {
+		if (Group.IsOpen(1)) tabs_view::Step(Gui, direction);
+		else if (Group.IsOpen(2)) frames_view::Step(Gui, direction);
+		else return false;
+		return true;
+	});
+	if (!listening) context->LogWarn("Could not listen to the controller.");
 
 	context->LogInfo("Sprite Test loaded.");
 	return context->RegisterConsoleCommand("spritetest", OnConsole, "Open or close the Sprite Test panel.");
