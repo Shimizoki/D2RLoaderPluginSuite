@@ -39,7 +39,8 @@ auto Text(const std::string& name, int row, const char* text, bool ellipsis, boo
 	return ui::Element("TextBoxWidget", name, fields);
 }
 
-auto Fields(int row) -> ui::Fields {
+// The closed dropdown shows its text in `color`. The open list is one shared panel of the game.
+auto Fields(int row, const char* color) -> ui::Fields {
 	ui::Fields fields(ui::Box { TestX, RowY(row), Narrow, 56 });
 	fields.Raw("background/rect", ui::Fields::Json({ 0, 0, Narrow, 56 }))
 	    .Raw("background/leftCapOffset", R"({"x":0,"y":0})")
@@ -48,19 +49,29 @@ auto Fields(int row) -> ui::Fields {
 	    .Int("disabledFrame", 2)
 	    .Int("hoveredFrame", 3)
 	    .Raw("textMargin", R"({"left":24,"right":70})")
-	    .Text("textColor", "$FontColorLightGold")
+	    .Raw("textColor", color)
 	    .Raw("states", "[" + ui::Quote(Items) + R"(,"Todos"])");
 	return fields;
 }
 
 constexpr const char* ListText = R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"}})";
+constexpr const char* OneLine  = R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"},"options":{"lineWrap":false}})";
+constexpr const char* Gold     = R"("$FontColorLightGold")";
 
+// way 0: as the plugins have it. 1: ellipsis, no wrap. 2: ellipsis, text box one line high. 3: both. 4: its own text is invisible.
 auto Dropdown(const std::string& name, int row, int way) -> std::string {
-	ui::Fields fields = Fields(row);
-	fields.Raw("text/style", way == 3 ? R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"},"options":{"lineWrap":false,"hideOverflow":true}})" : ListText);
-	if (way == 1) fields.Bool("text/truncateWithEllipsis", true);
-	if (way == 2) fields.Bool("truncateWithEllipsis", true).Bool("truncateText", true);
+	ui::Fields fields = Fields(row, way == 4 ? "[0,0,0,0]" : Gold);
+	fields.Raw("text/style", way == 1 || way == 3 ? OneLine : ListText);
+	if (way >= 1 && way <= 3) fields.Bool("text/truncateWithEllipsis", true);
+	if (way == 2 || way == 3) fields.Raw("text/rect", R"({"y":8,"height":40})");
 	return ui::Element("DropdownListWidget", name, fields);
+}
+
+// A text box over the closed dropdown of way 4, between its left edge and its arrow.
+auto Over(int row) -> std::string {
+	ui::Fields fields(ui::Box { TestX + 24, RowY(row), Narrow - 94, 56 });
+	fields.Text("text", Items).Raw("style", ListText).Bool("truncateWithEllipsis", true);
+	return ui::Element("TextBoxWidget", "DropText", fields);
 }
 
 ui::Label Set { "SetAtRunTime" };
@@ -70,10 +81,10 @@ ui::Label Set { "SetAtRunTime" };
 auto Layout(const char* panelName) -> std::string {
 	ui::PanelLayout layout { panelName, "Close", { -1120, -620, 2240, 1240 } };
 	layout.Add(ui::Element("RectangleWidget", "Back", ui::Fields(ui::Box { -1120, -620, 2240, 1240 }).Raw("color", "[0.02,0.02,0.02,0.97]")));
-	layout.Add(ui::TextBox("Heading", { -1060, -600, 1600, 60 }, "Long text: which rows end in ... and show the whole text on hover?", ui::TitleStyle));
+	layout.Add(ui::TextBox("Heading", { -1060, -600, 1600, 60 }, "Long text: which rows end in ... on one line and show the whole text on hover?", ui::TitleStyle));
 
-	const std::array<const char*, 9> notes { "1: plain", "2: ellipsis", "3: ellipsis, hover on the text", "4: ellipsis, hover button over it", "5: ellipsis, text set by code",
-		"6: dropdown, plain", "7: dropdown, ellipsis on text", "8: dropdown, ellipsis on box", "9: dropdown, hide overflow" };
+	const std::array<const char*, 10> notes { "1: plain", "2: ellipsis", "3: ellipsis, hover on the text", "4: ellipsis, hover button over it", "5: ellipsis, text set by code",
+		"6: dropdown, plain", "7: dropdown, no wrap", "8: dropdown, one line high", "9: dropdown, both", "10: dropdown, text box over it" };
 	for (int row = 0; row < static_cast<int>(notes.size()); ++row) {
 		layout.Add(Note("Note" + std::to_string(row), row, notes[static_cast<size_t>(row)]));
 		if (row < 5) layout.Add(Edge("Edge" + std::to_string(row), row));
@@ -88,7 +99,8 @@ auto Layout(const char* panelName) -> std::string {
 	layout.Add(ui::Element("ButtonWidget", "Over", over));
 	layout.Add(Text("SetAtRunTime", 4, "", true, false));
 	// The lowest first, so that an open list is above the ones below it.
-	for (int way = 3; way >= 0; --way) layout.Add(Dropdown("Drop" + std::to_string(way), 5 + way, way));
+	for (int way = 4; way >= 0; --way) layout.Add(Dropdown("Drop" + std::to_string(way), 5 + way, way));
+	layout.Add(Over(9));
 
 	layout.Add(ui::Button("TextBack", "Back", { -1100, 550, ui::theme::ButtonScale }, ui::SmallButton).Json());
 	layout.Add(ui::CloseButton("Close", { 1025, -610 }).Json());
