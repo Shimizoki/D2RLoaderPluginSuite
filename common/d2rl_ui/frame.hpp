@@ -7,7 +7,7 @@
 //   profile  one cross-section, the median of every row along the edge (the bevels and the shadow, without damage)
 //   grain    what is left of the stone after the damage is taken out, quilted from random pieces so that it never repeats
 //   chips    the damage of the frame, cut out as signed differences and scattered again at the same depth
-// The edges share their chips, and every use of a chip is mirrored, stretched and faded by chance. A big mark or a
+// The edges share their chips, and every use of a chip is mirrored, stretched and faded by chance. The stone is never mirrored. A big mark or a
 // bold chip comes up every 230 pixels or so, so that no long stretch stays clean.
 #pragma once
 
@@ -25,7 +25,7 @@ public:
 	static constexpr int MaxSide = 4096;
 
 	// Changes when the same size and seed give another picture, to name sprites by their content.
-	static constexpr int Version = 1;
+	static constexpr int Version = 2;
 
 	explicit FrameArt(const FrameStyle& style = frames::ModalXl);
 	~FrameArt();
