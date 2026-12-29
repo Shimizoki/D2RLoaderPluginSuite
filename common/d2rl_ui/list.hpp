@@ -28,6 +28,19 @@ namespace d2rl_ui {
 // anywhere on the panel.
 auto WheelSurface(const Box& box) -> std::string;
 
+// For a panel with a WheelSurface and no list: the wheel then does nothing on it (ScrollInput::Add). A closed dropdown
+// lets the wheel through to the game otherwise.
+class WheelBlock {
+public:
+	void Bind(const Ui& ui, WidgetHandle panel);
+	void Closed() { ui_.reset(); }
+	auto Contains(const D2RL::Widgets::Point& point) const -> bool;
+
+private:
+	std::optional<Ui> ui_; // while the panel is open
+	WidgetHandle      surface_ = NoItem;
+};
+
 struct ListStyle {
 	int  rowHeight = 76;
 	int  gap       = 6;

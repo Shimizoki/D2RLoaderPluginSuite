@@ -13,7 +13,7 @@ inline constexpr char Id[]   = "TZPanel";
 inline constexpr char Name[] = "shimizoki-tz-tweaks/TZPanel";
 inline constexpr char Path[] = "data/global/ui/layouts/shimizoki-tz-tweaks/TZPanelhd.json";
 
-void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources); // once, when the plugin loads
+void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const D2RL::InputService* input); // once, when the plugin loads
 auto BuildLayout() -> std::string;
 
 // Call this after every open. keepDraft is for the way back from the zone list, so changes without Apply are not lost there.

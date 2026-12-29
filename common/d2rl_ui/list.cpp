@@ -16,6 +16,17 @@ constexpr char SurfaceName[] = "WheelSurface";
 
 auto WheelSurface(const Box& box) -> std::string { return Element("RectangleWidget", SurfaceName, Fields(box).Raw("color", "[0,0,0,0]")); }
 
+void WheelBlock::Bind(const Ui& ui, WidgetHandle panel) {
+	ui_      = ui;
+	surface_ = ui.Find(panel, SurfaceName);
+}
+
+auto WheelBlock::Contains(const D2RL::Widgets::Point& point) const -> bool {
+	D2RL::Widgets::ScreenRect box {};
+	if (!ui_ || surface_ == NoItem || ui_->widgets->getWidgetScreenRect(ui_->context, surface_, &box) != Ok) return false;
+	return point.x >= box.x && point.x < box.x + box.width && point.y >= box.y && point.y < box.y + box.height;
+}
+
 List::List(std::string id, const Box& box, const ListStyle& style)
     : id_(std::move(id)), box_(box), style_(style), bar_(id_ + "Bar", box.x + box.width - scroll::Width, box.y, box.height),
       empty_(id_ + "Empty", { box.x, box.y, box.width - Gutter - scroll::Width, style.rowHeight }) {

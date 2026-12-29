@@ -5,6 +5,7 @@
 
 #include <d2rl_ui/d2rl_ui.hpp>
 #include <d2rl_ui/form.hpp>
+#include <d2rl_ui/scroll_input.hpp>
 #include <d2rl_ui/window.hpp>
 
 #include <algorithm>
@@ -52,6 +53,8 @@ ui::Button       Discard { "Discard", "@d2r:SettingsChangedConfirmationDiscard",
 
 ui::Draft<tz::Choice> Choices;             // what the panel shows, before Apply
 ui::Mouse             Mouse;
+ui::WheelBlock        Wheel;
+ui::ScrollInput       Scrolling; // only to hold the wheel back; this panel has no list
 
 // A row for a member of the choice that the panel shows.
 auto Flag(bool tz::Choice::* member) -> form::Bool {
@@ -73,7 +76,9 @@ bool                  OverList = false;    // the mouse is on the open dropdown 
 
 }
 
-void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources) {
+void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const D2RL::InputService* input) {
+	Scrolling.Add(Wheel);
+	if (!Scrolling.Listen(context, input, Gui.widgets)) context->LogInfo("This D2RLoader cannot keep the mouse wheel on the settings panel.");
 	(void)Window.Load(context, resources, app::PluginId);
 	Page.Load(context, resources, app::PluginId);
 }
@@ -82,6 +87,7 @@ auto BuildLayout() -> std::string {
 	Page.Localize(app::Text);
 	Page.SetItems("Zone", ZoneNames());
 	ui::PanelLayout layout(Name, "TZ_Zone", Frame);
+	layout.Add(ui::WheelSurface(Frame));
 	layout.Add(Window.Json());
 	layout.Add(ui::TextBox("Heading", { Frame.x + 150, Frame.y + 33, Frame.width - 300, 64 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
@@ -94,6 +100,7 @@ auto BuildLayout() -> std::string {
 }
 
 void Bind(const D2RL::PluginContext*, ui::WidgetHandle panel, bool keepDraft) {
+	Wheel.Bind(Gui, panel);
 	Window.Bind(Gui, panel);
 	Close.Bind(Gui, panel);
 	OpenList.Bind(Gui, panel);
@@ -128,7 +135,10 @@ void Refresh() {
 	Page.Refresh(Gui);
 }
 
-void OnClosed() { Page.Closed(Gui); }
+void OnClosed() {
+	Wheel.Closed();
+	Page.Closed(Gui);
+}
 
 void OnFrame() {
 	Mouse.Update();

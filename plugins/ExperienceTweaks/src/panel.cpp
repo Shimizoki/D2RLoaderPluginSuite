@@ -6,6 +6,7 @@
 #include <d2rl_ui/d2rl_ui.hpp>
 #include <d2rl_ui/form.hpp>
 #include <d2rl_ui/panel_group.hpp>
+#include <d2rl_ui/scroll_input.hpp>
 #include <d2rl_ui/window.hpp>
 
 #include <algorithm>
@@ -91,7 +92,9 @@ View Shown = View::Main; // the open panel
 enum class MainTab { Experience, Logs };
 bool Higher = false; // the side of the monster panel
 
-ui::Mouse Mouse;
+ui::Mouse       Mouse;
+ui::WheelBlock  Wheel;
+ui::ScrollInput Scrolling; // only to hold the wheel back; these panels have no list
 bool      Unsaved  = false;
 int       MaxLevel = xp::DefaultMaxLevel; // of the game, read on every open
 
@@ -424,7 +427,8 @@ void Refresh() {
 	else RefreshGap(cfg);
 }
 
-void Opened(View view) {
+void Opened(View view, ui::WidgetHandle panel) {
+	Wheel.Bind(Gui, panel);
 	Shown = view;
 	Mouse.Reset();
 	ReadGame();
@@ -438,14 +442,14 @@ void BindMain(ui::WidgetHandle panel) {
 	Tabs.SetText(Gui, static_cast<size_t>(MainTab::Experience), app::Text.Get("TabXp"));
 	Tabs.SetText(Gui, static_cast<size_t>(MainTab::Logs), app::Text.Get("TabLogs"));
 	Reset.Bind(Gui, panel);
-	Opened(View::Main);
+	Opened(View::Main, panel);
 	Experience.Bind(Gui, panel);
 	Logs.Bind(Gui, panel);
 	Refresh();
 }
 
 void BindLevel(ui::WidgetHandle panel) {
-	Opened(View::Level);
+	Opened(View::Level, panel);
 	LevelWindow.Bind(Gui, panel);
 	for (auto* piece : { &LevelStone, &LevelBody, &LevelFoot }) piece->Bind(Gui, panel);
 	LevelClose.Bind(Gui, panel);
@@ -457,7 +461,7 @@ void BindLevel(ui::WidgetHandle panel) {
 }
 
 void BindGap(ui::WidgetHandle panel) {
-	Opened(View::Gap);
+	Opened(View::Gap, panel);
 	GapWindow.Bind(Gui, panel);
 	for (auto* piece : { &GapHead, &GapFoot }) piece->Bind(Gui, panel);
 	GapClose.Bind(Gui, panel);
@@ -476,6 +480,7 @@ void BindGap(ui::WidgetHandle panel) {
 
 auto BuildMain() -> std::string {
 	ui::PanelLayout layout(Name, "Close", Frame);
+	layout.Add(ui::WheelSurface(Frame));
 	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
 	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
@@ -492,6 +497,7 @@ auto BuildMain() -> std::string {
 
 auto BuildLevel() -> std::string {
 	ui::PanelLayout layout(LevelName, "Back", LevelFrame);
+	layout.Add(ui::WheelSurface(LevelFrame));
 	layout.Add(LevelWindow.Json());
 	for (const auto* piece : { &LevelStone, &LevelBody, &LevelFoot }) layout.Add(piece->Json());
 	layout.Add(ui::TextBox("Heading", { LevelFrame.x + 91, LevelFrame.y + 30, 972, 71 }, app::Text.Ref("HeadingLevel"), ui::TitleStyle));
@@ -506,6 +512,7 @@ auto BuildLevel() -> std::string {
 
 auto BuildGap() -> std::string {
 	ui::PanelLayout layout(GapName, "Back", GapFrame);
+	layout.Add(ui::WheelSurface(GapFrame));
 	layout.Add(GapWindow.Json());
 	for (const auto* piece : { &GapHead, &GapFoot }) layout.Add(piece->Json());
 	layout.Add(ui::TextBox("Heading", { GapFrame.x + 91, GapFrame.y + 30, 972, 71 }, app::Text.Ref("HeadingGap"), ui::TitleStyle));
@@ -529,6 +536,7 @@ void CloseList() {
 }
 
 void OnClosed() {
+	Wheel.Closed();
 	CloseList();
 	SaveChanges();
 }
@@ -632,6 +640,8 @@ auto OnView(std::string_view command) -> bool {
 }
 
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
+	Scrolling.Add(Wheel);
+	if (!Scrolling.Listen(Gui.context, input, Gui.widgets)) Gui.context->LogInfo("This D2RLoader cannot keep the mouse wheel on the panel.");
 	for (auto* page : { &Experience, &Logs, &Level, &Gap }) page->Load(Gui.context, resources, app::PluginId);
 	Tabs.SetPanel(PageBox);
 	Tabs.AddSprites(TabPictures);
