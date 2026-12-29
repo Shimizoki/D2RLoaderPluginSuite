@@ -10,7 +10,7 @@ Open the panel with **J** (rebindable in D2RLoader Controls) or the console comm
 - **Level cap** for the chosen zone (1 to 99, or the game default).
 - **Zone length** from 1 to 120 minutes, or the game's own rotation.
 - **Allowed Zones** panel: turn zones off, and another zone replaces them. Shows expected monster
-  levels per zone.
+  levels per zone. Scroll the list with the mouse wheel, the arrows or the handle.
 - Apply, Default and Discard buttons, with a question before unapplied changes are lost.
 - Reads the zones from the game or mod files, so modded zones work.
 

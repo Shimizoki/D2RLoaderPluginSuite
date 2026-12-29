@@ -63,7 +63,8 @@ A fixed number of rows are widgets. Scrolling changes their content, not their p
 - Weak points: each plugin wires the rows, the wheel and the slot-to-entry mapping itself. No arrow repeat, no sound on
   the wheel, no controller scrolling.
 
-Related: `plugins/DropTweaks/src/panel.cpp` is the same window with page arrows instead of a scrollbar.
+Related: `plugins/DropTweaks/src/panel.cpp` was the same window with page arrows instead of a scrollbar
+(before `List`; this section describes the plugins as they were then).
 `plugins/TZTweaks/src/allowed_zones_panel.cpp` has 10 fixed rows and cannot show more.
 
 ### B. Native scroll view (`MadMike616_LootFilter`, MIT, audited by its author on build 95032)

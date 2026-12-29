@@ -46,7 +46,7 @@ Written as it would be in React. Sizes come from [1-references.md](1-references.
 |---|---|---|
 | `scroll.width` | 36, the stone groove `PauseMenu\VerticalScroll` | Options menu |
 | `scroll.arrow`, `scroll.thumb` | 24, 33 (`VerticalIndicator`), 26 wide, 5 in from the groove | Options menu |
-| `scroll.inset` | arrows 29 from the top end and 35 from the bottom end | Options menu |
+| `scroll.inset` | arrows at the ends of the groove; the handle moves from 29 below the top to 35 above the bottom | Options menu |
 | `scroll.gutter` | 8, between rows and bar | user, after seeing 28 in game |
 | `scroll.wheel` | 90 units a notch | key bindings |
 | `scroll.repeatMs` | 100 | key bindings |
@@ -79,6 +79,7 @@ Written as it would be in React. Sizes come from [1-references.md](1-references.
 | Input | Moves |
 |---|---|
 | Wheel over the list | `max(1, round(90 / pitch))` rows a notch, or the list's `wheelRows` |
+| Wheel elsewhere on the panel | nothing, and the game does not get it |
 | Arrow click | 1 row; held, one more every 100 ms |
 | Drag on the track or handle | to the mouse |
 | Controller: focus past the first or last row | 1 row |
@@ -90,12 +91,12 @@ Positions are whole rows. The list does not wrap from the end to the start.
 
 | State | Looks like |
 |---|---|
-| Fits | no handle, arrows disabled |
+| Fits | no scrollbar; its place stays empty |
 | Empty | `empty` text in the first row |
 | Conditional content | the count changes; the position is clamped, not reset |
 | Filter, search or sort changed | back to the top |
 | Item added | scrolls just far enough to show it |
-| Dropdown of the panel open over the list | rows stay visible and take no mouse, wheel goes to the dropdown |
+| Dropdown of the panel open over the list | rows stay visible and take no mouse; the wheel scrolls what is under the pointer, the dropdown or the list |
 | Card | list-item art behind each row, cut to width, not scaled (as `form` does) |
 
 **Where it is kept:** the position stays while the player switches tabs, and resets when the panel is opened again.
@@ -110,5 +111,5 @@ Positions are whole rows. The list does not wrap from the end to the start.
 | Drop Tweaks declutter | 9, page arrows | 76 | scrollbar and wheel; the pager goes away |
 | TZ Tweaks zones | 10, no scrolling | 78 | any number of zones |
 
-Not moved: Reposition POI (pages of town blocks, not a list of rows) and forms that are too high (that is the native
-scroll view, see the implementation design).
+Reposition POI moved too: its town blocks are the rows. Not moved: forms that are too high (that is the native scroll
+view, see the implementation design).

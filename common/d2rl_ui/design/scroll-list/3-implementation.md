@@ -30,6 +30,9 @@ list.SetFill([](int slot, int item) { rows[slot].name.Set(Gui, NameOf(item)); })
 layout.Add(list.Json([](int slot, const ui::Box& row) -> std::vector<std::string> { ... }, "ListEmpty"));
 
 list.SetCount(Gui, static_cast<int>(rules.size())); // fills the slots
+
+// Once for each layout with a list, over the whole panel: the wheel then does not reach the game.
+layout.Add(ui::WheelSurface(Frame));
 ```
 
 The plugin keeps one set of controls per slot (`list.Slots()` of them), as it does now. The list owns which item each
@@ -57,9 +60,9 @@ For the scroll area: `area.Json({ form.Json() }, form.Height())` in `layout`, `a
 | List math | `list_model.hpp` | slot count, clamp, slot to entry, ensure visible, wheel steps, repeat timing | no, unit tested |
 | Columns | `flex.hpp` | column boxes from widths, `flex`, `min`, `wrap` | no, unit tested |
 | Scrollbar | `scroll_bar.*` | the groove of the Options menu, cut to height by two clip boxes; arrow repeat; hidden while the list fits | yes |
-| List | `list.hpp`, `list.cpp` | rows in `Placeable`s, fill, header | yes |
+| List | `list.hpp`, `list.cpp` | rows in `Placeable`s and their fill; a header is the plugin's | yes |
 | Scroll input | `scroll_input.*` | one wheel and controller listener for all lists of a plugin | yes |
-| Card art | from `form` | the cut list art, moved where both can use it | yes |
+| Card art | `card_art.*`, from `form` | the cut list art, moved where both can use it | yes |
 
 ## How the hard parts work
 
@@ -82,45 +85,41 @@ For the scroll area: `area.Json({ form.Json() }, form.Height())` in `layout`, `a
 
 ## Tests
 
-- `common/tests/ui_test.cpp`, with the fake widget service: clamp, slot mapping, ensure visible, hidden slots, wheel
-  routing between two lists, arrow repeat, column boxes.
-- SpriteTest view: a list of 200 rows with a slider and a button, a card list, a header, a list that fits, and a list
-  under a dropdown. At 815 and 1280 wide, next to the Loot Filter rule list.
+- `common/tests/ui_test.cpp`, with the fake widget service: clamp, slot mapping, ensure visible, hidden slots, the wheel
+  over a list, its panel and a covered list, arrow repeat, column boxes.
+- SpriteTest view: a long list with a slider and a button, a card list, a header, a list whose length can change, a
+  long dropdown over the list, and a form in a scroll area.
 
 ## Status (2026-12-29)
 
 | Step | State |
 |---|---|
 | `list_model.hpp`, `flex::Columns`, with tests | done |
-| `ScrollBar` arrow repeat, `List`, `ScrollInput`, `card_art` | built; parts seen in game (below) |
-| `ScrollArea` | built; parts seen in game (below) |
-| SpriteTest view (U, then Rows, then Scroll) | built and installed |
-| TZ Tweaks zones, Drop Tweaks declutter, Kill Counter lists, Reposition POI blocks | built, **not seen in game** |
+| `ScrollBar` arrow repeat, `List`, `ScrollInput`, `card_art` | done; seen in game |
+| `ScrollArea` | built; parts seen in game (below). No plugin uses it |
+| SpriteTest view (U, then Rows, then Scroll) | done |
+| TZ Tweaks zones, Drop Tweaks declutter, Kill Counter lists, Reposition POI blocks | done; seen in game |
 
 Seen in game (2026-12-29, mouse): the card and row lists scroll, a list that fits does not; **Pick** works after
 scrolling; a long dropdown over the list scrolls everywhere and leaves the controls under it alone; the form in the
 scroll area works and its dropdowns open in the right place.
 
-The wheel scrolls a list only over the list itself, in every plugin. A changed plugin needs a new `VERSION` before a release. Every plugin that already uses
-`ScrollBar` gets its new look and the arrow repeat with its next build.
-
-Seen in game with the first bar (26 wide, gap 28): the lists of Drop Tweaks and Kill Counter scroll. The Options-style
-groove, the hidden bar and the Reposition POI layout after that are **not seen yet**. A Reposition POI block whose sliders stack
-is too high for its row, so the build checks its width.
+The wheel scrolls a list only over the list itself, in every plugin, also a list beside an open dropdown (seen in
+game). A changed plugin needs a new `VERSION` before a release.
 
 The vanilla arrows are at the ends of the groove (measured in a screenshot); the 29 of the layout file is where the
-handle starts. The groove is two clipped halves that overlap by 4.
+handle starts. The groove is two clipped halves that overlap by 4. A Reposition POI block whose sliders stack is too high
+for its row, so the build checks its width.
 
 ## Not verified
 
 Check in the SpriteTest view:
 
-- The list: held arrows, handle drag, the empty list.
+- The list: held arrows, handle drag, the empty list, a reward claim from the Kill Counter list.
 - The scroll area: clicks and tooltips outside the view, slider drag when scrolled.
 
 - Controller focus order in slots, and whether D-pad input reaches a listener before the game moves the focus.
 - Whether a hidden slot keeps the focus.
-- The disabled frame of the scroll arrows.
 - Right stick direction and a good speed.
 - Redraw cost of refilling 15 to 19 rows while dragging.
 - Whether a plugin can play `cursor_scroll_hd`. No SDK call was found; without one the wheel is silent.

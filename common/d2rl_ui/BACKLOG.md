@@ -35,9 +35,9 @@ panel, and each of the two frames can have a border.
 | Search box | KillCounter | raw text input, polled each frame | open |
 | Multi-line text editor | KillCounter | label lines, SDK text session, `editor.hpp` | open |
 | Mouse wheel scrolling | KillCounter | own input listener, `ScrollBar` has no wheel | done: `List`, `ScrollInput` |
-| Sortable column header | KillCounter | text placed next to `SortArrows` | open |
-| Table with a header | TZTweaks (zones) | rows built by hand | open |
-| Window chrome (window, title, close, tabs, scrollbar) | KillCounter | own `Chrome` struct | open |
+| Sortable column header | KillCounter | text placed next to `SortArrows` over a `List` | open |
+| Table with a header | TZTweaks (zones) | rows and header built by hand in a `List` | open |
+| Window chrome (window, title, close, tabs) | KillCounter | own `Chrome` struct | open |
 | Row remove button | DropTweaks | raw button, close to `CloseButton` with a tooltip and sound | open |
 | Panel background from the waypoint art | DropTweaks, RepositionPOI | plain image | open |
 | Section heading | DropTweaks | text box with a local style | open |
@@ -55,10 +55,18 @@ in `Tabs` pages, but do not tie it to them.
 
 ## Scroll list
 
-`List` and `ScrollArea` are built and work with the mouse in the SpriteTest Scroll view (controller not tested); `List` is used by TZTweaks, DropTweaks, KillCounter and
-RepositionPOI, mouse seen working in game. Not tried in game: a reward claim from the list, controller input. See
-[design/scroll-list](design/scroll-list/3-implementation.md). Covers the mouse wheel, the pager and the base of the
-table above.
+`List`, `ScrollArea` and `ScrollInput` are built ([design/scroll-list](design/scroll-list/3-implementation.md)). `List`
+is used by TZTweaks, DropTweaks, KillCounter and RepositionPOI, and works with the mouse in game. `ScrollArea` is only in
+the SpriteTest Scroll view.
+
+Left to do:
+
+- Test with a controller: D-pad past the first or last row, right stick, focus order.
+- Claim a reward from the Kill Counter list in game.
+- Check in the SpriteTest view: held arrows, handle drag, the empty list, clicks and a slider drag in a scrolled
+  `ScrollArea`.
+- Use `ScrollArea` where a form is too high (Drop Tweaks Rarity, Kill Counter settings), or keep the lower rows.
+- The wheel is silent: no SDK call was found to play `cursor_scroll_hd`.
 
 ## Tabs, left to do
 

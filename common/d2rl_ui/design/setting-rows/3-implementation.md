@@ -90,6 +90,9 @@ visible rows are.
 
 ## Scroll area (phase 2)
 
+Built since as `ScrollArea`, see [scroll-list](../scroll-list/3-implementation.md#scroll-area-for-forms). No plugin uses
+it yet. The plan as it was:
+
 Vanilla scrolls with `ScrollViewWidget` + `ScrollControllerWidget` (and a `TableWidget` in Options). That gives the
 native wheel, sounds and scrollbar, so it is the first choice over `d2rl_ui::ScrollBar`. Before designing on it, try
 it in SpriteTest and answer:
@@ -122,7 +125,7 @@ Counter (Settings). Not seen in game yet. None needed the scroll area: a form ca
 For them `form` also got `form::Text`, `.Title(fn)` and `.Limits(fn)` for labels and ranges that change,
 `.ValueWidth(n)`, `SetItems`, `Reformat`, `ListOpen` and `MouseOnList`.
 
-Left as they are: lists (allowed zones, declutter, monsters, rewards, excludes). Reposition POI followed: three
+Left as they are: lists (allowed zones, declutter, monsters, rewards, excludes); they use `List` now. Reposition POI followed: three
 blocks still fit a page, with rows of 70 and inline sliders.
 
 ## Build order
