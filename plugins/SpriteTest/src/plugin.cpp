@@ -4,7 +4,7 @@
 // again from another seed. "Tabs" goes to a second view with built tabs (tabs_view.hpp), and "Panels" there to a third
 // with framed, tabbed panels (frames_view.hpp). "Rows" goes to a trial of setting rows (rows_view.hpp), and "Scroll" there to the scroll
 // list and area (scroll_view.hpp). "Shell" goes to the samples of the panel shell (shell_view.hpp), and "Table" to the tables (table_view.hpp). "Cards" goes to the row art at several
-// sizes (cards_view.hpp). Open it with U or the console command spritetest.
+// sizes (cards_view.hpp), and "Buttons" there to buttons of any width (buttons_view.hpp). Open it with U or the console command spritetest.
 #include "buttons_view.hpp"
 #include "cards_view.hpp"
 #include "frames_view.hpp"

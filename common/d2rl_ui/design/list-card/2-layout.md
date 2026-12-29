@@ -1,7 +1,18 @@
 # List card: 2. Responsive layout
 
-Written as it would be in React. Sizes come from [1-references.md](1-references.md). Choices marked **open** are not
-settled with the user yet; the value given is the recommendation.
+Written as it would be in React. Sizes come from [1-references.md](1-references.md). This is the design from before the
+build. Where the user settled or changed it, "Settled" below counts, and [3-implementation.md](3-implementation.md)
+describes what was built.
+
+## Settled
+
+| Choice | Result |
+|---|---|
+| button art | ornate `FrontEnd_ButtonSmall`; the popup button stays in the library |
+| button width | fitted to the label |
+| card art | Loot Filter in both panels |
+| remove art | the friends list reject button, trimmed to 46 x 46; the red X stays in the library |
+| card build | made new at any size, nothing mirrored, repeated or scaled |
 
 ## Component tree
 
@@ -56,10 +67,10 @@ Rules:
 - States: normal, hovered, pressed, disabled are the four frames of the art, cut the same way.
 - Ornaments keep their shape: the end caps are copied as they are, and a middle ornament, if the art has one, too.
 
-**Open: art.** Ornate `FrontEnd_ButtonSmall` (recommended: the look the user likes, 93 high) or a plainer art with
+**Choice: art.** Ornate `FrontEnd_ButtonSmall` (recommended: the look the user likes, 93 high) or a plainer art with
 narrower caps, which allows narrower buttons. `ModalButton` is the candidate to compare. The SpriteTest view shows both.
 
-**Open: width.** Fitted to the label with a minimum (recommended), or a fixed width per button that is wide enough for
+**Choice: width.** Fitted to the label with a minimum (recommended), or a fixed width per button that is wide enough for
 every language (simpler, no font reading, but wide in English).
 
 ## Card
@@ -73,7 +84,7 @@ every language (simpler, no font reading, but wide in English).
   the right.
 - The card is as wide as the row. It never scales.
 
-**Open: card look.** (a) Loot Filter art in both, compact cut for Drop Tweaks (recommended); (b) Loot Filter art for
+**Choice: card look.** (a) Loot Filter art in both, compact cut for Drop Tweaks (recommended); (b) Loot Filter art for
 Kill Counter, plain rectangles as a shared `Card` for Drop Tweaks; (c) rectangles in both, as now. The compact cut is
 the one part that may not look right: the ornament of the left end may not survive it.
 
@@ -107,7 +118,7 @@ A 93 high button fits in 126 with 16 above and below. Drop Tweaks has no text bu
 | tooltip | required (`RemoveTooltip`) |
 | sound | `cursor_menu_select_hd` |
 
-**Open: art.** The red X, as now (recommended: known, matches the close button), or the friends list
+**Choice: art.** The red X, as now (recommended: known, matches the close button), or the friends list
 `FriendsList_RejectInvite_Button`, which the game uses for exactly this inside a row. The SpriteTest view shows both.
 
 ## States

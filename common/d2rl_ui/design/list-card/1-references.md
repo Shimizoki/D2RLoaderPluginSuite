@@ -42,7 +42,7 @@ The `Default` button of our panels, whose look the user likes, is `FrontEnd_Butt
 
 No vanilla layout was found with one button art at several widths.
 
-## What our plugins have
+## What our plugins had before this feature
 
 | Where | Row | Card | Button |
 |---|---|---|---|

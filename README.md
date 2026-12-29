@@ -9,7 +9,7 @@ Plugins for Diablo II: Resurrected, built on the D2RLoader Plugin SDK.
 | [Kill Counter](plugins/KillCounter/README.md) | counts kills and deaths and gives rewards; a rewrite of Monster Kill Counter | none | `killcounter` |
 | [Reposition POI](plugins/RepositionPOI/README.md) | moves town NPCs, portals and the spawn point | K | `poi` |
 | [Terror Zone Tweaks](plugins/TZTweaks/README.md) | picks the terror zone, its level cap, length and rotation | J | `tztweaks` |
-| SpriteTest | developer test of the windows built by `d2rl_ui` | U | `spritetest` |
+| SpriteTest | developer test of the windows, cards and buttons built by `d2rl_ui` | U | `spritetest` |
 
 Keys can be changed in D2RLoader Controls. All are under **Shimizoki Suite**.
 

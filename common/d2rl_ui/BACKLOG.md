@@ -45,6 +45,18 @@ panel, and each of the two frames can have a border.
 | Status icon that is shown and hidden | TZTweaks (active zone) | image and `setWidgetVisible` | open |
 | Swappable image, movable container, changing text | SpriteTest | raw widget calls | open |
 
+## List cards and buttons
+
+Built, in Kill Counter rewards and the Drop Tweaks declutter list, and accepted in game:
+[design/list-card](design/list-card/3-implementation.md).
+
+Left to do:
+
+- Test with a controller: focus order of the row buttons.
+- The row arts other than Loot Filter are only in the SpriteTest Cards view.
+- Waypoint cards once did not show in SpriteTest after the waypoint menu had been opened. Cause unknown.
+- Join the two ways of making fresh grain (`card_build.hpp`, `grain.hpp`).
+
 ## Panel shell
 
 One component for the window around a panel: frame, title, close and back, wheel, tabs and the content box with default

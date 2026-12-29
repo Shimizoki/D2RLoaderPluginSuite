@@ -18,6 +18,8 @@
 #include "border_sprites.hpp"
 #include "bumpers.hpp"
 #include "button.hpp"
+#include "button_art.hpp"
+#include "card_art.hpp"
 #include "checkbox.hpp"
 #include "confirm.hpp"
 #include "draft.hpp"
