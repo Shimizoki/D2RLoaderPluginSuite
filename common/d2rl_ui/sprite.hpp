@@ -88,6 +88,18 @@ inline auto CutEnds(const Bitmap& source, int frame, int width) -> Bitmap {
 	return cut;
 }
 
+// The picture at a smaller size without scaling: its edges, `side` wide, around the middle of the rest. For an icon
+// button with room around its icon. Empty if a size is not between the two edges and that of the source.
+inline auto CutAround(const Bitmap& source, int side, int width, int height) -> Bitmap {
+	if (side < 0 || width < 2 * side || height < 2 * side || width > source.width || height > source.height) return {};
+	const auto from = [side](int at, int size, int full) { return at < side ? at : at >= size - side ? full - (size - at) : (full - size) / 2 + at; };
+	Bitmap     cut(width, height);
+	for (int y = 0; y < height; ++y) {
+		for (int x = 0; x < width; ++x) std::copy_n(source.At(from(x, width, source.width), from(y, height, source.height)), 4, cut.At(x, y));
+	}
+	return cut;
+}
+
 // A sprite of `frames` of one width that are side by side. Empty for a bitmap with no pixels, one too wide for the
 // header, or one that does not divide into the frames.
 inline auto EncodeSprite(const Bitmap& bitmap, int frames = 1) -> std::vector<uint8_t> {

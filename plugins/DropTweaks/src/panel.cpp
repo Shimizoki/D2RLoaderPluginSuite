@@ -7,6 +7,8 @@
 #include "report.hpp"
 #include "settings.hpp"
 
+#include <d2rl_ui/button_art.hpp>
+#include <d2rl_ui/card_build.hpp>
 #include <d2rl_ui/d2rl_ui.hpp>
 #include <d2rl_ui/form.hpp>
 #include <d2rl_ui/panel_group.hpp>
@@ -128,22 +130,22 @@ constexpr int RowsY     = 120;
 constexpr int RowHeight = 76;
 constexpr int RowWidth  = InnerWidth - ui::List::Gutter - ui::scroll::Width;
 
-ui::List        Clutter { "Clutter", { 0, RowsY, InnerWidth, RowCount * RowHeight - 6 }, { .rowHeight = RowHeight - 6, .gap = 6 } };
+ui::List        Clutter { "Clutter", { 0, RowsY, InnerWidth, RowCount * RowHeight - 6 }, { .rowHeight = RowHeight - 6, .gap = 6, .art = &ui::card::arts::LootFilter } };
 ui::ScrollInput Scrolling;
+
+ui::card_art::Source Art; // for the built remove button
 
 // What a row of the list shows. Its positions are relative to the row.
 struct Row {
 	explicit Row(int index)
 	    : number(std::to_string(index)), name("RowName" + number),
-	      keep("RowKeep" + number, { RowWidth - 345, 20, 0.45F }, { 0, clutter::Normal }, [](int value) { return std::to_string(value) + "%"; }, {}, 100) {}
+	      keep("RowKeep" + number, { RowWidth - 355, 20, 0.45F }, { 0, clutter::Normal }, [](int value) { return std::to_string(value) + "%"; }, {}, 100) {}
 
 	auto Json() const -> std::vector<std::string> {
 		return {
-			ui::Element("RectangleWidget", "RowBack" + number, ui::Fields(ui::Box { 0, 0, RowWidth, RowHeight - 6 }).Raw("color", "[0.13,0.13,0.15,0.85]")),
-			ui::TextBox("RowName" + number, { 16, 0, 290, RowHeight - 6 }, "", { "$FontColorLightGold", "$SmallFontSize", "left", true }),
+			ui::TextBox("RowName" + number, { 36, 0, 280, RowHeight - 6 }, "", { "$FontColorLightGold", "$SmallFontSize", "left", true }),
 			keep.Json(),
-			ui::Element("ButtonWidget", "Remove" + number,
-			    ui::Fields(ui::Position { RowWidth - 58, 12, 0.55F }).Text("filename", R"(PANEL\closebtn_4x)").Int("hoveredFrame", 3).Text("tooltipString", app::Text.Ref("RemoveTooltip")).Text("sound", "cursor_menu_select_hd")),
+			ui::RemoveButton("Remove" + number, { RowWidth - 58, (RowHeight - 6 - 46) / 2 }, app::Text.Ref("RemoveTooltip"), ui::button_art::SmallReject(Art)).Json(),
 		};
 	}
 
@@ -449,6 +451,8 @@ ui::PanelGroup Group {
 
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
 	Scrolling.Add(Clutter);
+	Clutter.Load(Gui.context, resources, app::PluginId);
+	Art = { Gui.context, resources, app::PluginId };
 	Shell.Load(Gui.context, resources, app::PluginId, Scrolling);
 	if (!Scrolling.Listen(Gui.context, input, Gui.widgets)) Gui.context->LogInfo("This D2RLoader cannot scroll the declutter list with the mouse wheel.");
 	for (auto* page : { &Drops, &Odds, &Log }) page->Load(Gui.context, resources, app::PluginId);

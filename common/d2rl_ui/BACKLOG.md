@@ -29,7 +29,7 @@ panel, and each of the two frames can have a border.
 
 | Element | Used by | Now | Status |
 |---|---|---|---|
-| Box or card with a border | KillCounter (content box, list card), DropTweaks (row background) | raw rectangles | open |
+| List card or row background | KillCounter (list card), DropTweaks (row background) | built card from a row art | done: `card::Build`, `ListStyle::art` |
 | Labelled checkbox or setting row | DropTweaks, RepositionPOI, TZTweaks, KillCounter | control and text placed by hand | done: `form::Form` |
 | Pager | DropTweaks, RepositionPOI | arrow buttons and text | done: `List` |
 | Search box | KillCounter | raw text input, polled each frame | open |
@@ -38,9 +38,10 @@ panel, and each of the two frames can have a border.
 | Sortable column header | KillCounter | text placed next to `SortArrows` over a `List` | done: `Table` |
 | Table with a header | TZTweaks (zones) | rows and header built by hand in a `List` | done: `Table` |
 | Window chrome (window, title, close, tabs) | every panel | `PanelShell` | done |
-| Row remove button | DropTweaks | raw button, close to `CloseButton` with a tooltip and sound | open |
-| Panel background from the waypoint art | DropTweaks, RepositionPOI | plain image | open |
-| Section heading | DropTweaks | text box with a local style | open |
+| Row remove button | DropTweaks | trimmed reject button | done: `RemoveButton`, `button_art::SmallReject` |
+| Button of any width | KillCounter (`Claim`) | full height, fitted to its label | done: `button_art::Sized` |
+| Panel background from the waypoint art | DropTweaks, RepositionPOI | plain image | done: `PanelShell` |
+| Section heading | DropTweaks | text box with a local style | done: `form::Section` |
 | Status icon that is shown and hidden | TZTweaks (active zone) | image and `setWidgetVisible` | open |
 | Swappable image, movable container, changing text | SpriteTest | raw widget calls | open |
 
