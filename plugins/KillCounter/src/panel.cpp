@@ -267,6 +267,7 @@ std::unique_ptr<MonsterView>     Monsters;
 std::unique_ptr<RewardView>      Rewards;
 std::unique_ptr<ui::PanelGroup>  Group;
 ui::ScrollInput                  Scrolling; // the mouse wheel and a controller, for the lists
+ui::WheelBlock                   SettingsWheel; // the settings view has no list
 
 auto MonsterLayout() -> std::string {
 	auto& v = *Monsters;
@@ -747,6 +748,7 @@ void RefreshSettings() {
 }
 
 void BindSettings(ui::WidgetHandle panel) {
+	SettingsWheel.Bind(Gui, panel);
 	auto& v = *Settings;
 	ReadPrefs();
 	v.chrome.Bind(panel);
@@ -1005,7 +1007,10 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	    .bind    = [](ui::WidgetHandle panel, bool) { BindSettings(panel); },
 	    .refresh = RefreshSettings,
 	    .frame   = SettingsFrame,
-	    .closed  = [] { Settings->page.Closed(Gui); },
+	    .closed  = [] {
+		    SettingsWheel.Closed();
+		    Settings->page.Closed(Gui);
+	    },
 	});
 	views.push_back({
 	    .id        = "Excludes",
@@ -1021,6 +1026,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	    },
 	});
 	for (ui::List* list : { &Monsters->list, &Rewards->list, &Excludes->list }) Scrolling.Add(*list);
+	Scrolling.Add(SettingsWheel);
 	if (!Scrolling.Listen(context, app::Input, Gui.widgets)) context->LogWarn("Could not use the mouse wheel. Scroll the lists with the scrollbar.");
 	// Nothing needs Apply.
 	Group = std::make_unique<ui::PanelGroup>(std::move(views), ui::PanelChanges { .has = [](bool) { return false; }, .apply = [] {}, .discard = [](bool) {}, .ask = [](bool) {} }, app::Dirty);

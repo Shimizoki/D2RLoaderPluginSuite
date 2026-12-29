@@ -78,6 +78,9 @@ auto __cdecl ScrollInput::OnInput(const D2RL::PluginContext* context, Input::Inp
 		for (const List* list : input.lists_) {
 			if (list->OnPanel(point)) return InputEventResult::Consume;
 		}
+		for (const WheelBlock* block : input.blocks_) {
+			if (block->Contains(point)) return InputEventResult::Consume;
+		}
 		return InputEventResult::Native;
 	}
 	if (event->kind == Input::InputEventKind::Axis) {
