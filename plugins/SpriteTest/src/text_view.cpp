@@ -9,11 +9,8 @@ namespace text_view {
 namespace {
 
 constexpr char Long[]  = "Todas las pociones de utilidad y otras cosas";
-// The dropdown grid: each text with each right margin of the closed box.
-constexpr std::array<const char*, 4> Items { "Todos los tipos de monstruo", "Monstruos campeones y raros", "Todas las pociones de utilidad", "Mm Ww Mm Ww Mm Ww Mm Ww" };
-constexpr std::array<int, 4>         Margins { 65, 70, 75, 80 };
-constexpr int                        ColumnStep = 380;
-constexpr int                        GridRow    = 6; // the first row of the grid, below its column heads
+constexpr char Item[] = "Todos los tipos de monstruo";
+
 
 constexpr int LabelX = -1060;
 constexpr int TestX  = -560;
@@ -43,20 +40,28 @@ auto Text(const std::string& name, int row, const char* text, bool ellipsis, boo
 	return ui::Element("TextBoxWidget", name, fields);
 }
 
-auto Dropdown(int text, int column) -> std::string {
-	ui::Fields fields(ui::Box { TestX + column * ColumnStep, RowY(GridRow + text), Narrow, 56 });
+// A dropdown whose own closed text is invisible, with a cut text box over it, between the left edge and the arrow.
+auto Dropdown() -> std::string {
+	ui::Fields fields(ui::Box { TestX, RowY(5), Narrow, 56 });
 	fields.Raw("background/rect", ui::Fields::Json({ 0, 0, Narrow, 56 }))
 	    .Raw("background/leftCapOffset", R"({"x":0,"y":0})")
 	    .Raw("background/rightCapOffset", R"({"x":0,"y":0})")
 	    .Int("pressedFrame", 1)
 	    .Int("disabledFrame", 2)
 	    .Int("hoveredFrame", 3)
-	    .Raw("textMargin", R"({"left":24,"right":)" + std::to_string(Margins[static_cast<size_t>(column)]) + "}")
+	    .Raw("textMargin", R"({"left":24,"right":70})")
 	    .Raw("text/style", R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"}})")
-	    .Bool("text/truncateWithEllipsis", true)
-	    .Text("textColor", "$FontColorLightGold")
-	    .Raw("states", "[" + ui::Quote(Items[static_cast<size_t>(text)]) + R"(,"Todos"])");
-	return ui::Element("DropdownListWidget", "Drop" + std::to_string(text) + std::to_string(column), fields);
+	    .Raw("textColor", "[0,0,0,0]")
+	    .Raw("states", "[" + ui::Quote(Item) + R"(,"Todos","Normales"])");
+	return ui::Element("DropdownListWidget", "Under", fields);
+}
+
+auto Over() -> std::string {
+	ui::Fields fields(ui::Box { TestX + 24, RowY(5), Narrow - 94, 56 });
+	fields.Text("text", Item)
+	    .Raw("style", R"({"fontColor":"$FontColorLightGold","pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"}})")
+	    .Bool("truncateWithEllipsis", true);
+	return ui::Element("TextBoxWidget", "DropText", fields);
 }
 
 ui::Label Set { "SetAtRunTime" };
@@ -73,10 +78,7 @@ auto Layout(const char* panelName) -> std::string {
 		layout.Add(Note("Note" + std::to_string(row), row, notes[static_cast<size_t>(row)]));
 		layout.Add(Edge("Edge" + std::to_string(row), row));
 	}
-	layout.Add(Note("GridNote", GridRow - 1, "Dropdowns, right margin:"));
-	for (int column = 0; column < static_cast<int>(Margins.size()); ++column) {
-		layout.Add(ui::TextBox("Head" + std::to_string(column), { TestX + column * ColumnStep, RowY(GridRow - 1), Narrow, 56 }, std::to_string(Margins[static_cast<size_t>(column)]).c_str(), { "$FontColorWhite", "$SmallFontSize", "center" }));
-	}
+	layout.Add(Note("Note5", 5, "6: click the middle of it"));
 	layout.Add(Text("Plain", 0, Long, false, false));
 	layout.Add(Text("Cut", 1, Long, true, false));
 	layout.Add(Text("CutHover", 2, Long, true, true));
@@ -86,10 +88,8 @@ auto Layout(const char* panelName) -> std::string {
 	over.Tooltip(Long);
 	layout.Add(ui::Element("ButtonWidget", "Over", over));
 	layout.Add(Text("SetAtRunTime", 4, "", true, false));
-	// The lowest first, so that an open list is above the ones below it.
-	for (int text = static_cast<int>(Items.size()) - 1; text >= 0; --text) {
-		for (int column = 0; column < static_cast<int>(Margins.size()); ++column) layout.Add(Dropdown(text, column));
-	}
+	layout.Add(Dropdown());
+	layout.Add(Over());
 
 	layout.Add(ui::Button("TextBack", "Back", { -1100, 550, ui::theme::ButtonScale }, ui::SmallButton).Json());
 	layout.Add(ui::CloseButton("Close", { 1025, -610 }).Json());

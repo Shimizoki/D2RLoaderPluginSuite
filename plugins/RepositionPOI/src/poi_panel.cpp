@@ -37,6 +37,7 @@ constexpr int     BlocksY     = Frame.y + 362;
 constexpr int     BlockHeight = 338;
 constexpr int     PageRows    = 3;
 constexpr int     ArrowWidth  = 72;
+constexpr int     ArrowOut    = 50; // the page arrows stand this far outside the content, to leave room for the town name
 
 // The index of the thing that a block shows now.
 auto ShownIn(int blockRow) -> std::optional<size_t>;
@@ -134,8 +135,8 @@ ui::ActTabs        Tabs { { Frame.x + 148, Frame.y + 201 } };
 // The arrows next to the name of the town. A town with more than PageRows things has more than one page.
 ui::SquareButton   Previous { "PreviousPage", { 0, 0, 0.8F }, ui::BackIcon };
 ui::SquareButton   Next { "NextPage", { 0, 0, 0.8F }, { R"(PauseMenu\RightArrow)", ui::BackIcon.at } };
-ui::Placeable      PreviousPlace { "PreviousPlace", { Inner, TownY, ArrowWidth, 71 } };
-ui::Placeable      NextPlace { "NextPlace", { Inner + InnerWidth - ArrowWidth, TownY, ArrowWidth, 71 } };
+ui::Placeable      PreviousPlace { "PreviousPlace", { Inner - ArrowOut, TownY, ArrowWidth, 71 } };
+ui::Placeable      NextPlace { "NextPlace", { Inner + InnerWidth - ArrowWidth + ArrowOut, TownY, ArrowWidth, 71 } };
 ui::Label          Town { "Town" };
 std::vector<Block> Blocks = MakeBlocks();
 ui::Mouse          Mouse;
@@ -158,7 +159,7 @@ auto BuildLayout() -> std::string {
 	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(Tabs.Json());
-	layout.Add(ui::TextBox("Town", { Inner + ArrowWidth, TownY, InnerWidth - 2 * ArrowWidth, 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center" }));
+	layout.Add(ui::TextBox("Town", { Inner + ArrowWidth - ArrowOut, TownY, InnerWidth - 2 * (ArrowWidth - ArrowOut), 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center", true }));
 	layout.Add(PreviousPlace.Json({ Previous.Json() }));
 	layout.Add(NextPlace.Json({ Next.Json() }));
 	for (auto& block : Blocks) {
