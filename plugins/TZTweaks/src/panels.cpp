@@ -70,7 +70,6 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 
 	const std::string_view command = event->command;
 	if (command == "OpenList") {
-		(void)settings_panel::HasChanges(Group.IsOpen(SettingsView)); // reads the dropdown before the panel closes
 		Group.Show(ZonesView);
 	} else if (command == "Back") {
 		Group.Show(SettingsView);

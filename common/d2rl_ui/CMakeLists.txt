@@ -7,6 +7,7 @@ add_library(d2rl_ui STATIC
 	confirm.cpp
 	dropdown.cpp
 	dropdown_scrollbar.cpp
+	form.cpp
 	frame.cpp
 	game_art.cpp
 	icon_button.cpp

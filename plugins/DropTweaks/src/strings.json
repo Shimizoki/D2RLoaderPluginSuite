@@ -56,7 +56,9 @@
 
 	{ "Key": "Diagnostics", "enUS": "Diagnostics", "jaJP": "診断", "esES": "Diagnóstico", "esMX": "Diagnóstico", "zhCN": "诊断", "zhTW": "診斷" },
 	{ "Key": "WriteLog", "enUS": "Write drop-log.tsv", "jaJP": "drop-log.tsvに記録", "esES": "Escribir drop-log.tsv", "esMX": "Escribir drop-log.tsv", "zhCN": "写入 drop-log.tsv", "zhTW": "寫入 drop-log.tsv" },
-	{ "Key": "SaveSnapshot", "enUS": "Save Snapshot", "jaJP": "ログを保存", "esES": "Guardar captura", "esMX": "Guardar captura", "zhCN": "保存快照", "zhTW": "儲存快照" },
 	{ "Key": "SnapshotSaved", "enUS": "Saved {0}", "jaJP": "{0} を保存しました", "esES": "Guardado: {0}", "esMX": "Guardado: {0}", "zhCN": "已保存 {0}", "zhTW": "已儲存 {0}" },
-	{ "Key": "SnapshotFailed", "enUS": "Could not write the snapshot.", "jaJP": "スナップショットを書き込めませんでした。", "esES": "No se pudo escribir la captura.", "esMX": "No se pudo escribir la captura.", "zhCN": "无法写入快照。", "zhTW": "無法寫入快照。" }
+	{ "Key": "SnapshotFailed", "enUS": "Could not write the snapshot.", "jaJP": "スナップショットを書き込めませんでした。", "esES": "No se pudo escribir la captura.", "esMX": "No se pudo escribir la captura.", "zhCN": "无法写入快照。", "zhTW": "無法寫入快照。" },
+
+	{ "Key": "SnapshotLabel", "enUS": "Snapshot of the settings and counters", "jaJP": "設定と集計の記録", "esES": "Captura de ajustes y contadores", "esMX": "Captura de ajustes y contadores", "zhCN": "设置与计数快照", "zhTW": "設定與計數快照" },
+	{ "Key": "Save", "enUS": "Save", "jaJP": "保存", "esES": "Guardar", "esMX": "Guardar", "zhCN": "保存", "zhTW": "儲存" }
 ]

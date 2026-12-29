@@ -4,11 +4,13 @@
 #include "poi.hpp"
 
 #include <d2rl_ui/d2rl_ui.hpp>
+#include <d2rl_ui/form.hpp>
 #include <d2rl_ui/panel_group.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -20,6 +22,7 @@ namespace poi_panel {
 namespace {
 
 using app::Gui;
+namespace form = d2rl_ui::form;
 
 constexpr char Id[]   = "RepositionPoi";
 constexpr char Name[] = "shimizoki-reposition-poi/RepositionPoi";
@@ -30,45 +33,87 @@ constexpr ui::Box Frame { -581, -874, 1'162, 1'507 };
 constexpr int     Inner       = Frame.x + 175; // the content starts here
 constexpr int     InnerWidth  = 815;
 constexpr int     TownY       = Frame.y + 282;
-constexpr int     BlocksY     = Frame.y + 372;
-constexpr int     BlockHeight = 328;
+constexpr int     BlocksY     = Frame.y + 362;
+constexpr int     BlockHeight = 338;
 constexpr int     PageRows    = 3;
 constexpr int     ArrowWidth  = 72;
-constexpr float   SliderScale = 0.8F;
+constexpr int     ArrowOut    = 50; // the page arrows stand this far outside the content, to leave room for the town name
+
+// The index of the thing that a block shows now.
+auto ShownIn(int blockRow) -> std::optional<size_t>;
+
+int ShownAct = 1;
+int Page     = 0;
+bool Unsaved = false; // the mouse still drags a slider
+
+auto SettingsOf(int blockRow) -> poi::Settings {
+	const auto shown = ShownIn(blockRow);
+	return shown ? mover::Read().settings[*shown] : poi::Settings {};
+}
+
+// Changes the settings of the thing that a block shows. They are saved when the mouse button is up.
+template <class Change> void Edit(int blockRow, Change change) {
+	const auto shown = ShownIn(blockRow);
+	if (!shown) return;
+	auto settings = mover::Read().settings[*shown];
+	change(settings);
+	mover::Change(*shown, settings);
+	Unsaved = true;
+}
+
+auto TownNow() -> const poi::Town& { return poi::Towns[static_cast<size_t>(ShownAct - 1)]; }
+
+auto Flag(int row, bool poi::Settings::* member) -> form::Bool {
+	return { [row, member] { return SettingsOf(row).*member; }, [row, member](bool value) { Edit(row, [=](poi::Settings& settings) { settings.*member = value; }); } };
+}
+
+// A distance from the stash. Moving it turns on the own position.
+auto Axis(int row, const char* id, int poi::Settings::* member, const char* tooltip, std::function<ui::Range()> range) -> form::Node {
+	return form::Slider(id, id, {}, [](int value) { return std::to_string(value); },
+	    { [row, member] { return SettingsOf(row).*member; },
+	        [row, member](int value) {
+		        Edit(row, [=](poi::Settings& settings) {
+			        settings.*member = value;
+			        settings.custom  = true;
+		        });
+	        } })
+	    .Tooltip(tooltip)
+	    .Limits(std::move(range))
+	    .ValueWidth(100);
+}
+
+auto StatusOf(int row) -> std::string;
 
 // The settings of one thing. The panel has one block for each row, which shows the thing of the current page. Positions of the controls are inside of the block, so Placeable can hide all of them.
 struct Block {
 	explicit Block(int blockRow)
 	    : row(blockRow), number(std::to_string(blockRow)), place("Block" + number, { Inner, BlocksY + blockRow * BlockHeight, InnerWidth, BlockHeight }), name("Name" + number),
-	      here("Here" + number, app::Text.Ref("Here"), { HereX, 0, HereScale }, ui::SmallButton), custom("Custom" + number, 0, 58), wander("Wander" + number, 0, 0), wanderPlace("WanderPlace" + number, { WanderX, 58, InnerWidth - WanderX, ui::Checkbox::Size }),
-	      x("X" + number, { SliderX, 136, SliderScale }, {}, [](int value) { return "X:  " + std::to_string(value); }, app::Text.Ref("TooltipX")),
-	      y("Y" + number, { SliderX, 196, SliderScale }, {}, [](int value) { return "Y:  " + std::to_string(value); }, app::Text.Ref("TooltipY")), status("Status" + number) {}
+	      here("Here" + number, app::Text.Ref("Here"), { HereX, 0, HereScale }, ui::SmallButton),
+	      rows("Poi" + number, { 0, HeadHeight, InnerWidth, BlockHeight - HeadHeight }, {
+	          form::Group(2, {
+	              form::Toggle("Custom", "Enable", Flag(blockRow, &poi::Settings::custom)),
+	              form::Toggle("Wander", "Wander", Flag(blockRow, &poi::Settings::wander)).Visible([blockRow] {
+		              const auto shown = ShownIn(blockRow);
+		              return shown && poi::CanWander(poi::Pois[*shown]);
+	              }),
+	          }),
+	          Axis(blockRow, "X", &poi::Settings::x, "TooltipX",
+	              [] { return ui::Range { TownNow().x.min, TownNow().x.max }; }),
+	          Axis(blockRow, "Y", &poi::Settings::y, "TooltipY",
+	              [] { return ui::Range { TownNow().y.min, TownNow().y.max }; }),
+	          form::Text("Status", "HostOnly").Title([blockRow] { return StatusOf(blockRow); }).LabelLines(2), // room for a long one
+	      }, { 64, 64, 0 }) {}
 
-	static constexpr int   SliderX   = InnerWidth - 495; // the scaled width of the track
-	static constexpr int   WanderX   = 510;
-	static constexpr float HereScale = 0.6F;
-	static constexpr int   HereX     = InnerWidth - 220; // SmallButton width at HereScale
+	static constexpr int   HeadHeight = 58;
+	static constexpr float HereScale  = 0.6F;
+	static constexpr int   HereX      = InnerWidth - 220; // SmallButton width at HereScale
 
 	auto Json() const -> std::string {
-		constexpr int TextX = 85;
 		return place.Json({
 		    ui::TextBox("Name" + number, { 0, 0, HereX - 16, 56 }, "", { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
 		    here.Json(),
-		    custom.Json(),
-		    ui::TextBox("CustomText" + number, { TextX, 58, WanderX - TextX, 66 }, app::Text.Ref("Enable")),
-		    x.Json(),
-		    y.Json(),
-		    ui::TextBox("Status" + number, { 0, 254, InnerWidth, 44 }, "", { "$FontColorWhite", "$SmallFontSize", "left" }),
-		    wanderPlace.Json({ wander.Json(), ui::TextBox("WanderText" + number, { TextX, 0, InnerWidth - WanderX - TextX, 66 }, app::Text.Ref("Wander")) }),
+		    rows.Json(),
 		});
-	}
-
-	// The sliders have the range of the town.
-	void SetTown(const poi::Town& now) {
-		if (town == &now) return;
-		town = &now;
-		x.SetRange({ now.x.min, now.x.max });
-		y.SetRange({ now.y.min, now.y.max });
 	}
 
 	int           row;
@@ -76,14 +121,7 @@ struct Block {
 	ui::Placeable place;
 	ui::Label     name;
 	ui::Button    here;
-	ui::Checkbox  custom;
-	ui::Checkbox  wander;
-	ui::Placeable wanderPlace;
-	ui::Slider    x;
-	ui::Slider    y;
-	ui::Label     status;
-
-	const poi::Town* town = nullptr;
+	form::Form    rows;
 };
 
 auto MakeBlocks() -> std::vector<Block> {
@@ -97,19 +135,14 @@ ui::ActTabs        Tabs { { Frame.x + 148, Frame.y + 201 } };
 // The arrows next to the name of the town. A town with more than PageRows things has more than one page.
 ui::SquareButton   Previous { "PreviousPage", { 0, 0, 0.8F }, ui::BackIcon };
 ui::SquareButton   Next { "NextPage", { 0, 0, 0.8F }, { R"(PauseMenu\RightArrow)", ui::BackIcon.at } };
-ui::Placeable      PreviousPlace { "PreviousPlace", { Inner, TownY, ArrowWidth, 71 } };
-ui::Placeable      NextPlace { "NextPlace", { Inner + InnerWidth - ArrowWidth, TownY, ArrowWidth, 71 } };
+ui::Placeable      PreviousPlace { "PreviousPlace", { Inner - ArrowOut, TownY, ArrowWidth, 71 } };
+ui::Placeable      NextPlace { "NextPlace", { Inner + InnerWidth - ArrowWidth + ArrowOut, TownY, ArrowWidth, 71 } };
 ui::Label          Town { "Town" };
 std::vector<Block> Blocks = MakeBlocks();
 ui::Mouse          Mouse;
 
-int  ShownAct = 1;
-int  Page     = 0;
-bool Unsaved  = false; // the mouse still drags a slider
-
-// The index of the thing that the block shows now.
-auto ShownIn(const Block& block) -> std::optional<size_t> {
-	int skip = Page * PageRows + block.row;
+auto ShownIn(int blockRow) -> std::optional<size_t> {
+	int skip = Page * PageRows + blockRow;
 	for (size_t i = 0; i < poi::Pois.size(); ++i) {
 		if (poi::Pois[i].act == ShownAct && skip-- == 0) return i;
 	}
@@ -126,10 +159,13 @@ auto BuildLayout() -> std::string {
 	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(Tabs.Json());
-	layout.Add(ui::TextBox("Town", { Inner + ArrowWidth, TownY, InnerWidth - 2 * ArrowWidth, 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center" }));
+	layout.Add(ui::TextBox("Town", { Inner + ArrowWidth - ArrowOut, TownY, InnerWidth - 2 * (ArrowWidth - ArrowOut), 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center", true }));
 	layout.Add(PreviousPlace.Json({ Previous.Json() }));
 	layout.Add(NextPlace.Json({ Next.Json() }));
-	for (const auto& block : Blocks) layout.Add(block.Json());
+	for (auto& block : Blocks) {
+		block.rows.Localize(app::Text);
+		layout.Add(block.Json());
+	}
 	return layout.Json();
 }
 
@@ -144,29 +180,28 @@ auto StatusText(const poi::Status& status, const std::string& name) -> std::stri
 	return status.extra.key.empty() ? text(status.main) : text(status.main) + " " + text(status.extra);
 }
 
+auto StatusOf(int row) -> std::string {
+	const auto shown = ShownIn(row);
+	if (!shown) return {};
+	return StatusText(mover::Read().status[*shown], Shown(poi::NameKey(poi::Pois[*shown]), poi::Pois[*shown].name));
+}
+
 void Refresh() {
 	const auto  now  = mover::Read();
-	const auto& town = poi::Towns[static_cast<size_t>(ShownAct - 1)];
+	const auto& town = TownNow();
 	Tabs.Set(Gui, ShownAct);
 	const int last = LastPage();
 	Town.Set(Gui, app::Text.Game(town.nameKey, town.name) + (last > 0 ? " " + std::to_string(Page + 1) + "/" + std::to_string(last + 1) : std::string {}));
 	PreviousPlace.Show(Gui, Page > 0);
 	NextPlace.Show(Gui, Page < last);
 	for (auto& block : Blocks) {
-		const auto shown = ShownIn(block);
+		const auto shown = ShownIn(block.row);
 		block.place.Show(Gui, shown.has_value());
 		if (!shown) continue;
-		const auto& settings = now.settings[*shown];
-		const auto  name     = Shown(poi::NameKey(poi::Pois[*shown]), poi::Pois[*shown].name);
+		const auto name = Shown(poi::NameKey(poi::Pois[*shown]), poi::Pois[*shown].name);
 		block.name.Set(Gui, name);
 		block.here.SetEnabled(Gui, now.player[static_cast<size_t>(ShownAct - 1)].has_value());
-		block.custom.Set(Gui, settings.custom);
-		block.wanderPlace.Show(Gui, poi::CanWander(poi::Pois[*shown]));
-		block.wander.Set(Gui, settings.wander);
-		block.SetTown(town);
-		block.x.Set(Gui, settings.x);
-		block.y.Set(Gui, settings.y);
-		block.status.Set(Gui, StatusText(now.status[*shown], name));
+		block.rows.Refresh(Gui);
 	}
 }
 
@@ -182,12 +217,7 @@ void Bind(ui::WidgetHandle panel) {
 		block.place.Bind(Gui, panel);
 		block.name.Bind(Gui, panel);
 		block.here.Bind(Gui, panel);
-		block.custom.Bind(Gui, panel);
-		block.wanderPlace.Bind(Gui, panel);
-		block.wander.Bind(Gui, panel);
-		block.x.Bind(Gui, panel);
-		block.y.Bind(Gui, panel);
-		block.status.Bind(Gui, panel);
+		block.rows.Bind(Gui, panel);
 	}
 	Mouse.Reset();
 	Refresh();
@@ -199,40 +229,27 @@ void SaveChanges() {
 
 void OnFrame() {
 	Mouse.Update();
-	const auto now = mover::Read();
 	for (auto& block : Blocks) {
-		const auto shown = ShownIn(block);
-		if (!shown) continue;
-		auto       settings = now.settings[*shown];
-		const bool x        = block.x.Drag(Gui, Mouse, settings.x);
-		const bool y        = block.y.Drag(Gui, Mouse, settings.y);
-		if (!x && !y) continue;
-		settings.custom = true;
-		mover::Change(*shown, settings);
-		Unsaved = true;
+		if (ShownIn(block.row)) (void)block.rows.Frame(Gui, Mouse);
 	}
 	if (!Mouse.Down()) SaveChanges();
 }
 
 // Returns false if the command is not from a setting.
 auto OnSetting(std::string_view command) -> bool {
-	for (const auto& block : Blocks) {
-		const auto shown = ShownIn(block);
-		if (!shown) continue;
-		const auto now      = mover::Read();
-		auto       settings = now.settings[*shown];
-		if (command == "Custom" + block.number) settings.custom = !settings.custom;
-		else if (command == "Wander" + block.number) settings.wander = !settings.wander;
-		else if (command == "Here" + block.number) {
-			const auto player = now.player[static_cast<size_t>(ShownAct - 1)];
+	for (auto& block : Blocks) {
+		if (!ShownIn(block.row)) continue;
+		if (command == "Here" + block.number) {
+			const auto player = mover::Read().player[static_cast<size_t>(ShownAct - 1)];
 			if (!player) return true;
-			settings.custom = true;
-			settings.x      = player->x;
-			settings.y      = player->y;
-		} else if (block.x.OnCommand(command, settings.x) || block.y.OnCommand(command, settings.y)) settings.custom = true;
-		else continue;
-		mover::Change(*shown, settings);
-		Unsaved = true;
+			Edit(block.row, [&](poi::Settings& settings) {
+				settings.custom = true;
+				settings.x      = player->x;
+				settings.y      = player->y;
+			});
+		} else if (!block.rows.OnCommand(Gui, command)) {
+			continue;
+		}
 		SaveChanges();
 		return true;
 	}

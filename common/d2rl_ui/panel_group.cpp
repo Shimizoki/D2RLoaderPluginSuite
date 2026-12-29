@@ -162,6 +162,8 @@ void PanelGroup::QueueFrame() {
 }
 
 auto PanelGroup::Open(size_t view, bool keepChanges) -> bool {
+	// A layout is sized for the texts of the game, which may not have been loaded when the plugin registered it.
+	if (!UpdateLayouts()) ui_.context->LogWarn("Could not update the panel layouts.");
 	const auto opened = services_.panels->openPanel(ui_.context, handles_[view]);
 	if (opened != D2RL::Panels::Result::Success) {
 		ui_.context->LogWarn((std::string("Could not open ") + views_[view].name + ". Result " + std::to_string(static_cast<uint32_t>(opened))).c_str());

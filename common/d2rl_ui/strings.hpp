@@ -10,6 +10,7 @@
 #include "layout.hpp"
 
 #include <d2rl_data/json.hpp>
+#include <d2rl_data/names.hpp>
 
 #include <D2RLPlugin/api.h>
 
@@ -102,6 +103,11 @@ inline auto Merge(std::initializer_list<std::string_view> files) -> Table {
 
 }
 
+class Strings;
+
+// The strings of this DLL, set by Load. A control uses it to get the text of a reference that its layout holds.
+inline const Strings* LoadedStrings = nullptr;
+
 class Strings {
 public:
 	explicit Strings(const char* pluginId) : id_(pluginId) {}
@@ -109,6 +115,7 @@ public:
 	// Registers the embedded strings.json. Call this at load, before any layout. `localization` can be null: then Get has
 	// only the English text.
 	auto Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const D2RL::LocalizationService* localization) -> bool {
+		LoadedStrings = this;
 		context_      = context;
 		localization_ = localization;
 		table_        = strings::Merge({ Embedded() });
@@ -127,6 +134,8 @@ public:
 		return resources->registerResource(context, &resource, &handle) == D2RL::Resources::Result::Success;
 	}
 
+	auto Has(std::string_view key) const -> bool { return table_.english.find(key) != table_.english.end(); }
+
 	// For a layout.
 	auto Ref(std::string_view key) const -> std::string { return "@" + std::string(id_) + ":" + std::string(key); }
 
@@ -136,8 +145,16 @@ public:
 		return strings::Fill(Lookup(key, english == table_.english.end() ? key : std::string_view(english->second)), values);
 	}
 
+	// The text behind what a layout shows: a reference to this plugin or to the game, or else the text itself.
+	auto Shown(std::string_view item) const -> std::string {
+		const std::string own = Ref("");
+		if (item.starts_with(own)) return Get(item.substr(own.size()));
+		if (item.starts_with("@d2r:")) return Game(item.substr(1), item.substr(5));
+		return std::string(item);
+	}
+
 	// A text of the game, for example "d2r:Akara".
-	auto Game(std::string_view key, std::string_view fallback) const -> std::string { return Lookup(key, fallback); }
+	auto Game(std::string_view key, std::string_view fallback) const -> std::string { return d2rl_data::PlainName(Lookup(key, fallback)); }
 
 private:
 	auto Lookup(std::string_view key, std::string_view fallback) const -> std::string {

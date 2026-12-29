@@ -13,6 +13,7 @@
 // A game sprite has a second file, name.lowend.sprite, at half the size.
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -72,6 +73,19 @@ inline auto DecodeSprite(const std::vector<uint8_t>& file, bool sheet = false) -
 	Bitmap bitmap(static_cast<int>(width), static_cast<int>(height));
 	bitmap.pixels.assign(file.begin() + static_cast<std::ptrdiff_t>(SpriteHeaderSize), file.end());
 	return bitmap;
+}
+
+// The picture at a smaller width without scaling: the left and the right end of its first `frame` columns. Empty if it
+// is not wide enough.
+inline auto CutEnds(const Bitmap& source, int frame, int width) -> Bitmap {
+	if (width <= 0 || width > frame || frame > source.width) return {};
+	Bitmap    cut(width, source.height);
+	const int left = width / 2, right = width - left;
+	for (int y = 0; y < cut.height; ++y) {
+		std::copy_n(source.At(0, y), static_cast<size_t>(left) * 4, cut.At(0, y));
+		std::copy_n(source.At(frame - right, y), static_cast<size_t>(right) * 4, cut.At(left, y));
+	}
+	return cut;
 }
 
 // A sprite of `frames` of one width that are side by side. Empty for a bitmap with no pixels, one too wide for the
