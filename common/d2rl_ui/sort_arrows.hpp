@@ -16,7 +16,12 @@ public:
 	static constexpr int Width  = 31;
 	static constexpr int Height = 58;
 
-	SortArrows(std::string name, const Position& at);
+	// `scale` sets the size. Width and Height are those at the default one.
+	static constexpr float Default = 1.2F;
+	static constexpr auto WidthAt(float scale) -> int { return Scaled(26, scale); }
+	static constexpr auto HeightAt(float scale) -> int { return 2 * Scaled(24, scale); }
+
+	SortArrows(std::string name, const Position& at, float scale = Default);
 
 	auto Json() const -> std::string;
 	void Bind(const Ui& ui, WidgetHandle panel); // call this after every open
@@ -27,6 +32,7 @@ public:
 private:
 	std::string  name_;
 	Position     at_;
+	float        scale_;
 	WidgetHandle up_   = NoItem;
 	WidgetHandle down_ = NoItem;
 };

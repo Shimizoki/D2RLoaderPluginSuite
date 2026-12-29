@@ -69,6 +69,17 @@ constexpr auto Lines(std::string_view text, int width, int narrow = theme::CharW
 	return lines;
 }
 
+// The width of a text on one line, estimated as Lines does.
+constexpr auto TextWidth(std::string_view text, int narrow = theme::CharWidth, int broad = theme::WideCharWidth) -> int {
+	int width = 0;
+	for (size_t i = 0; i < text.size();) {
+		const auto lead = static_cast<unsigned char>(text[i]);
+		i += lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+		width += lead >= 0xE3 ? broad : narrow;
+	}
+	return width;
+}
+
 // A column of a list row. A fixed one has a width. The others share what is left, and keep at least `least`.
 struct Column {
 	int  width = 0; // 0 for a flexible column

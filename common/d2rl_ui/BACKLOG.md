@@ -35,8 +35,8 @@ panel, and each of the two frames can have a border.
 | Search box | KillCounter | raw text input, polled each frame | open |
 | Multi-line text editor | KillCounter | label lines, SDK text session, `editor.hpp` | open |
 | Mouse wheel scrolling | KillCounter | own input listener, `ScrollBar` has no wheel | done: `List`, `ScrollInput` |
-| Sortable column header | KillCounter | text placed next to `SortArrows` over a `List` | open |
-| Table with a header | TZTweaks (zones) | rows and header built by hand in a `List` | open |
+| Sortable column header | KillCounter | text placed next to `SortArrows` over a `List` | done: `Table` |
+| Table with a header | TZTweaks (zones) | rows and header built by hand in a `List` | done: `Table` |
 | Window chrome (window, title, close, tabs) | every panel | `PanelShell` | done |
 | Row remove button | DropTweaks | raw button, close to `CloseButton` with a tooltip and sound | open |
 | Panel background from the waypoint art | DropTweaks, RepositionPOI | plain image | open |

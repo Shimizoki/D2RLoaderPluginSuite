@@ -38,6 +38,7 @@
 #include "slider.hpp"
 #include "sort_arrows.hpp"
 #include "tab_list.hpp"
+#include "table.hpp"
 #include "tabs.hpp"
 #include "theme.hpp"
 #include "ui.hpp"

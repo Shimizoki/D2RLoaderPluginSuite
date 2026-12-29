@@ -1,5 +1,6 @@
 // Tests d2rl_ui with a fake widget service. The fake records what a control asks D2R to do.
 #include <d2rl_ui/d2rl_ui.hpp>
+#include <d2rl_ui/font_metrics.hpp>
 #include <d2rl_ui/game_art.hpp>
 #include <d2rl_ui/shell_model.hpp>
 
@@ -828,6 +829,97 @@ static void Lists(D2RL::WidgetService service) {
 	CHECK(area.Json({ "{}" }, 400).find("ScrollControllerWidget") == std::string::npos);
 }
 
+// A font of 1000 units per em with two letters: "A" 600 wide and "B" 200.
+static void Fonts() {
+	std::vector<uint8_t> file(12 + 4 * 16);
+	const auto put = [&](uint32_t value, int bytes) {
+		for (int i = bytes - 1; i >= 0; --i) file.push_back(static_cast<uint8_t>(value >> (8 * i)));
+	};
+	const char* tags[] { "head", "hhea", "hmtx", "cmap" };
+	const auto begin = [&](int table) {
+		const size_t record = 12 + 16 * static_cast<size_t>(table), at = file.size();
+		std::copy_n(tags[table], 4, file.begin() + static_cast<std::ptrdiff_t>(record));
+		for (int i = 0; i < 4; ++i) file[record + 8 + i] = static_cast<uint8_t>(at >> (8 * (3 - i)));
+	};
+	file[5] = 4; // tables
+	begin(0), file.resize(file.size() + 18), put(1000, 2);
+	begin(1), file.resize(file.size() + 34), put(3, 2);
+	begin(2), put(0, 4), put(600U << 16, 4), put(200U << 16, 4);
+	begin(3), put(0, 2), put(1, 2), put(3, 2), put(1, 2), put(12, 4); // one map, at 12
+	const uint32_t words[] { 4, 32, 0, 4, 0, 0, 0, 'B', 0xFFFF, 0, 'A', 0xFFFF, static_cast<uint32_t>(1 - 'A') & 0xFFFFU, 1, 0, 0 };
+	for (const uint32_t word : words) put(word, 2);
+
+	const ui::FontMetrics font(file);
+	CHECK(font.Loaded());
+	CHECK(font.Width("AB") > 0.799F && font.Width("AB") < 0.801F);
+	CHECK(font.Width("\xE6\x80\xAA") == 1.0F && font.Width("?") == 0.6F); // not in the font
+	CHECK(!ui::FontMetrics(std::vector<uint8_t>(40, 7)).Loaded());
+}
+
+// design/table: the columns of the two panels keep their places, the sort order, and the header of a table.
+static void Tables(D2RL::WidgetService service) {
+	namespace table = d2rl_ui::table;
+	using table::Align;
+	using table::Sort;
+	const auto nothing = [](const ui::Box&) { return std::vector<std::string> {}; };
+
+	// TZ Tweaks, 822 wide: rows of 778, the name at 85, the icon 95 left of the level.
+	const std::vector<table::Column> zones {
+		{ .key = "check", .width = 61, .header = nothing },
+		{ .key = "name", .title = "All of Act V", .least = 100 },
+		{ .key = "icon", .width = 71 },
+		{ .key = "level", .title = "Expected level", .width = 200, .align = Align::Right },
+	};
+	const auto cells = table::Cells(778, zones, 0, 24);
+	CHECK(cells[0].x == 0 && cells[1].x == 85 && cells[2].x == 483 && cells[3].x == 578 && cells[3].width == 200);
+	const auto heads = table::Heads(zones, cells, { 0, 280, 0, 270 });
+	CHECK(heads[0].title.width == 0);
+	CHECK(heads[3].title.x == 483 && heads[3].title.width == 295);              // over the empty icon column
+	CHECK(heads[1].title.x == 85 && heads[1].title.width == cells[1].width);    // which the name then cannot have
+
+	// Sortable: the arrows after a left word, and at the end of a right aligned column.
+	const std::vector<table::Column> monsters {
+		{ .key = "name", .title = "Monster", .least = 300, .sortable = true },
+		{ .key = "kills", .title = "Kills", .width = 300, .align = Align::Right, .sortable = true, .firstDescending = true },
+	};
+	const auto two   = table::Cells(1000, monsters, 10, 24);
+	const auto sorts = table::Heads(monsters, two, { 140, 100 }, { 31, 8 });
+	CHECK(sorts[0].arrows == 10 + 7 * 20 + 8 && sorts[0].button.width == 7 * 20 + 39 && !sorts[0].cut);
+	CHECK(sorts[1].arrows == 990 - 31 && sorts[1].button.x == 990 - 39 - 100 && sorts[1].title.width == 300 - 39);
+	const auto longer = table::Heads(monsters, two, { 5000, 100 });
+	CHECK(longer[0].cut && longer[0].arrows + 31 == two[0].x + two[0].width);
+	CHECK(d2rl_ui::flex::TextWidth("ab\xE6\x80\xAA", 10, 30) == 50);
+
+	std::optional<Sort> sort;
+	sort = table::ByTitle(sort, monsters[1]);
+	CHECK(sort == (Sort { "kills", true }));
+	sort = table::ByTitle(sort, monsters[1]);
+	CHECK(sort == (Sort { "kills", false }));
+	CHECK(!table::ByTitle(sort, monsters[1]));
+	CHECK(table::ByTitle(sort, monsters[0]) == (Sort { "name", false }));
+	CHECK(!table::ByArrow(sort, monsters[1], false) && table::ByArrow(sort, monsters[1], true) == (Sort { "kills", true }));
+
+	// The widget: clicks on the header, the arrows, and nothing while a dropdown is over it.
+	PluginContext context {};
+	const ui::Ui  gui { &context, &service, "plugin" };
+	ui::Table     list { "T", { 0, 0, 1044, 600 }, monsters };
+	const auto    json = list.Json([](int, const std::vector<ui::Box>&) { return std::vector<std::string> {}; });
+	CHECK(json.find(R"("name":"TTitle0")") != std::string::npos && json.find(R"("name":"TSort0Up")") != std::string::npos);
+	CHECK(json.find(R"("fontFace":"Formal")") != std::string::npos);
+	list.Bind(gui, 1);
+	(void)Taken();
+	std::optional<Sort> shown;
+	CHECK(list.OnSort("TSort1", shown) && shown == (Sort { "kills", true }));
+	CHECK(list.OnSort("TSort1Down", shown) && !shown);
+	CHECK(list.OnSort("TSort0Up", shown) && shown == (Sort { "name", false }));
+	CHECK(!list.OnSort("Close", shown));
+	list.SetSort(gui, shown);
+	const auto got = Taken();
+	CHECK(std::find(got.begin(), got.end(), "frame TSort0Up 3") != got.end() && std::find(got.begin(), got.end(), "frame TSort1Down 2") != got.end());
+	list.Rows().SetCovered(true);
+	CHECK(!list.OnSort("TSort1", shown) && shown == (Sort { "name", false }));
+}
+
 int main() {
 	auto          service = Fake();
 	PluginContext context {};
@@ -849,6 +941,8 @@ int main() {
 	ListMath();
 	Columns();
 	Lists(service);
+	Tables(service);
+	Fonts();
 
 	// The popup calls the game by address, so an unknown D2RLoader version must never reach that call.
 	ui::ConfirmPopup popup(nullptr);

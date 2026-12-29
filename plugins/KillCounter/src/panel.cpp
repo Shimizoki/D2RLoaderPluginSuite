@@ -189,14 +189,16 @@ struct ZoneList {
 
 struct MonsterView {
 	Chrome                   chrome { "shimizoki-kill-counter/Monsters", 0, 3 };
-	ui::List                 list { "List", { Left, MonsterRowY, Width, MonsterRows * MonsterRow }, { .rowHeight = MonsterRow, .gap = 0, .wheelRows = 3 } };
+	ui::Table                table { "List", { Left, ColumnY, Width, MonsterRowY - ColumnY + MonsterRows * MonsterRow }, {
+	    { .key = "name", .title = "ColumnMonster", .least = 300, .sortable = true },
+	    { .key = "kills", .title = "ColumnKills", .width = 300, .align = ui::table::Align::Right, .sortable = true, .firstDescending = true },
+	}, { .headerGap = MonsterRowY - ColumnY - ui::theme::TableHeader, .cellPadding = 0, .rows = { .rowHeight = MonsterRow, .gap = 0, .wheelRows = 3 } } };
+	ui::List&                list = table.Rows();
 	std::vector<kc::Row>     rows; // all of them; the list shows some
 	ui::Label                noRows { "NoRows" };
 	ui::Dropdown             type { "Type", Left, FilterY, { Text.Ref("AllTypes"), Text.Ref("TypeNormal"), Text.Ref("SuperUnique"), Text.Ref("Boss") }, TypeWidth };
 	ui::Dropdown             act { "Act", Left + TypeWidth + Gap, FilterY, { Text.Ref("AllActs"), Text.Ref("Act1"), Text.Ref("Act2"), Text.Ref("Act3"), Text.Ref("Act4"), Text.Ref("Act5") }, ActWidth };
 	std::vector<ZoneList>    zones;
-	ui::SortArrows           sortName { "SortName", { Left + 180, ColumnY } };
-	ui::SortArrows           sortKills { "SortKills", { ListRight - ui::SortArrows::Width, ColumnY } };
 	ui::Label                totalAll { "TotalAll" }, total { "Total" }, deathsAll { "DeathsAll" }, deaths { "Deaths" };
 	ui::Label                totalName { "TotalName" }, deathsName { "DeathsName" };
 	std::vector<MonsterLine> lines;
@@ -285,13 +287,10 @@ auto MonsterLayout() -> std::string {
 	        .Raw("fontStyle", R"({"fontFace":"BlizzardGlobal","fontColor":"$FontColorWhite","pointSize":"$SmallFontSize"})")
 	        .Raw("hint", R"({"text":)" + ui::Quote(Text.Ref("SearchHint")) + R"(,"style":"$StyleModalDialogDescription"})")));
 
-	layout.Add(ui::TextBox("ColumnName", { Left, ColumnY, 180, ui::SortArrows::Height }, Text.Ref("ColumnMonster"), Heading));
-	layout.Add(ui::TextBox("ColumnKills", { ListRight - 400, ColumnY, 400 - ui::SortArrows::Width - 8, ui::SortArrows::Height }, Text.Ref("ColumnKills"), { "$FontColorGoldYellow", "$MediumFontSize", "right" }));
-	layout.Add(v.sortName.Json());
-	layout.Add(v.sortKills.Json());
 	layout.Add(ui::TextBox("NoRows", { Left, MonsterRowY, 900, MonsterRow }, ""));
-	layout.Add(v.list.Json([](int slot, const ui::Box& row) -> std::vector<std::string> {
-		return { ui::TextBox("Name" + std::to_string(slot), { 0, 0, 900, row.height }, ""), ui::TextBox("Kills" + std::to_string(slot), { row.width - 300, 0, 300, row.height }, "", Number) };
+	v.table.Localize(Text);
+	layout.Add(v.table.Json([](int slot, const std::vector<ui::Box>& cells) -> std::vector<std::string> {
+		return { ui::TextBox("Name" + std::to_string(slot), cells[0], ""), ui::TextBox("Kills" + std::to_string(slot), cells[1], "", Number) };
 	}));
 
 	// The dropdowns are last, so their boxes are above the rest.
@@ -320,6 +319,12 @@ void ShowZones() {
 
 auto DifficultyKey(int difficulty) -> const char* { return difficulty == 2 ? "DifficultyHell" : difficulty == 1 ? "DifficultyNightmare" : "DifficultyNormal"; }
 
+// The order of a view, as the header of the table takes it.
+auto ShownSort(const kc::View& view) -> std::optional<ui::table::Sort> {
+	if (view.sort == kc::SortBy::None) return std::nullopt;
+	return ui::table::Sort { view.sort == kc::SortBy::Name ? "name" : "kills", view.descending };
+}
+
 void RefreshMonsters() {
 	auto& v = *Monsters;
 	std::vector<kc::Row> rows;
@@ -344,12 +349,7 @@ void RefreshMonsters() {
 	v.totalName.Set(Gui, Text.Get("DifficultyKills", { difficultyName }));
 	v.deathsName.Set(Gui, Text.Get("DifficultyDeaths", { difficultyName }));
 
-	const auto arrows = [&](kc::SortBy by) {
-		using State = ui::SortArrows::State;
-		return v.view.sort != by ? State::Off : v.view.descending ? State::Down : State::Up;
-	};
-	v.sortName.Set(Gui, arrows(kc::SortBy::Name));
-	v.sortKills.Set(Gui, arrows(kc::SortBy::Kills));
+	v.table.SetSort(Gui, ShownSort(v.view));
 
 	v.rows = std::move(rows);
 	v.noRows.Set(Gui, v.rows.empty() ? Text.Get(noData ? "NoData" : "NoMatches") : "");
@@ -380,7 +380,7 @@ void BindMonsters(ui::WidgetHandle panel, bool kept) {
 		line.name.Set(Gui, row.name);
 		line.kills.Set(Gui, std::to_string(row.kills));
 	});
-	v.list.Bind(Gui, panel);
+	v.table.Bind(Gui, panel);
 	v.list.SetCovered(false);
 	if (!kept) v.list.ScrollToTop(Gui);
 	v.noRows.Bind(Gui, panel);
@@ -390,8 +390,6 @@ void BindMonsters(ui::WidgetHandle panel, bool kept) {
 		zone.place.Bind(Gui, panel);
 		zone.list.Bind(Gui, panel);
 	}
-	v.sortName.Bind(Gui, panel);
-	v.sortKills.Bind(Gui, panel);
 	for (auto* label : v.Labels()) label->Bind(Gui, panel);
 	for (auto& line : v.lines) {
 		line.name.Bind(Gui, panel);
@@ -445,12 +443,9 @@ auto MonsterCommand(std::string_view command) -> bool {
 		const int index   = current.list.Selected(Gui).value_or(0) - 1;
 		const std::scoped_lock guard(Lock);
 		v.view.zone = index >= 0 && index < static_cast<int>(current.zones.size()) ? kc::ZoneKey(Now.catalog, current.zones[static_cast<size_t>(index)]) : std::string {};
-	} else if (const bool byName = v.sortName.Clicked(command) != ui::SortArrows::State::Off; byName || v.sortKills.Clicked(command) != ui::SortArrows::State::Off) {
-		// The arrow that was clicked gives the order. A click on the order that is set removes it.
-		const auto by   = byName ? kc::SortBy::Name : kc::SortBy::Kills;
-		const bool down = (byName ? v.sortName : v.sortKills).Clicked(command) == ui::SortArrows::State::Down;
-		if (v.view.sort == by && v.view.descending == down) v.view.sort = kc::SortBy::None, v.view.descending = false;
-		else v.view.sort = by, v.view.descending = down;
+	} else if (auto sort = ShownSort(v.view); v.table.OnSort(command, sort)) {
+		v.view.sort       = !sort ? kc::SortBy::None : sort->column == "name" ? kc::SortBy::Name : kc::SortBy::Kills;
+		v.view.descending = sort && sort->descending;
 	} else {
 		return v.list.OnCommand(Gui, command);
 	}
@@ -937,6 +932,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	Excludes = std::make_unique<ExcludesView>();
 	Excludes->chrome.tabs.AddSprites(TabPictures); // all views have tabs of the same sizes
 	Monsters = std::make_unique<MonsterView>();
+	Monsters->table.Load(context, resources);
 
 	std::vector<ui::PanelView> views { {
 		.id      = "Monsters",
