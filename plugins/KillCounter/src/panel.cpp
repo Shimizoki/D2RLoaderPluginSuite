@@ -53,8 +53,8 @@ constexpr int RewardRow   = 130;
 constexpr int ActCount    = 5;
 
 constexpr int FilterY   = Frame.y + 415;
-constexpr int TypeWidth = 410; // fits "Todos los tipos"
-constexpr int ActWidth  = 390; // fits "Todos los actos"
+constexpr int TypeWidth = 340;
+constexpr int ActWidth  = 300;
 constexpr int Gap       = 16;
 constexpr int ZoneX     = Left + TypeWidth + ActWidth + 2 * Gap;
 constexpr int ZoneWidth = Right - ZoneX;

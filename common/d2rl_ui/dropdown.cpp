@@ -1,10 +1,11 @@
 #include "dropdown.hpp"
+#include "strings.hpp"
 
 #include <utility>
 
 namespace d2rl_ui {
 
-Dropdown::Dropdown(std::string name, int x, int y, std::vector<std::string> items, int width) : name_(std::move(name)), box_ { x, y, width, Height }, items_(std::move(items)) {}
+Dropdown::Dropdown(std::string name, int x, int y, std::vector<std::string> items, int width) : name_(std::move(name)), box_ { x, y, width, Height }, items_(std::move(items)), text_(name_ + "Text") {}
 
 void Dropdown::SetItems(std::vector<std::string> items) { items_ = std::move(items); }
 
@@ -15,7 +16,7 @@ void Dropdown::SetEnabled(const Ui& ui, bool enabled) const { (void)ui.widgets->
 auto Dropdown::Json() const -> std::string {
 	std::vector<std::string> states;
 	for (const auto& item : items_) states.push_back(Quote(item));
-	return Element("DropdownListWidget", name_,
+	const std::string dropdown = Element("DropdownListWidget", name_,
 	    Fields(box_)
 	        .Raw("background/rect", Fields::Json({ 0, 0, box_.width, Height }))
 	        .Raw("background/leftCapOffset", R"({"x":0,"y":0})")
@@ -24,27 +25,42 @@ auto Dropdown::Json() const -> std::string {
 	        .Int("disabledFrame", 2)
 	        .Int("hoveredFrame", 3)
 	        .Text("focusIndicatorFilename", "Controller/HoverImages/DropDown_Hover")
-	        // A text that is too long for the closed box ends in "...", and D2R shows all of it on hover. At a right
-	        // margin of 70, the cut text of "Todos los tipos de monstruo" still wrapped to a second line.
+	        // Its own text cannot be seen (textColor). It is still cut when too long, so that D2R shows all of it on hover.
 	        .Raw("textMargin", R"({"left":24,"right":65})")
 	        .Bool("text/truncateWithEllipsis", true)
 	        .Raw("text/style", R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"}})")
-	        .Text("textColor", "$FontColorLightGold")
+	        .Raw("textColor", "[0,0,0,0]")
 	        .Raw("states", "[" + Join(states) + "]")
 	        .Tooltip(tooltip_));
+	// Between the left edge and the arrow.
+	const std::string_view first = items_.empty() ? std::string_view() : std::string_view(items_.front());
+	return dropdown + "," + TextBox(TextName(), { box_.x + 24, box_.y, box_.width - 89, Height }, first, { "$FontColorLightGold", "$MediumFontSize", "center", true });
 }
 
-void Dropdown::Bind(const Ui& ui, WidgetHandle panel) { widget_ = ui.Connect(panel, name_, D2RL::Widgets::EventKind::DropdownChanged); }
+void Dropdown::Bind(const Ui& ui, WidgetHandle panel) {
+	widget_ = ui.Connect(panel, name_, D2RL::Widgets::EventKind::DropdownChanged);
+	text_.Bind(ui, panel);
+}
+
+void Dropdown::Show(const Ui& ui, int index) const {
+	if (index < 0 || index >= static_cast<int>(items_.size())) return;
+	const std::string& item = items_[static_cast<size_t>(index)];
+	text_.Set(ui, LoadedStrings != nullptr ? LoadedStrings->Shown(item) : item);
+}
 
 auto Dropdown::Selected(const Ui& ui) const -> std::optional<int> {
 	uint32_t index = 0;
 	if (ui.widgets->getDropdownSelection(ui.context, widget_, &index) != Ok) return std::nullopt;
+	Show(ui, static_cast<int>(index));
 	return static_cast<int>(index);
 }
 
 auto Dropdown::Select(const Ui& ui, int index) const -> bool {
 	if (index < 0) return false;
-	return Selected(ui) == index || ui.widgets->setDropdownSelection(ui.context, widget_, static_cast<uint32_t>(index)) == Ok;
+	if (Selected(ui) == index) return true;
+	if (ui.widgets->setDropdownSelection(ui.context, widget_, static_cast<uint32_t>(index)) != Ok) return false;
+	Show(ui, index);
+	return true;
 }
 
 void Dropdown::Update(const Ui& ui) {

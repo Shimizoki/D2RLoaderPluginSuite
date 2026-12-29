@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dropdown_scrollbar.hpp"
+#include "label.hpp"
 #include "layout.hpp"
 #include "mouse.hpp"
 #include "ui.hpp"
@@ -15,6 +16,9 @@ namespace d2rl_ui {
 //
 // D2R draws the open list itself. It is 600 units high and has no scale, so there is no scale here. More than 15 items
 // need its scrollbar, which D2R puts in the wrong place. DropdownScrollbar corrects that.
+//
+// The closed box of D2R wraps a long text onto a second line. So its own text is invisible, and a text box over it shows
+// the selection on one line, cut with "...". Selected and Select keep that text box up to date.
 class Dropdown {
 public:
 	static constexpr int Width      = 625;
@@ -27,7 +31,7 @@ public:
 	void SetItems(std::vector<std::string> items); // before Json()
 	void SetTooltip(std::string tooltip);          // before Json()
 	void SetEnabled(const Ui& ui, bool enabled) const;
-	auto Json() const -> std::string;
+	auto Json() const -> std::string; // two widgets: the dropdown and its text
 	void Bind(const Ui& ui, WidgetHandle panel);
 	auto Selected(const Ui& ui) const -> std::optional<int>;
 	auto Select(const Ui& ui, int index) const -> bool;
@@ -47,12 +51,16 @@ private:
 
 	static auto OpenList(const Ui& ui) -> WidgetHandle; // the shared list, or NoItem if it is not open
 
+	auto TextName() const -> std::string { return name_ + "Text"; }
+	void Show(const Ui& ui, int index) const; // the item in the text box
+
 	std::string              name_;
 	Box                      box_;
 	std::vector<std::string> items_;
 	std::string              tooltip_;
 	WidgetHandle             widget_ = NoItem;
 	DropdownScrollbar        scrollbar_;
+	mutable Label            text_;
 };
 
 }
