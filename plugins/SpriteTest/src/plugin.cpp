@@ -2,9 +2,11 @@
 // same place. The dropdown picks the size, "Frame" the kind of frame, "Title" the title band on or off, and "Slots"
 // which top corners hold a button. The second dropdown puts button slots along the top edge. "New damage" builds them
 // again from another seed. "Tabs" goes to a second view with built tabs (tabs_view.hpp), and "Panels" there to a third
-// with framed, tabbed panels (frames_view.hpp). "Rows" goes to a trial of setting rows (rows_view.hpp). Open it with U or the console command spritetest.
+// with framed, tabbed panels (frames_view.hpp). "Rows" goes to a trial of setting rows (rows_view.hpp), and "Scroll" there to the scroll
+// list and area (scroll_view.hpp). Open it with U or the console command spritetest.
 #include "frames_view.hpp"
 #include "rows_view.hpp"
+#include "scroll_view.hpp"
 #include "text_view.hpp"
 #include "tabs_view.hpp"
 
@@ -37,6 +39,8 @@ constexpr char FramesPath[] = "data/global/ui/layouts/shimizoki-sprite-test/Spri
 
 constexpr char RowsName[] = "shimizoki-sprite-test/SpriteTestRows";
 constexpr char RowsPath[] = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestRowshd.json";
+constexpr char ScrollName[] = "shimizoki-sprite-test/SpriteTestScroll";
+constexpr char ScrollPath[] = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestScrollhd.json";
 constexpr char TextName[] = "shimizoki-sprite-test/SpriteTestText";
 constexpr char TextPath[] = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestTexthd.json";
 
@@ -351,6 +355,16 @@ ui::PanelGroup Group {
 	    .refresh = [] {},
 	    .frame   = {},
 	    .closed  = {},
+	},
+	{
+	    .id      = "SpriteTestScroll",
+	    .name    = ScrollName,
+	    .path    = ScrollPath,
+	    .layout  = [] { return scroll_view::Layout(ScrollName); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { scroll_view::Bind(Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = [] { scroll_view::Frame(Gui); },
+	    .closed  = [] { scroll_view::Closed(Gui); },
 	} },
 	{
 	    .has     = [](bool) { return false; },
@@ -397,6 +411,14 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 	} else if (command == "TextBack") {
 		Group.Show(3);
 		Group.Update();
+	} else if (command == "ToScroll") {
+		Group.Show(5);
+		Group.Update();
+	} else if (command == "ScrollBack") {
+		Group.Show(3);
+		Group.Update();
+	} else if (Group.IsOpen(5) && scroll_view::OnCommand(Gui, command)) {
+		// a control of the sixth view
 	} else if (command == "RowsBack") {
 		Group.Show(0);
 		Group.Update();
@@ -467,6 +489,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	if (!tabs_view::Load(context, Resources, PluginId)) return fail("tab art.");
 	if (!frames_view::Load(context, Resources, PluginId)) return fail("border art.");
 	rows_view::Load(context, Resources, PluginId);
+	scroll_view::Load(context, Resources, input, widgets, PluginId);
 	if (!Group.Register(Gui, { .panels = Panels, .threads = Threads, .resources = Resources, .strings = nullptr, .inGame = InGame })) return fail("panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {

@@ -3,10 +3,13 @@
 #pragma once
 
 #include "layout.hpp"
+#include "list_model.hpp"
 #include "mouse.hpp"
+#include "placeable.hpp"
 #include "ui.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -14,7 +17,15 @@ namespace d2rl_ui {
 
 // Positions of a list, in entries, and of the handle on its track, in units.
 namespace scroll {
-inline constexpr int Width       = 26;
+// The bar of the Options menu: a stone groove with the arrows and the handle in it.
+inline constexpr int Width       = 36;   // of the groove
+inline constexpr int PartWidth   = 26;   // of the arrows and the handle
+inline constexpr int PartX       = 5;    // in the groove
+// The handle moves between these distances from the ends of the groove. The arrows are just outside of that, at the
+// very ends, as in the Options menu.
+inline constexpr int TopInset    = 29;
+inline constexpr int BottomInset = 35;
+inline constexpr int ArtHeight   = 1272; // of the groove picture, the highest bar there can be
 inline constexpr int ArrowHeight = 24;
 inline constexpr int ThumbHeight = 33;
 
@@ -27,6 +38,10 @@ inline auto FirstAt(float offset, int max, int travel) -> int {
 }
 }
 
+// The groove at any height up to scroll::ArtHeight: the two ends of its picture, each cut off at the middle.
+auto ScrollGroove(const std::string& name, const Box& box) -> std::string;
+
+// Not on the screen while the list fits.
 class ScrollBar {
 public:
 	ScrollBar(std::string name, int x, int y, int height);
@@ -41,21 +56,29 @@ public:
 	void Reset() { first_ = 0; }
 
 	// These return true if the position changed. OnCommand handles the clicks on the arrows.
+	// A held arrow scrolls again and again, from Drag().
 	auto Scroll(int entries) -> bool;
 	auto OnCommand(std::string_view command) -> bool;
 	auto Drag(const Ui& ui, const Mouse& mouse) -> bool; // in every UI update
 
 private:
-	auto TrackHeight() const -> int { return height_ - 2 * scroll::ArrowHeight; }
+	auto TrackHeight() const -> int { return height_ - scroll::TopInset - scroll::BottomInset; }
 	void MoveThumb(const Ui& ui);
+	auto HeldArrow(const Ui& ui, const Mouse& mouse) -> bool;
 
 	std::string  name_;
-	int          x_, y_, height_;
+	int          height_;
+	Placeable    box_; // the whole bar
 	int          first_    = 0;
 	int          max_      = 0;
 	bool         dragging_ = false;
 	WidgetHandle track_    = NoItem;
 	WidgetHandle thumb_    = NoItem;
+	WidgetHandle arrows_[2] { NoItem, NoItem }; // up, down
+
+	list_model::Repeat  repeat_;
+	int                 held_ = 0;     // -1 or 1 while an arrow is held
+	bool                used_ = false; // the click that ends a repeat must not scroll again
 };
 
 }

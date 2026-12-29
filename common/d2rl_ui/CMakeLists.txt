@@ -3,6 +3,7 @@ add_library(d2rl_ui STATIC
 	border_art.cpp
 	border_sprites.cpp
 	button.cpp
+	card_art.cpp
 	checkbox.cpp
 	confirm.cpp
 	dropdown.cpp
@@ -12,10 +13,13 @@ add_library(d2rl_ui STATIC
 	game_art.cpp
 	icon_button.cpp
 	label.cpp
+	list.cpp
 	mouse.cpp
 	panel_group.cpp
 	placeable.cpp
+	scroll_area.cpp
 	scroll_bar.cpp
+	scroll_input.cpp
 	settings_menu.cpp
 	slider.cpp
 	sort_arrows.cpp

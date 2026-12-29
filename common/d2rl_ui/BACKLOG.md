@@ -31,10 +31,10 @@ panel, and each of the two frames can have a border.
 |---|---|---|---|
 | Box or card with a border | KillCounter (content box, list card), DropTweaks (row background) | raw rectangles | open |
 | Labelled checkbox or setting row | DropTweaks, RepositionPOI, TZTweaks, KillCounter | control and text placed by hand | done: `form::Form` |
-| Pager | DropTweaks, RepositionPOI | arrow buttons and text | open |
+| Pager | DropTweaks, RepositionPOI | arrow buttons and text | done: `List` |
 | Search box | KillCounter | raw text input, polled each frame | open |
 | Multi-line text editor | KillCounter | label lines, SDK text session, `editor.hpp` | open |
-| Mouse wheel scrolling | KillCounter | own input listener, `ScrollBar` has no wheel | open |
+| Mouse wheel scrolling | KillCounter | own input listener, `ScrollBar` has no wheel | done: `List`, `ScrollInput` |
 | Sortable column header | KillCounter | text placed next to `SortArrows` | open |
 | Table with a header | TZTweaks (zones) | rows built by hand | open |
 | Window chrome (window, title, close, tabs, scrollbar) | KillCounter | own `Chrome` struct | open |
@@ -43,6 +43,22 @@ panel, and each of the two frames can have a border.
 | Section heading | DropTweaks | text box with a local style | open |
 | Status icon that is shown and hidden | TZTweaks (active zone) | image and `setWidgetVisible` | open |
 | Swappable image, movable container, changing text | SpriteTest | raw widget calls | open |
+
+## Panel content box
+
+A shared frame component: the panel, its padding and the box inside it, with default paddings for every plugin. Use it
+in `Tabs` pages, but do not tie it to them.
+
+- Today each plugin sets its content and list widths by hand, so paddings drift apart.
+- It can add the `WheelSurface` itself. A panel without a list (ExperienceTweaks, TZTweaks settings, KillCounter
+  settings) still lets the wheel through to the game: cover those too.
+
+## Scroll list
+
+`List` and `ScrollArea` are built and work with the mouse in the SpriteTest Scroll view (controller not tested); `List` is used by TZTweaks, DropTweaks, KillCounter and
+RepositionPOI, mouse seen working in game. Not tried in game: a reward claim from the list, controller input. See
+[design/scroll-list](design/scroll-list/3-implementation.md). Covers the mouse wheel, the pager and the base of the
+table above.
 
 ## Tabs, left to do
 

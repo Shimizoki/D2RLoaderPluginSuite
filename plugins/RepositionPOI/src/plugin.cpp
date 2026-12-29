@@ -80,7 +80,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	if (!mover::Register(context)) return Fail(context, "game callbacks.");
 	if (!arrival::Register(context, mutations)) context->LogWarn("Reposition POI cannot move the portals and the player spawn in this version of the game.");
 	if (!Text.Load(context, resources, strings)) return Fail(context, "strings.");
-	if (!poi_panel::Register(resources, strings)) return Fail(context, "panel.");
+	if (!poi_panel::Register(resources, strings, input)) return Fail(context, "panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {
 		.structSize = D2RL::SharedEvents::UiMessageListenerSize,

@@ -35,15 +35,19 @@ constexpr int     InnerWidth  = 815;
 constexpr int     TownY       = Frame.y + 282;
 constexpr int     BlocksY     = Frame.y + 362;
 constexpr int     BlockHeight = 338;
-constexpr int     PageRows    = 3;
-constexpr int     ArrowWidth  = 72;
-constexpr int     ArrowOut    = 50; // the page arrows stand this far outside the content, to leave room for the town name
+constexpr int     PageRows    = 3; // blocks on the screen
+constexpr int     ListWidth   = InnerWidth; // the rows and their scrollbar
+constexpr int     BlockWidth  = ListWidth - ui::List::Gutter - ui::scroll::Width;
+constexpr int     ValueRoom   = 74; // for the number left of a slider
+// Stacked sliders are higher than a block, and the blocks then cover each other.
+static_assert(ui::flex::Resolve(BlockWidth, ValueRoom + ui::Scaled(ui::slider::Width, ui::theme::SliderScale), ValueRoom + ui::Scaled(ui::slider::Width, ui::theme::SliderMinScale)).variant == ui::flex::Variant::Inline);
 
-// The index of the thing that a block shows now.
+// The index of the thing that a block shows now. The blocks are the slots of a list of everything in the act.
 auto ShownIn(int blockRow) -> std::optional<size_t>;
 
 int ShownAct = 1;
-int Page     = 0;
+ui::List        Things { "Things", { Inner, BlocksY, ListWidth, PageRows * BlockHeight }, { .rowHeight = BlockHeight, .gap = 0 } };
+ui::ScrollInput Scrolling;
 bool Unsaved = false; // the mouse still drags a slider
 
 auto SettingsOf(int blockRow) -> poi::Settings {
@@ -79,17 +83,17 @@ auto Axis(int row, const char* id, int poi::Settings::* member, const char* tool
 	        } })
 	    .Tooltip(tooltip)
 	    .Limits(std::move(range))
-	    .ValueWidth(100);
+	    .ValueWidth(ValueRoom);
 }
 
 auto StatusOf(int row) -> std::string;
 
-// The settings of one thing. The panel has one block for each row, which shows the thing of the current page. Positions of the controls are inside of the block, so Placeable can hide all of them.
+// The settings of one thing. There is one block for each slot of the list. Positions of the controls are inside of the block.
 struct Block {
 	explicit Block(int blockRow)
-	    : row(blockRow), number(std::to_string(blockRow)), place("Block" + number, { Inner, BlocksY + blockRow * BlockHeight, InnerWidth, BlockHeight }), name("Name" + number),
+	    : row(blockRow), number(std::to_string(blockRow)), name("Name" + number),
 	      here("Here" + number, app::Text.Ref("Here"), { HereX, 0, HereScale }, ui::SmallButton),
-	      rows("Poi" + number, { 0, HeadHeight, InnerWidth, BlockHeight - HeadHeight }, {
+	      rows("Poi" + number, { 0, HeadHeight, BlockWidth, BlockHeight - HeadHeight }, {
 	          form::Group(2, {
 	              form::Toggle("Custom", "Enable", Flag(blockRow, &poi::Settings::custom)),
 	              form::Toggle("Wander", "Wander", Flag(blockRow, &poi::Settings::wander)).Visible([blockRow] {
@@ -106,19 +110,18 @@ struct Block {
 
 	static constexpr int   HeadHeight = 58;
 	static constexpr float HereScale  = 0.6F;
-	static constexpr int   HereX      = InnerWidth - 220; // SmallButton width at HereScale
+	static constexpr int   HereX      = BlockWidth - 220; // SmallButton width at HereScale
 
-	auto Json() const -> std::string {
-		return place.Json({
+	auto Json() const -> std::vector<std::string> {
+		return {
 		    ui::TextBox("Name" + number, { 0, 0, HereX - 16, 56 }, "", { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
 		    here.Json(),
 		    rows.Json(),
-		});
+		};
 	}
 
 	int           row;
 	std::string   number;
-	ui::Placeable place;
 	ui::Label     name;
 	ui::Button    here;
 	form::Form    rows;
@@ -132,40 +135,32 @@ auto MakeBlocks() -> std::vector<Block> {
 
 ui::CloseButton    Close { "Close", { Frame.x + Frame.width - 87, Frame.y + 9 } };
 ui::ActTabs        Tabs { { Frame.x + 148, Frame.y + 201 } };
-// The arrows next to the name of the town. A town with more than PageRows things has more than one page.
-ui::SquareButton   Previous { "PreviousPage", { 0, 0, 0.8F }, ui::BackIcon };
-ui::SquareButton   Next { "NextPage", { 0, 0, 0.8F }, { R"(PauseMenu\RightArrow)", ui::BackIcon.at } };
-ui::Placeable      PreviousPlace { "PreviousPlace", { Inner - ArrowOut, TownY, ArrowWidth, 71 } };
-ui::Placeable      NextPlace { "NextPlace", { Inner + InnerWidth - ArrowWidth + ArrowOut, TownY, ArrowWidth, 71 } };
 ui::Label          Town { "Town" };
 std::vector<Block> Blocks = MakeBlocks();
 ui::Mouse          Mouse;
 
 auto ShownIn(int blockRow) -> std::optional<size_t> {
-	int skip = Page * PageRows + blockRow;
+	const auto item = Things.ItemOf(blockRow);
+	if (!item) return std::nullopt;
+	int skip = *item;
 	for (size_t i = 0; i < poi::Pois.size(); ++i) {
 		if (poi::Pois[i].act == ShownAct && skip-- == 0) return i;
 	}
 	return std::nullopt;
 }
 
-auto LastPage() -> int {
-	return static_cast<int>(std::ranges::count(poi::Pois, ShownAct, &poi::Poi::act) - 1) / PageRows;
-}
+auto InAct() -> int { return static_cast<int>(std::ranges::count(poi::Pois, ShownAct, &poi::Poi::act)); }
 
 auto BuildLayout() -> std::string {
 	ui::PanelLayout layout(Name, "Close", Frame);
+	layout.Add(ui::WheelSurface(Frame));
 	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
 	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
 	layout.Add(Tabs.Json());
-	layout.Add(ui::TextBox("Town", { Inner + ArrowWidth - ArrowOut, TownY, InnerWidth - 2 * (ArrowWidth - ArrowOut), 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center", true }));
-	layout.Add(PreviousPlace.Json({ Previous.Json() }));
-	layout.Add(NextPlace.Json({ Next.Json() }));
-	for (auto& block : Blocks) {
-		block.rows.Localize(app::Text);
-		layout.Add(block.Json());
-	}
+	layout.Add(ui::TextBox("Town", { Inner, TownY, InnerWidth, 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center", true }));
+	for (auto& block : Blocks) block.rows.Localize(app::Text);
+	layout.Add(Things.Json([](int slot, const ui::Box&) { return Blocks[static_cast<size_t>(slot)].Json(); }));
 	return layout.Json();
 }
 
@@ -186,39 +181,33 @@ auto StatusOf(int row) -> std::string {
 	return StatusText(mover::Read().status[*shown], Shown(poi::NameKey(poi::Pois[*shown]), poi::Pois[*shown].name));
 }
 
+void FillBlock(int slot) {
+	auto&      block = Blocks[static_cast<size_t>(slot)];
+	const auto shown = ShownIn(slot);
+	if (!shown) return;
+	block.name.Set(Gui, Shown(poi::NameKey(poi::Pois[*shown]), poi::Pois[*shown].name));
+	block.here.SetEnabled(Gui, mover::Read().player[static_cast<size_t>(ShownAct - 1)].has_value());
+	block.rows.Refresh(Gui);
+}
+
 void Refresh() {
-	const auto  now  = mover::Read();
 	const auto& town = TownNow();
 	Tabs.Set(Gui, ShownAct);
-	const int last = LastPage();
-	Town.Set(Gui, app::Text.Game(town.nameKey, town.name) + (last > 0 ? " " + std::to_string(Page + 1) + "/" + std::to_string(last + 1) : std::string {}));
-	PreviousPlace.Show(Gui, Page > 0);
-	NextPlace.Show(Gui, Page < last);
-	for (auto& block : Blocks) {
-		const auto shown = ShownIn(block.row);
-		block.place.Show(Gui, shown.has_value());
-		if (!shown) continue;
-		const auto name = Shown(poi::NameKey(poi::Pois[*shown]), poi::Pois[*shown].name);
-		block.name.Set(Gui, name);
-		block.here.SetEnabled(Gui, now.player[static_cast<size_t>(ShownAct - 1)].has_value());
-		block.rows.Refresh(Gui);
-	}
+	Town.Set(Gui, app::Text.Game(town.nameKey, town.name));
+	Things.SetCount(Gui, InAct()); // fills the blocks
 }
 
 void Bind(ui::WidgetHandle panel) {
 	Close.Bind(Gui, panel);
 	Tabs.Bind(Gui, panel);
-	Previous.Bind(Gui, panel);
-	Next.Bind(Gui, panel);
-	PreviousPlace.Bind(Gui, panel);
-	NextPlace.Bind(Gui, panel);
 	Town.Bind(Gui, panel);
 	for (auto& block : Blocks) {
-		block.place.Bind(Gui, panel);
 		block.name.Bind(Gui, panel);
 		block.here.Bind(Gui, panel);
 		block.rows.Bind(Gui, panel);
 	}
+	Things.SetFill([](int slot, int) { FillBlock(slot); });
+	Things.Bind(Gui, panel);
 	Mouse.Reset();
 	Refresh();
 }
@@ -229,6 +218,8 @@ void SaveChanges() {
 
 void OnFrame() {
 	Mouse.Update();
+	Scrolling.Frame();
+	if (Things.Frame(Gui, Mouse)) Mouse.Reset(); // a press that moved the list must not go on to a slider
 	for (auto& block : Blocks) {
 		if (ShownIn(block.row)) (void)block.rows.Frame(Gui, Mouse);
 	}
@@ -256,12 +247,11 @@ auto OnSetting(std::string_view command) -> bool {
 	return false;
 }
 
-// Returns false if the command is not from a tab or an arrow.
+// Returns false if the command is not from a tab or an arrow of the list.
 auto OnPage(std::string_view command) -> bool {
-	if (command == "PreviousPage") Page = std::max(Page - 1, 0);
-	else if (command == "NextPage") Page = std::min(Page + 1, LastPage());
-	else if (Tabs.OnCommand(Gui, command, ShownAct)) Page = 0;
-	else return false;
+	if (Things.OnCommand(Gui, command)) return true;
+	if (!Tabs.OnCommand(Gui, command, ShownAct)) return false;
+	Things.ScrollToTop(Gui);
 	return true;
 }
 
@@ -275,7 +265,11 @@ ui::PanelGroup Group {
 	        .bind    = [](ui::WidgetHandle panel, bool) { Bind(panel); },
 	        .refresh = Refresh,
 	        .frame   = OnFrame,
-	        .closed  = SaveChanges,
+	        .closed  =
+	            [] {
+		            Things.Closed();
+		            SaveChanges();
+	            },
 	    },
 	},
 	{
@@ -290,8 +284,10 @@ ui::PanelGroup Group {
 
 }
 
-auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings) -> bool {
+auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
 	Tabs.Load(Gui.context, resources, app::PluginId);
+	Scrolling.Add(Things);
+	if (!Scrolling.Listen(Gui.context, input, Gui.widgets)) Gui.context->LogInfo("This D2RLoader cannot scroll the panel with the mouse wheel.");
 	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame });
 }
 

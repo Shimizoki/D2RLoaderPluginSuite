@@ -25,24 +25,29 @@ constexpr int     InnerEnd  = Frame.x + 990;
 constexpr int     HeaderY   = Frame.y + 231;
 constexpr int     RowsY     = Frame.y + 311;
 constexpr int     RowHeight = 78;
-constexpr int     RowCount  = 10; // no act of the stock game has more zones. In a mod, the rest is only in the main panel
+constexpr int     RowCount  = 10; // on the screen. No act of the stock game has more zones, but a mod can
+constexpr int     ListWidth = InnerEnd - Inner; // the rows and their scrollbar
+constexpr int     RowWidth  = ListWidth - ui::List::Gutter - ui::scroll::Width;
+constexpr ui::Box ListBox { Inner, RowsY, ListWidth, RowCount * RowHeight - 6 };
 
+// What a row of the list shows. The rows are a window on the zones of the act.
 struct Row {
-	explicit Row(int index)
-	    : y(RowsY + index * RowHeight), number(std::to_string(index)), place("RowPlace" + number, { Inner, y, ui::Checkbox::Size, ui::Checkbox::Size }), box("Row" + number, 0, 0), name("Name" + number), level("Level" + number) {}
+	explicit Row(int index) : number(std::to_string(index)), box("Row" + number, 0, 0), name("Name" + number), level("Level" + number) {}
 
-	int              y;
 	std::string      number;
-	ui::Placeable    place;
 	ui::Checkbox     box;
 	ui::Label        name;
 	ui::Label        level;
 	ui::WidgetHandle icon = ui::NoItem; // marks the active terror zone
 };
 
+ui::List        Zones { "Zones", ListBox, { .rowHeight = RowHeight - 6, .gap = 6 } };
+ui::ScrollInput Scrolling;
+ui::Mouse       Mouse;
+
 auto MakeRows() -> std::vector<Row> {
 	std::vector<Row> rows;
-	for (int i = 0; i < RowCount; ++i) rows.emplace_back(i);
+	for (int i = 0; i < Zones.Slots(); ++i) rows.emplace_back(i);
 	return rows;
 }
 
@@ -83,27 +88,52 @@ auto ReadCharacter(const D2RL::PluginContext* context) -> Character {
 	return result;
 }
 
-// The zone in a row of the shown act, or -1.
-auto RowZone(int row) -> int {
+// A zone of the shown act, or -1.
+auto ActZone(int item) -> int {
 	const auto zones = tz::ZonesInAct(ShownAct);
-	if (row < 0 || row >= static_cast<int>(zones.size())) return -1;
-	return *std::next(zones.begin(), row);
+	if (item < 0 || item >= static_cast<int>(zones.size())) return -1;
+	return *std::next(zones.begin(), item);
+}
+
+// The zone that a slot of the list shows, or -1.
+auto RowZone(int slot) -> int {
+	const auto item = Zones.ItemOf(slot);
+	return item ? ActZone(*item) : -1;
+}
+
+void FillRow(const D2RL::PluginContext* context, int slot, int item) {
+	const int zone = ActZone(item);
+	if (zone < 0) return;
+	const auto now       = rotation::Read();
+	const auto character = ReadCharacter(context);
+	Row&       row       = Rows[static_cast<size_t>(slot)];
+	(void)Gui.widgets->setWidgetVisible(context, row.icon, zone == now.active);
+	row.name.Set(Gui, rotation::ZoneName(zone));
+	row.box.Set(Gui, !now.settings.disabled.contains(zone));
+	const int   cap   = zone == now.wanted ? now.cap : 0;
+	const auto  range = tz::ExpectedLevel(zone, character.difficulty, character.level, cap, character.warlock);
+	std::string level = range.low == 0 ? "-" : std::to_string(range.low);
+	if (range.high != range.low) level += " - " + std::to_string(range.high);
+	row.level.Set(Gui, level);
 }
 
 }
 
-void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources) {
+void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const D2RL::InputService* input) {
+	Scrolling.Add(Zones);
+	if (!Scrolling.Listen(context, input, Gui.widgets)) context->LogInfo("This D2RLoader cannot scroll the zone list with the mouse wheel.");
 	(void)Window.Load(context, resources, app::PluginId);
 	Pane.Load(context, resources, app::PluginId);
 	Tabs.Load(context, resources, app::PluginId);
 }
 
 auto BuildLayout() -> std::string {
-	constexpr int NameX  = Inner + 85;
-	constexpr int LevelX = InnerEnd - 200;
+	constexpr int NameX  = 85; // from the left of a row
+	constexpr int LevelX = RowWidth - 200;
 	constexpr int IconX  = LevelX - 95;
 
 	ui::PanelLayout layout(Name, "Back", Frame);
+	layout.Add(ui::WheelSurface(Frame));
 	layout.Add(Window.Json());
 	layout.Add(Pane.Json());
 	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 30, 972, 71 }, app::Text.Ref("ListTitle"), ui::TitleStyle));
@@ -113,14 +143,15 @@ auto BuildLayout() -> std::string {
 	layout.Add(Tabs.Json());
 
 	layout.Add(AllAct.Json());
-	layout.Add(ui::TextBox("AllText", { NameX, HeaderY, 380, 66 }, "", { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }));
-	layout.Add(ui::TextBox("LevelHeading", { InnerEnd - 340, HeaderY, 340, 66 }, app::Text.Ref("ExpectedLevel"), { "$FontColorGoldYellow", "$MediumFontSize", "right" }));
-	for (const auto& row : Rows) {
-		layout.Add(row.place.Json({ row.box.Json() }));
-		layout.Add(ui::TextBox("Name" + row.number, { NameX, row.y, 430, 66 }, ""));
-		layout.Add(ui::Image("Icon" + row.number, { IconX, row.y - 2 }, R"(PANEL\Waypoints\terror_zone_icon)", 1, false));
-		layout.Add(ui::TextBox("Level" + row.number, { LevelX, row.y, 200, 66 }, "", { "$FontColorLightGold", "$MediumFontSize", "right" }));
-	}
+	layout.Add(ui::TextBox("AllText", { Inner + NameX, HeaderY, 380, 66 }, "", { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }));
+	layout.Add(ui::TextBox("LevelHeading", { Inner + RowWidth - 340, HeaderY, 340, 66 }, app::Text.Ref("ExpectedLevel"), { "$FontColorGoldYellow", "$MediumFontSize", "right" }));
+	layout.Add(Zones.Json([](int slot, const ui::Box& box) -> std::vector<std::string> {
+		const Row& row = Rows[static_cast<size_t>(slot)];
+		return { row.box.Json(),
+			ui::TextBox("Name" + row.number, { NameX, 0, IconX - NameX, box.height }, "", { "$FontColorWhite", "$MediumFontSize", "left", true }),
+			ui::Image("Icon" + row.number, { IconX, -2 }, R"(PANEL\Waypoints\terror_zone_icon)", 1, false),
+			ui::TextBox("Level" + row.number, { LevelX, 0, 200, box.height }, "", { "$FontColorLightGold", "$MediumFontSize", "right" }) };
+	}));
 
 	constexpr ui::TextStyle Small { "$FontColorWhite", "$SmallFontSize", "center" };
 	layout.Add(ui::TextBox("ListStatus", { Frame.x + 111, Frame.y + 1'101, Frame.width - 222, 44 }, "", Small));
@@ -138,52 +169,47 @@ void Bind(const D2RL::PluginContext* context, ui::WidgetHandle panel) {
 	AllowAll.Bind(Gui, panel);
 	for (auto* label : { &AllText, &Status, &Count }) label->Bind(Gui, panel);
 	for (auto& row : Rows) {
-		row.place.Bind(Gui, panel);
 		row.box.Bind(Gui, panel);
 		row.name.Bind(Gui, panel);
 		row.level.Bind(Gui, panel);
 		row.icon = Gui.Find(panel, "Icon" + row.number);
 	}
 	Tabs.Bind(Gui, panel);
+	Zones.SetFill([context](int slot, int item) { FillRow(context, slot, item); });
+	Zones.Bind(Gui, panel);
+	Zones.ScrollToTop(Gui);
+	Mouse.Reset();
 
 	// Start with the act of the active zone.
 	if (const int active = rotation::Read().active; active >= 0) ShownAct = tz::Zones()[static_cast<size_t>(active)].act;
 	Refresh(context);
 }
 
-void Refresh(const D2RL::PluginContext* context) {
+void Refresh(const D2RL::PluginContext*) {
 	const auto now = rotation::Read();
 	Status.Set(Gui, now.listStatus.empty() ? app::Text.Get("OffReplaced") : now.listStatus);
 	Count.Set(Gui, app::Text.Get("ZonesOn", { std::to_string(tz::Zones().size() - now.settings.disabled.size()), std::to_string(tz::Zones().size()) }));
 
 	Tabs.Set(Gui, ShownAct);
 
-	const auto character = ReadCharacter(context);
-	bool       whole     = true;
-	for (int i = 0; i < RowCount; ++i) {
-		auto&      row  = Rows[static_cast<size_t>(i)];
-		const int  zone = RowZone(i);
-		const bool on   = !now.settings.disabled.contains(zone);
-		row.place.Show(Gui, zone >= 0);
-		(void)Gui.widgets->setWidgetVisible(context, row.icon, zone >= 0 && zone == now.active);
-		row.name.Set(Gui, zone >= 0 ? rotation::ZoneName(zone) : "");
-		std::string level;
-		if (zone >= 0) {
-			row.box.Set(Gui, on);
-			whole = whole && on;
-			const int  cap   = zone == now.wanted ? now.cap : 0;
-			const auto range = tz::ExpectedLevel(zone, character.difficulty, character.level, cap, character.warlock);
-			level            = range.low == 0 ? "-" : std::to_string(range.low);
-			if (range.high != range.low) level += " - " + std::to_string(range.high);
-		}
-		row.level.Set(Gui, level);
-	}
+	bool whole = true; // every zone of the act is on, also the ones that are scrolled away
+	for (const int zone : tz::ZonesInAct(ShownAct)) whole = whole && !now.settings.disabled.contains(zone);
+	Zones.SetCount(Gui, static_cast<int>(tz::ZonesInAct(ShownAct).size()));
 	AllAct.Set(Gui, whole);
 	constexpr const char* ActNumbers[] { "", "I", "II", "III", "IV", "V" };
 	AllText.Set(Gui, app::Text.Get("AllOfAct", { ActNumbers[ShownAct] }));
 }
 
+void OnFrame() {
+	Mouse.Update();
+	Scrolling.Frame();
+	(void)Zones.Frame(Gui, Mouse);
+}
+
+void OnClosed() { Zones.Closed(); }
+
 auto OnCommand(const D2RL::PluginContext* context, std::string_view command) -> bool {
+	if (Zones.OnCommand(Gui, command)) return true;
 	tz::ZoneSet zones;
 	bool        flip = true;
 	if (command == "AllowAll") {
@@ -192,6 +218,7 @@ auto OnCommand(const D2RL::PluginContext* context, std::string_view command) -> 
 	} else if (command == "AllAct") {
 		zones = tz::ZonesInAct(ShownAct);
 	} else if (Tabs.OnCommand(Gui, command, ShownAct)) {
+		Zones.ScrollToTop(Gui);
 		return true;
 	} else if (command.starts_with("Row")) {
 		const int zone = RowZone(std::atoi(command.data() + 3));

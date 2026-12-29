@@ -92,7 +92,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	if (!Check.Watch(context, { lifecycle, Threads, resources }, IsInGame, OnChecked)) return Fail(context, "table listener.");
 
 	if (!Text.Load(context, resources, strings)) return Fail(context, "strings.");
-	if (!panels::Register(resources, strings)) return Fail(context, "panels.");
+	if (!panels::Register(resources, strings, input)) return Fail(context, "panels.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {
 		.structSize = D2RL::SharedEvents::UiMessageListenerSize,

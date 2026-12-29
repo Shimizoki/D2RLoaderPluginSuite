@@ -127,31 +127,34 @@ form::Form Odds { "Odds", { 0, 0, InnerWidth, StatusY }, {
 }, { 70, 60, 16 } };
 ui::Button ResetOdds { "ResetOdds", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
 
-// Page 3: the declutter list. It can have any length. The rows are a window on it that starts at line First.
-constexpr int RowCount  = 9;
+// Page 3: the declutter list. It can have any length. The rows are a window on it.
+constexpr int RowCount  = 10; // on the screen
 constexpr int RowsY     = 120;
 constexpr int RowHeight = 76;
+constexpr int RowWidth  = InnerWidth - ui::List::Gutter - ui::scroll::Width;
 
+ui::List        Clutter { "Clutter", { 0, RowsY, InnerWidth, RowCount * RowHeight - 6 }, { .rowHeight = RowHeight - 6, .gap = 6 } };
+ui::ScrollInput Scrolling;
+
+// What a row of the list shows. Its positions are relative to the row.
 struct Row {
 	explicit Row(int index)
-	    : number(std::to_string(index)), place("Row" + number, { 0, RowsY + index * RowHeight, InnerWidth, RowHeight - 6 }), name("RowName" + number),
-	      keep("RowKeep" + number, { InnerWidth - 345, 20, 0.45F }, { 0, clutter::Normal }, [](int value) { return std::to_string(value) + "%"; }) {}
+	    : number(std::to_string(index)), name("RowName" + number),
+	      keep("RowKeep" + number, { RowWidth - 345, 20, 0.45F }, { 0, clutter::Normal }, [](int value) { return std::to_string(value) + "%"; }, {}, 100) {}
 
-	auto Json() const -> std::string {
-		return place.Json({
-		                      ui::Element("RectangleWidget", "RowBack" + number, ui::Fields(ui::Box { 0, 0, InnerWidth, RowHeight - 6 }).Raw("color", "[0.13,0.13,0.15,0.85]")),
-		                      ui::TextBox("RowName" + number, { 16, 0, 345, RowHeight - 6 }, "", { "$FontColorLightGold", "$SmallFontSize", "left", true }),
-		                      keep.Json(),
-		                      ui::Element("ButtonWidget", "Remove" + number,
-		                          ui::Fields(ui::Position { InnerWidth - 58, 12, 0.55F }).Text("filename", R"(PANEL\closebtn_4x)").Int("hoveredFrame", 3).Text("tooltipString", app::Text.Ref("RemoveTooltip")).Text("sound", "cursor_menu_select_hd")),
-		                  },
-		    false);
+	auto Json() const -> std::vector<std::string> {
+		return {
+			ui::Element("RectangleWidget", "RowBack" + number, ui::Fields(ui::Box { 0, 0, RowWidth, RowHeight - 6 }).Raw("color", "[0.13,0.13,0.15,0.85]")),
+			ui::TextBox("RowName" + number, { 16, 0, 290, RowHeight - 6 }, "", { "$FontColorLightGold", "$SmallFontSize", "left", true }),
+			keep.Json(),
+			ui::Element("ButtonWidget", "Remove" + number,
+			    ui::Fields(ui::Position { RowWidth - 58, 12, 0.55F }).Text("filename", R"(PANEL\closebtn_4x)").Int("hoveredFrame", 3).Text("tooltipString", app::Text.Ref("RemoveTooltip")).Text("sound", "cursor_menu_select_hd")),
+		};
 	}
 
-	std::string   number;
-	ui::Placeable place;
-	ui::Label     name;
-	ui::Slider    keep;
+	std::string number;
+	ui::Label   name;
+	ui::Slider  keep;
 };
 
 auto MakeRows() -> std::vector<Row> {
@@ -169,8 +172,6 @@ auto AddItems() -> std::vector<std::string> {
 ui::Dropdown     Add { "AddItem", 0, 4, AddItems() };
 std::vector<Row> Rows = MakeRows();
 ui::Label        Hint { "ClutterHint" };
-ui::Placeable    Pager { "Pager", { 0, RowsY + RowCount * RowHeight, InnerWidth, 60 } };
-ui::Label        PagerText { "PagerText" };
 ui::Button       AddCommon { "AddCommon", app::Text.Ref("Common"), { 0, ButtonsY }, ui::SmallButton };
 ui::Button       ClearList { "ClearList", "@d2r:CfgDefault", { InnerWidth - 366, ButtonsY }, ui::SmallButton };
 
@@ -190,21 +191,14 @@ form::Form Log { "Log", { 0, 0, InnerWidth, StatusY }, {
     }),
 } };
 
-int  First    = 0;
-bool ListOpen = false; // the list of the dropdown covers the rows, so they are away while it is open
+int  Reveal   = -1;    // the line to scroll to at the next refresh
+bool ListOpen = false; // the list of the dropdown is over the rows, so they take no mouse
 
 auto Shown() -> Page { return static_cast<Page>(Tabs.Chosen().value_or(0)); }
 
-void KeepInList(size_t size) { First = std::clamp(First, 0, std::max(0, static_cast<int>(size) - RowCount)); }
-
-// Moves the rows so that this line is one of them.
-void ScrollTo(int line) {
-	if (line < First) First = line;
-	else if (line >= First + RowCount) First = line - RowCount + 1;
-}
-
 auto BuildLayout() -> std::string {
 	ui::PanelLayout layout(Name, "Close", Frame);
+	layout.Add(ui::WheelSurface(Frame));
 	layout.Add(ui::Image("Frame", { Frame.x, Frame.y }, R"(PANEL\Waypoints\Waypoints_Base)"));
 	layout.Add(ui::TextBox("Heading", { Frame.x + 91, Frame.y + 64, 972, 71 }, app::Text.Ref("Title"), ui::TitleStyle));
 	layout.Add(Close.Json());
@@ -217,17 +211,7 @@ auto BuildLayout() -> std::string {
 
 	std::vector<std::string> list;
 	list.push_back(ui::TextBox("ClutterHint", { 0, 68, InnerWidth, 44 }, "", Small));
-	for (const auto& row : Rows) list.push_back(row.Json());
-	const auto arrow = [](const char* name, int x, const char* filename) {
-		return ui::Element("ButtonWidget", name, ui::Fields(ui::Position { x, 8 }).Text("filename", filename).Int("hoveredFrame", 3).Int("pressedFrame", 1).Text("sound", "cursor_menu_select_hd"));
-	};
-	list.push_back(Pager.Json(
-	    {
-	        arrow("PageBack", 220, R"(PauseMenu\LeftArrow)"),
-	        ui::TextBox("PagerText", { 280, 0, InnerWidth - 560, 60 }, "", SmallCenter),
-	        arrow("PageNext", InnerWidth - 270, R"(PauseMenu\RightArrow)"),
-	    },
-	    false));
+	list.push_back(Clutter.Json([](int slot, const ui::Box&) { return Rows[static_cast<size_t>(slot)].Json(); }));
 	list.push_back(AddCommon.Json());
 	list.push_back(ClearList.Json());
 	list.push_back(Add.Json()); // last, so it is above the rest
@@ -265,23 +249,10 @@ void RefreshRarity(const settings::Values& cfg) {
 
 void RefreshClutter(const settings::Values& cfg, const app::Stats& stats) {
 	const auto& rules = cfg.clutter;
-	const int   count = static_cast<int>(rules.size());
-	KeepInList(rules.size());
 	if (!ListOpen) (void)Add.Select(Gui, 0);
 	Hint.Set(Gui, app::Text.Get(rules.empty() ? "ListEmpty" : "KeepHint"));
-	for (int i = 0; i < RowCount; ++i) {
-		auto&      row  = Rows[static_cast<size_t>(i)];
-		const int  line = First + i;
-		const bool on   = line < count && !ListOpen;
-		if (on) {
-			const auto& rule = rules[static_cast<size_t>(line)];
-			row.name.Set(Gui, ChoiceName(rule.id));
-			row.keep.Set(Gui, rule.percent);
-		}
-		row.place.Show(Gui, on);
-	}
-	Pager.Show(Gui, count > RowCount && !ListOpen);
-	PagerText.Set(Gui, app::Text.Get("PageOf", { std::to_string(First + 1), std::to_string(std::min(First + RowCount, count)), std::to_string(count) }));
+	Clutter.SetCount(Gui, static_cast<int>(rules.size())); // fills the rows
+	if (const int line = std::exchange(Reveal, -1); line >= 0) Clutter.EnsureVisible(Gui, line);
 	AddCommon.SetEnabled(Gui, std::ranges::any_of(clutter::Catalog, [&](const auto& choice) { return choice.common && !clutter::Has(rules, choice.id); }));
 	ClearList.SetEnabled(Gui, !rules.empty());
 	Status.Set(Gui, hooks::CanDeclutter() ? app::Text.Get("Removed", { std::to_string(stats.removed) }) : app::Text.Get("DeclutterFails"));
@@ -317,19 +288,24 @@ void Bind(ui::WidgetHandle panel) {
 	Add.Bind(Gui, panel);
 	Hint.Bind(Gui, panel);
 	for (auto& row : Rows) {
-		row.place.Bind(Gui, panel);
 		row.name.Bind(Gui, panel);
 		row.keep.Bind(Gui, panel);
 		(void)Gui.Connect(panel, "Remove" + row.number);
 	}
-	Pager.Bind(Gui, panel);
-	PagerText.Bind(Gui, panel);
-	(void)Gui.Connect(panel, "PageBack");
-	(void)Gui.Connect(panel, "PageNext");
+	Clutter.SetFill([](int slot, int item) {
+		const auto cfg = app::ReadSettings();
+		if (item >= static_cast<int>(cfg.clutter.size())) return;
+		const auto& rule = cfg.clutter[static_cast<size_t>(item)];
+		Row&        row  = Rows[static_cast<size_t>(slot)];
+		row.name.Set(Gui, ChoiceName(rule.id));
+		row.keep.Set(Gui, rule.percent);
+	});
+	Clutter.Bind(Gui, panel);
 	AddCommon.Bind(Gui, panel);
 	ClearList.Bind(Gui, panel);
 
 	ListOpen = false;
+	Clutter.SetCovered(false);
 	Mouse.Reset();
 	Refresh();
 }
@@ -340,6 +316,7 @@ void SaveChanges() {
 
 void OnClosed() {
 	Add.Closed(Gui);
+	Clutter.Closed();
 	SaveChanges();
 }
 
@@ -347,13 +324,21 @@ void DragClutter() {
 	Add.Update(Gui);
 	if (const bool open = Add.IsOpen(Gui); open != ListOpen) {
 		ListOpen = open;
+		Clutter.SetCovered(open);
 		Mouse.Reset(); // the click that chose an item must not also move the slider below it
 		Refresh();
 	}
+	Scrolling.Frame();
 	if (ListOpen) return;
+	if (Clutter.Frame(Gui, Mouse)) {
+		Mouse.Reset(); // a press that moved the list must not go on to a row
+		return;
+	}
 	auto cfg = app::ReadSettings();
-	for (int i = 0; i < RowCount && First + i < static_cast<int>(cfg.clutter.size()); ++i) {
-		int&      percent = cfg.clutter[static_cast<size_t>(First + i)].percent;
+	for (int i = 0; i < Clutter.Slots(); ++i) {
+		const auto item = Clutter.ItemOf(i);
+		if (!item || *item >= static_cast<int>(cfg.clutter.size())) continue;
+		int&      percent = cfg.clutter[static_cast<size_t>(*item)].percent;
 		const int before  = percent;
 		if (!Rows[static_cast<size_t>(i)].keep.Drag(Gui, Mouse, percent)) continue;
 		percent = clutter::Snap(percent);
@@ -381,11 +366,7 @@ auto OnView(std::string_view command) -> bool {
 		Mouse.Reset();
 		return true;
 	}
-	if (command == "PageBack") First -= RowCount;
-	else if (command == "PageNext") First += RowCount;
-	else return false;
-	KeepInList(app::ReadSettings().clutter.size());
-	return true;
+	return Clutter.OnCommand(Gui, command); // the arrows of the list
 }
 
 auto OnClutter(std::string_view command, std::vector<clutter::Rule>& rules) -> bool {
@@ -394,7 +375,7 @@ auto OnClutter(std::string_view command, std::vector<clutter::Rule>& rules) -> b
 		if (index < 1 || index > static_cast<int>(clutter::Catalog.size())) return true;
 		const auto id = clutter::Catalog[static_cast<size_t>(index - 1)].id;
 		if (!clutter::Has(rules, id)) (void)clutter::Put(rules, id, clutter::DefaultKeep);
-		ScrollTo(static_cast<int>(std::ranges::find(rules, id, &clutter::Rule::id) - rules.begin()));
+		Reveal = static_cast<int>(std::ranges::find(rules, id, &clutter::Rule::id) - rules.begin());
 		return true;
 	}
 	if (command == "AddCommon") {
@@ -407,15 +388,19 @@ auto OnClutter(std::string_view command, std::vector<clutter::Rule>& rules) -> b
 		rules.clear();
 		return true;
 	}
-	for (int i = 0; i < RowCount; ++i) {
+	for (int i = 0; i < Clutter.Slots(); ++i) {
+		const auto item = Clutter.ItemOf(i);
+		if (!item) continue;
 		const auto& row  = Rows[static_cast<size_t>(i)];
-		const auto  line = static_cast<size_t>(First + i);
+		const auto  line = static_cast<size_t>(*item);
 		int         step = clutter::Normal / 2; // only to see which arrow it was
 		if (command == "Remove" + row.number) {
+			if (ListOpen) return true; // a click on the dropdown list can reach the button below it
 			if (line < rules.size()) rules.erase(rules.begin() + static_cast<std::ptrdiff_t>(line));
 			return true;
 		}
 		if (row.keep.OnCommand(command, step)) {
+			if (ListOpen) return true;
 			if (line < rules.size()) rules[line].percent = step > clutter::Normal / 2 ? clutter::StepUp(rules[line].percent) : clutter::StepDown(rules[line].percent);
 			return true;
 		}
@@ -473,6 +458,8 @@ ui::PanelGroup Group {
 }
 
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
+	Scrolling.Add(Clutter);
+	if (!Scrolling.Listen(Gui.context, input, Gui.widgets)) Gui.context->LogInfo("This D2RLoader cannot scroll the declutter list with the mouse wheel.");
 	for (auto* page : { &Drops, &Odds, &Log }) page->Load(Gui.context, resources, app::PluginId);
 	Tabs.SetPanel(PageBox);
 	Tabs.AddSprites(TabPictures);

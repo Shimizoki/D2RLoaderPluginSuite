@@ -59,6 +59,7 @@ auto Layout(const char* panelName) -> std::string {
 	for (const auto& column : Columns) layout.Add(ui::TextBox("Heading" + std::to_string(column.width), { column.x, -600, column.width, 60 }, std::to_string(column.width) + " wide", ui::TitleStyle));
 	layout.Add(ui::Button("RowsBack", "Back", { -1100, 550, ui::theme::ButtonScale }, ui::SmallButton).Json());
 	layout.Add(ui::Button("ToText", "Long text", { -820, 550, ui::theme::ButtonScale }, ui::SmallButton).Json());
+	layout.Add(ui::Button("ToScroll", "Scroll", { -540, 550, ui::theme::ButtonScale }, ui::SmallButton).Json());
 	layout.Add(ui::CloseButton("Close", { 1025, -610 }).Json());
 	for (const form::Form& page : Pages) layout.Add(page.Json());
 	return layout.Json();
@@ -68,6 +69,7 @@ void Bind(const ui::Ui& gui, ui::WidgetHandle panel) {
 	for (form::Form& page : Pages) page.Bind(gui, panel);
 	(void)gui.Connect(panel, "RowsBack");
 	(void)gui.Connect(panel, "ToText");
+	(void)gui.Connect(panel, "ToScroll");
 	(void)gui.Connect(panel, "Close");
 	Mouse.Reset();
 }

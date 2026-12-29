@@ -1,6 +1,6 @@
 #include "form.hpp"
+#include "card_art.hpp"
 
-#include <d2rl_ui/game_art.hpp>
 #include <d2rl_ui/sprite.hpp>
 
 #include <algorithm>
@@ -14,7 +14,7 @@ namespace {
 constexpr const char* DividerArt  = R"(PauseMenu\Divider)";
 constexpr const char* DividerFile = "data/hd/global/ui/pausemenu/divider.sprite";
 constexpr const char* CardArt    = R"(PANEL\Loot_Filter\Slot_Large_List)";
-constexpr const char* CardFile   = "data/hd/global/ui/panel/loot_filter/slot_large_list.sprite";
+constexpr const char* CardFile    = card_art::ListItem;
 // $StyleSettingsTitle of the Options menu, which does not wrap.
 constexpr const char* TitleStyle = R"({"fontColor":"$FontColorGoldYellow","pointSize":"$XLargeFontSize","alignment":{"h":"left","v":"center"},"options":{"lineWrap":true}})";
 
@@ -323,24 +323,7 @@ auto Form::Json() const -> std::string {
 // A picture of the game at another width. D2R does not fit it to the box of the widget, so this cuts it and does not
 // stretch it. The widget keeps what it has if the picture can't be read.
 void Form::CutArt(const Ui& ui, WidgetHandle panel, const std::string& widget, const char* file, const Box& place, const std::string& name, std::string& sprite) const {
-	if (sprite.empty()) {
-		if (context_ == nullptr || !game_art::CanRead(context_, resources_)) return;
-		const std::vector<uint8_t> bytes = game_art::ReadFile(context_, resources_, file);
-		const Bitmap               sheet = DecodeSprite(bytes, true);
-		const int                  frame = bytes.size() < SpriteHeaderSize ? 0 : bytes[6] | (bytes[7] << 8);
-		const Bitmap               cut   = sheet.height == place.height ? CutEnds(sheet, frame, place.width) : Bitmap {};
-		if (cut.width == 0) {
-			ui.context->LogWarn(("No art for " + widget + ": the picture could not be read, or is not the expected size.").c_str());
-			return;
-		}
-		sprite = game_art::Register(context_, resources_, pluginId_, name + "_" + std::to_string(place.width), cut);
-		if (sprite.empty()) return;
-	}
-	const D2RL::Widgets::Rect rect { place.x, place.y, place.width, place.height };
-	const WidgetHandle        target = ui.Find(panel, widget);
-	if (ui.widgets->setImageSprite(ui.context, target, sprite.c_str(), &rect) != Ok || ui.widgets->setWidgetVisible(ui.context, target, true) != Ok) {
-		ui.context->LogWarn(("Could not show the art of " + widget).c_str());
-	}
+	card_art::Show(ui, panel, { context_, resources_, pluginId_.c_str() }, widget, file, place, name, sprite);
 }
 
 void Form::SetItems(std::string_view row, std::vector<std::string> items) {

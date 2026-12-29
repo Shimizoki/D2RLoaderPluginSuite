@@ -37,8 +37,8 @@ ui::PanelGroup Group {
 	        .layout  = allowed_zones_panel::BuildLayout,
 	        .bind    = [](ui::WidgetHandle panel, bool) { allowed_zones_panel::Bind(Gui.context, panel); },
 	        .refresh = [] { allowed_zones_panel::Refresh(Gui.context); },
-	        .frame   = {},
-	        .closed  = {},
+	        .frame   = allowed_zones_panel::OnFrame,
+	        .closed  = allowed_zones_panel::OnClosed,
 	    },
 	},
 	{
@@ -52,10 +52,10 @@ ui::PanelGroup Group {
 
 }
 
-auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings) -> bool {
+auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
 	// If D2RLoader cannot read the art, the panels keep the stretched modal of the game.
 	settings_panel::Load(Gui.context, resources);
-	allowed_zones_panel::Load(Gui.context, resources);
+	allowed_zones_panel::Load(Gui.context, resources, input);
 	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame });
 }
 

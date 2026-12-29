@@ -18,6 +18,7 @@ Open the panel with **L** (rebindable in D2RLoader Controls) or the console comm
   items from never to 100x, or Always, and set the chance of ethereal and socketed items. See below.
 - **Declutter:** set the chance to keep each kind of item, such as potions, scrolls, gold or any
   item code. 100% is normal, 0% never drops. Other items keep their odds.
+- The declutter list can have any length. Scroll it with the mouse wheel, the arrows or the handle.
 - **Default** button on each page, gray while the page has the default settings. **Common** adds
   the usual clutter to the list.
 - **Diagnostics** (Log tab): an optional `drop-log.tsv`, **Save Snapshot** for a file with the last
