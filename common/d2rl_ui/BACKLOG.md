@@ -30,7 +30,7 @@ panel, and each of the two frames can have a border.
 | Element | Used by | Now | Status |
 |---|---|---|---|
 | Box or card with a border | KillCounter (content box, list card), DropTweaks (row background) | raw rectangles | open |
-| Labelled checkbox or setting row | DropTweaks, RepositionPOI, TZTweaks, KillCounter | control and text placed by hand | open |
+| Labelled checkbox or setting row | DropTweaks, RepositionPOI, TZTweaks, KillCounter | control and text placed by hand | done: `form::Form` |
 | Pager | DropTweaks, RepositionPOI | arrow buttons and text | open |
 | Search box | KillCounter | raw text input, polled each frame | open |
 | Multi-line text editor | KillCounter | label lines, SDK text session, `editor.hpp` | open |
