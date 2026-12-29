@@ -40,7 +40,7 @@ auto Text(const std::string& name, int row, const char* text, bool ellipsis, boo
 }
 
 // The closed dropdown shows its text in `color`. The open list is one shared panel of the game.
-auto Fields(int row, const char* color) -> ui::Fields {
+auto Fields(int row, const char* color, const char* margin) -> ui::Fields {
 	ui::Fields fields(ui::Box { TestX, RowY(row), Narrow, 56 });
 	fields.Raw("background/rect", ui::Fields::Json({ 0, 0, Narrow, 56 }))
 	    .Raw("background/leftCapOffset", R"({"x":0,"y":0})")
@@ -48,22 +48,22 @@ auto Fields(int row, const char* color) -> ui::Fields {
 	    .Int("pressedFrame", 1)
 	    .Int("disabledFrame", 2)
 	    .Int("hoveredFrame", 3)
-	    .Raw("textMargin", R"({"left":24,"right":70})")
+	    .Raw("textMargin", margin)
 	    .Raw("textColor", color)
 	    .Raw("states", "[" + ui::Quote(Items) + R"(,"Todos"])");
 	return fields;
 }
 
 constexpr const char* ListText = R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"}})";
-constexpr const char* OneLine  = R"({"pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"center","v":"center"},"options":{"lineWrap":false}})";
 constexpr const char* Gold     = R"("$FontColorLightGold")";
 
-// way 0: as the plugins have it. 1: ellipsis, no wrap. 2: ellipsis, text box one line high. 3: both. 4: its own text is invisible.
+// way 0: as the plugins have it. 1 to 3: ellipsis, with more room kept free on the right, so that the cut comes
+// earlier. 4: its own text is invisible.
 auto Dropdown(const std::string& name, int row, int way) -> std::string {
-	ui::Fields fields = Fields(row, way == 4 ? "[0,0,0,0]" : Gold);
-	fields.Raw("text/style", way == 1 || way == 3 ? OneLine : ListText);
+	constexpr std::array<const char*, 3> Margins { R"({"left":24,"right":80})", R"({"left":24,"right":95})", R"({"left":24,"right":115})" };
+	ui::Fields fields = Fields(row, way == 4 ? "[0,0,0,0]" : Gold, way >= 1 && way <= 3 ? Margins[static_cast<size_t>(way - 1)] : R"({"left":24,"right":70})");
+	fields.Raw("text/style", ListText);
 	if (way >= 1 && way <= 3) fields.Bool("text/truncateWithEllipsis", true);
-	if (way == 2 || way == 3) fields.Raw("text/rect", R"({"y":8,"height":40})");
 	return ui::Element("DropdownListWidget", name, fields);
 }
 
@@ -84,7 +84,7 @@ auto Layout(const char* panelName) -> std::string {
 	layout.Add(ui::TextBox("Heading", { -1060, -600, 1600, 60 }, "Long text: which rows end in ... on one line and show the whole text on hover?", ui::TitleStyle));
 
 	const std::array<const char*, 10> notes { "1: plain", "2: ellipsis", "3: ellipsis, hover on the text", "4: ellipsis, hover button over it", "5: ellipsis, text set by code",
-		"6: dropdown, plain", "7: dropdown, no wrap", "8: dropdown, one line high", "9: dropdown, both", "10: dropdown, text box over it" };
+		"6: dropdown, plain", "7: dropdown, right margin 80", "8: dropdown, right margin 95", "9: dropdown, right margin 115", "10: dropdown, text box over it" };
 	for (int row = 0; row < static_cast<int>(notes.size()); ++row) {
 		layout.Add(Note("Note" + std::to_string(row), row, notes[static_cast<size_t>(row)]));
 		if (row < 5) layout.Add(Edge("Edge" + std::to_string(row), row));
