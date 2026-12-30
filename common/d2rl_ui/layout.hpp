@@ -2,6 +2,8 @@
 // The unit is the panel unit of the HD layouts. The origin of a Panel is the center of the screen.
 #pragma once
 
+#include "theme.hpp"
+
 #include <charconv>
 #include <cstdio>
 #include <string>
@@ -114,6 +116,20 @@ inline auto Image(std::string_view name, const Position& at, std::string_view fi
 	return Element("ImageWidget", name, fields);
 }
 
+// From 0 to 1.
+struct Color {
+	float r = 0, g = 0, b = 0, a = 1;
+};
+
+// A plain rectangle of one color: the back of a panel or of a row, a line, a shade.
+inline auto Rectangle(std::string_view name, const Box& box, const Color& color) -> std::string {
+	return Element("RectangleWidget", name, Fields(box).Raw("color", "[" + Number(color.r) + "," + Number(color.g) + "," + Number(color.b) + "," + Number(color.a) + "]"));
+}
+
+// Black over a control that is disabled, where the game's own art does not look it (theme::DisabledShade). Put it after
+// the control. A layout cannot hide a rectangle, so hide it in Bind().
+inline auto Shade(std::string_view name, const Box& box) -> std::string { return Rectangle(name, box, { 0, 0, 0, theme::DisabledShade }); }
+
 // The defaults are the setting names of the Options menu ($StyleSettingsText).
 struct TextStyle {
 	const char* color = "$FontColorLightGold";
@@ -121,6 +137,7 @@ struct TextStyle {
 	const char* align = "left";
 	bool        ellipsis = false; // cut a text that is too long with "..."; D2R then shows all of it on hover
 	const char* face     = nullptr; // such as "Formal", for the default one of the game otherwise
+	int         points   = 0;       // a size as a number, in place of `size`
 };
 
 inline constexpr TextStyle TitleStyle { "$FontColorGoldYellow", "$LargeFontSize", "center" };
@@ -128,7 +145,7 @@ inline constexpr TextStyle TitleStyle { "$FontColorGoldYellow", "$LargeFontSize"
 inline auto TextBox(std::string_view name, const Box& box, std::string_view text, const TextStyle& style = {}) -> std::string {
 	Fields fields(box);
 	const std::string face = style.face != nullptr ? R"("fontFace":)" + Quote(style.face) + "," : std::string {};
-	fields.Text("text", text).Raw("style", "{" + face + R"("fontColor":)" + Quote(style.color) + R"(,"pointSize":)" + Quote(style.size) + R"(,"spacing":"$ReducedSpacing","alignment":{"h":)" + Quote(style.align) + R"(,"v":"center"}})");
+	fields.Text("text", text).Raw("style", "{" + face + R"("fontColor":)" + Quote(style.color) + R"(,"pointSize":)" + (style.points > 0 ? std::to_string(style.points) : Quote(style.size)) + R"(,"spacing":"$ReducedSpacing","alignment":{"h":)" + Quote(style.align) + R"(,"v":"center"}})");
 	if (style.ellipsis) fields.Bool("truncateWithEllipsis", true);
 	return Element("TextBoxWidget", name, fields);
 }

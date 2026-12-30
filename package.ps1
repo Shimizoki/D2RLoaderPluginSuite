@@ -4,7 +4,7 @@
 #   .\package.ps1 -Plugin DropTweaks
 #   .\package.ps1 -Publish                         (also makes a GitHub release for each; needs gh, logged in)
 # The version comes from project(... VERSION x.y.z) in the CMakeLists.txt of the plugin.
-# SpriteTest is a developer test and is not released.
+# D2RLUI is the developer reference of d2rl_ui and is not released.
 [CmdletBinding()]
 param(
 	[ValidateSet('DropTweaks', 'ExperienceTweaks', 'KillCounter', 'RepositionPOI', 'TZTweaks')]

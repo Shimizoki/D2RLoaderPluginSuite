@@ -27,6 +27,7 @@ inline constexpr ButtonStyle SmallButton { R"(FrontEnd\HD\Final\FrontEnd_ButtonS
 //   - A disabled button can still take the mouse wheel, for example from a dropdown list above it. An image does not.
 class Button {
 public:
+	// A label that is too long for the button is cut with "...", and hovering shows all of it.
 	Button(std::string name, std::string text, const Position& at, const ButtonStyle& style = OptionsButton);
 
 	auto Json() const -> std::string;
@@ -37,6 +38,8 @@ public:
 	void SetEnabled(const Ui& ui, bool enabled, bool clickable = true);
 
 private:
+	void ShowOnHover(const Ui& ui, WidgetHandle button) const;
+
 	std::string name_;
 	std::string text_;
 	ButtonStyle style_;

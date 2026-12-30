@@ -18,6 +18,7 @@ add_library(d2rl_ui STATIC
 	list.cpp
 	mouse.cpp
 	panel_group.cpp
+	picture.cpp
 	placeable.cpp
 	scroll_area.cpp
 	scroll_bar.cpp
@@ -31,7 +32,6 @@ add_library(d2rl_ui STATIC
 	bumpers.cpp
 	tab_sprites.cpp
 	table.cpp
-	tabs.cpp
 	text_area.cpp
 	text_input.cpp
 	ui.cpp

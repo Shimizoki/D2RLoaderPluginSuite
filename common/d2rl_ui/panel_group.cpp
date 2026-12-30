@@ -99,7 +99,7 @@ auto PanelGroup::IsOpen(size_t view) const -> bool {
 
 auto PanelGroup::OnCommand(std::string_view command) -> bool {
 	if (command == ApplyCommand) changes_.apply();
-	else if (command == DiscardCommand) changes_.discard(IsOpen(0));
+	else if (command == DiscardCommand) changes_.discard(IsOpen(changes_.view));
 	else if (command != "Close") return false;
 	closeWanted_ = true;
 	QueueFrame();
@@ -141,7 +141,7 @@ void PanelGroup::Frame() {
 	wasInGame_ = services_.inGame();
 	if (askedAt_ != 0 && GetTickCount64() - askedAt_ > PopupDelayMs) {
 		askedAt_ = 0;
-		if (changes_.has(*open == 0) && !ConfirmPopup::IsOpen(ui_)) AskInPanel();
+		if (changes_.has(*open == changes_.view) && !ConfirmPopup::IsOpen(ui_)) AskInPanel();
 	}
 
 	const auto& view = views_[*open];
@@ -149,7 +149,7 @@ void PanelGroup::Frame() {
 	const auto second = std::time(nullptr);
 	if (changed_.exchange(false) || second != shownSecond_) {
 		shownSecond_ = second;
-		view.refresh();
+		if (view.refresh) view.refresh();
 	}
 	QueueFrame();
 }
@@ -196,7 +196,7 @@ void PanelGroup::ReportClosed() {
 
 // Returns false if there is nothing to ask.
 auto PanelGroup::AskAboutChanges() -> bool {
-	if (!changes_.has(IsOpen(0))) return false;
+	if (!changes_.has(IsOpen(changes_.view))) return false;
 	if (ConfirmPopup::IsOpen(ui_)) return true; // it asks already
 	if (popup_->ShowSettingsChanged(ui_, ApplyCommand, DiscardCommand)) askedAt_ = GetTickCount64();
 	else AskInPanel();
@@ -208,7 +208,7 @@ void PanelGroup::AskInPanel() {
 	ui_.context->LogWarn("The native popup did not open, so the panel asks instead.");
 	changes_.ask(true);
 	changed_ = true;
-	if (!IsOpen(0)) next_ = 0;
+	if (!IsOpen(changes_.view)) next_ = changes_.view;
 }
 
 }

@@ -23,6 +23,7 @@ auto Slider::Json() const -> std::string {
 	    Container(name_ + "Handle", HandleBox(range_.min), { Image(name_ + "HandleImage", { 0, 0, at_.scale }, R"(PauseMenu\HorizontalIndicator)") }),
 	    button(name_ + "Down", { at_.x + scaled(slider::DownX), at_.y + scaled(slider::PartsY), at_.scale }, R"(PauseMenu\LeftArrow)", 3, 1),
 	    button(name_ + "Up", { at_.x + scaled(slider::UpX), at_.y + scaled(slider::PartsY), at_.scale }, R"(PauseMenu\RightArrow)", 3, 1),
+	    Shade(name_ + "Shade", { at_.x - valueWidth_, at_.y, valueWidth_ + scaled(slider::Width), scaled(slider::Height) }),
 	});
 }
 
@@ -32,6 +33,8 @@ void Slider::Bind(const Ui& ui, WidgetHandle panel) {
 	handle_ = ui.Find(panel, name_ + "Handle");
 	down_ = ui.Connect(panel, name_ + "Down");
 	up_   = ui.Connect(panel, name_ + "Up");
+	shade_ = ui.Find(panel, name_ + "Shade");
+	(void)ui.widgets->setWidgetVisible(ui.context, shade_, false);
 	enabled_ = true;
 	shown_.reset();
 	dragging_ = false;
@@ -56,6 +59,7 @@ void Slider::SetEnabled(const Ui& ui, bool enabled) {
 	dragging_ = false;
 	(void)ui.widgets->setWidgetEnabled(ui.context, down_, enabled);
 	(void)ui.widgets->setWidgetEnabled(ui.context, up_, enabled);
+	(void)ui.widgets->setWidgetVisible(ui.context, shade_, !enabled);
 }
 
 auto Slider::OnCommand(std::string_view command, int& value) const -> bool {

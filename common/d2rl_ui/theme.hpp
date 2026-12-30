@@ -46,7 +46,7 @@ inline constexpr float TableArrowScale  = 1.2F;  // of the arrows next to a titl
 // An em of the fonts of the game, in panel units for each point of the size. Measured on the screen.
 inline constexpr float UnitsPerPoint = 1.28F;
 
-// Black over a disabled slider or dropdown: the SDK cannot gray their text or handle.
+// Black over a disabled slider, dropdown or checkbox: the game does not gray all of them (layout.hpp, Shade).
 inline constexpr float DisabledShade = 0.55F;
 
 }

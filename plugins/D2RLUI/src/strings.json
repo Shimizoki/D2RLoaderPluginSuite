@@ -1,0 +1,7 @@
+[
+	{"Key": "Hello", "enUS": "This text is a string of the plugin", "deDE": "Dieser Text ist ein String des Plugins"},
+	{"Key": "Count", "enUS": "Clicked {0} times", "deDE": "{0}-mal geklickt"},
+	{"Key": "RowsSection", "enUS": "Translated section", "deDE": "Übersetzter Abschnitt"},
+	{"Key": "RowsToggle", "enUS": "A label from the strings", "deDE": "Eine Beschriftung aus den Strings"},
+	{"Key": "RowsTip", "enUS": "A tooltip from the strings.", "deDE": "Ein Tooltip aus den Strings."}
+]

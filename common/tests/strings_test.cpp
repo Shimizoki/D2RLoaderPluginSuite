@@ -31,7 +31,7 @@ static void CheckPlugin(const std::filesystem::path& source) {
 	CHECK(table.problem.empty());
 
 	std::string code;
-	for (const auto& entry : std::filesystem::directory_iterator(source)) {
+	for (const auto& entry : std::filesystem::recursive_directory_iterator(source)) {
 		const auto extension = entry.path().extension();
 		if (extension == ".cpp" || extension == ".hpp") code += ReadFile(entry.path());
 	}

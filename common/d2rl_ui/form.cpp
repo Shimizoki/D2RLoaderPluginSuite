@@ -39,11 +39,6 @@ auto SizeOf(const Node& node) -> ControlSize {
 
 auto Both(const When& first, const When& second) -> bool { return (!first || first()) && (!second || second()); }
 
-// Put after the control, so that it is above it.
-auto Shade(const std::string& name, const Box& box) -> std::string {
-	return Element("RectangleWidget", name, Fields(box).Raw("color", "[0,0,0," + Number(theme::DisabledShade) + "]").Bool("visible", false));
-}
-
 auto Leaf(Node::Kind kind, std::string id, std::string label) -> Node {
 	Node node;
 	node.kind  = kind;
@@ -209,6 +204,7 @@ void Form::Build(Row& row, int controlColumn) {
 		const int left   = row.width - column; // of the control column
 		width            = std::min(width, column);
 		x                = left + (column - width) / 2;
+		if (node.card) x = std::min(x, row.width - pad - width); // the card has an edge at its right end too
 		label            = { pad, 0, x - theme::ColumnGap - pad, 0 };
 		row.height       = flex::TextHeight(lines(label.width), node.card ? theme::CardHeight : metrics_.row);
 		label.height     = row.height;
@@ -240,8 +236,6 @@ void Form::Build(Row& row, int controlColumn) {
 		const int   left  = row.variant == flex::Variant::Inline ? x + (width - node.valueWidth - track) / 2 : x;
 		row.slider.emplace(row.name, Position { left + node.valueWidth, y, scale }, node.range, node.format, Translated(node.tooltip).ref, node.valueWidth);
 		row.children.push_back(row.slider->Json());
-		// The value on the left, too.
-		row.children.push_back(Shade(row.name + "Shade", { left, y, node.valueWidth + Scaled(slider::Width, scale), Scaled(slider::Height, scale) }));
 		break;
 	}
 	case Node::Kind::Select: {
@@ -250,7 +244,6 @@ void Form::Build(Row& row, int controlColumn) {
 		row.dropdown.emplace(row.name, x, y, std::move(items), width);
 		row.dropdown->SetTooltip(Translated(node.tooltip).ref);
 		row.children.push_back(row.dropdown->Json());
-		row.children.push_back(Shade(row.name + "Shade", { x, y, width, d2rl_ui::Dropdown::Height }));
 		break;
 	}
 	case Node::Kind::Action:
@@ -378,7 +371,6 @@ void Form::Bind(const Ui& ui, WidgetHandle panel) {
 				row.place->Bind(ui, panel);
 				row.label    = ui.Find(panel, row.name + "Label");
 				row.labelOff = ui.Find(panel, row.name + "LabelOff");
-				if (row.slider || row.dropdown) row.shade = ui.Find(panel, row.name + "Shade");
 				row.enabled.reset();
 				row.range.reset();
 				if (row.title) row.title->Bind(ui, panel);
@@ -412,7 +404,6 @@ void Form::Refresh(const Ui& ui) {
 					(void)ui.widgets->setWidgetVisible(ui.context, row.labelOff, !enabled);
 					if (row.checkbox) row.checkbox->SetEnabled(ui, enabled);
 					if (row.dropdown) row.dropdown->SetEnabled(ui, enabled);
-					if (row.shade != NoItem) (void)ui.widgets->setWidgetVisible(ui.context, row.shade, !enabled);
 					row.enabled = enabled;
 				}
 				if (row.title) {

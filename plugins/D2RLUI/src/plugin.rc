@@ -1,0 +1,17 @@
+#include <D2RLPlugin/resource.h>
+#include <D2RLPlugin/version.h>
+
+D2RL_PLUGIN_MANIFEST_RESOURCE_ID RCDATA { D2RL_PLUGIN_RESOURCE_DWORD(D2RL_PLUGIN_ABI_VERSION) }
+SHIMIZOKI_STRINGS RCDATA "strings.json"
+
+// The source of the guide pages, which they show as their code (guide.hpp).
+SOURCE_GUIDE RCDATA "guide.cpp"
+SOURCE_PANELS RCDATA "pages/panels.cpp"
+SOURCE_BUTTONS RCDATA "pages/buttons.cpp"
+SOURCE_LISTS RCDATA "pages/lists.cpp"
+SOURCE_INPUTS RCDATA "pages/inputs.cpp"
+SOURCE_TEXT RCDATA "pages/text.cpp"
+SOURCE_APPLY RCDATA "pages/apply.cpp"
+SOURCE_SHELL RCDATA "samples/panel_shell.cpp"
+SOURCE_HELLO RCDATA "samples/hello_panel.cpp"
+SOURCE_PLUGIN RCDATA "plugin.cpp"
