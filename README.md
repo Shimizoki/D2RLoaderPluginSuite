@@ -68,7 +68,7 @@ The mod must already have a `d2rloader\plugins` folder. Saved settings are not t
 ```
 
 With the GitHub CLI logged in, `-Publish` also makes a GitHub release with the tag `<Plugin>-v<version>` for each
-plugin. D2RLUI and Fast Load are not released.
+plugin. D2RLUI is not released.
 
 ```powershell
 .\package.ps1 -Publish
