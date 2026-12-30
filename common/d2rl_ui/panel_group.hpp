@@ -26,6 +26,7 @@ struct PanelView {
 	std::function<void()>                                     refresh; // once a second, and after every change. Can be empty
 	std::function<void()>                                     frame;   // in every UI update, for the mouse. Can be empty
 	std::function<void()>                                     closed;  // after every close. Can be empty
+	std::function<void(std::string_view command)>             command; // a click or a selection while this view is open. Can be empty
 	bool textEntry = false; // the panel has a text box: no hotkeys while it has the focus
 };
 
@@ -44,6 +45,9 @@ struct PanelServices {
 	const D2RL::ResourceService*     resources = nullptr;
 	const D2RL::LocalizationService* strings   = nullptr; // can be null
 	bool(__cdecl* inGame)() noexcept           = nullptr;
+	// For the clicks. With it, the group listens for the messages to Ui::target and passes them to OnCommand and then to
+	// PanelView::command. Without it, the plugin listens itself and calls OnCommand.
+	const D2RL::SharedEventService* events = nullptr;
 };
 
 // Panels of one plugin that replace each other: one is open at a time, and the hotkey opens the first. It asks about
@@ -72,6 +76,9 @@ public:
 
 private:
 	static void __cdecl OnFrame(const D2RL::PluginContext* context, void* group) noexcept;
+	static auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedEvents::UiMessageEvent* event, void* group) noexcept -> D2RL::SharedEvents::UiMessageAction;
+
+	void Dispatch(std::string_view command);
 
 	void Frame();
 	void QueueFrame();

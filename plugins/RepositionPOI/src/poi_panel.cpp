@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cstring>
 #include <functional>
 #include <optional>
 #include <string>
@@ -116,7 +115,7 @@ struct Block {
 
 	auto Json() const -> std::vector<std::string> {
 		return {
-		    ui::TextBox("Name" + number, { 0, 0, HereX - 16, 56 }, "", { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" }),
+		    ui::TextBox("Name" + number, { 0, 0, HereX - 16, 56 }, "", ui::text_style::CardTitle),
 		    here.Json(),
 		    rows.Json(),
 		};
@@ -157,7 +156,11 @@ auto InAct() -> int { return static_cast<int>(std::ranges::count(poi::Pois, Show
 auto BuildLayout() -> std::string {
 	ui::PanelLayout layout = Shell.Layout();
 	layout.Add(Tabs.Json());
-	layout.Add(ui::TextBox("Town", { Inner, TownY, InnerWidth, 71 }, "", { "$FontColorGoldYellow", "$XMediumLargeFontSize", "center", true }));
+	ui::TextStyle town = ui::text_style::Heading;
+	town.align         = "center";
+	town.wrap          = false;
+	town.ellipsis      = true;
+	layout.Add(ui::TextBox("Town", { Inner, TownY, InnerWidth, 71 }, "", town));
 	for (auto& block : Blocks) block.rows.Localize(app::Text);
 	layout.Add(Things.Json([](int slot, const ui::Box&) { return Blocks[static_cast<size_t>(slot)].Json(); }));
 	return layout.Json();
@@ -270,6 +273,7 @@ ui::PanelGroup Group {
 		            Shell.Closed();
 		            SaveChanges();
 	            },
+	        .command = [](std::string_view command) { if (!OnSetting(command)) (void)OnPage(command); },
 	    },
 	},
 	{
@@ -284,25 +288,15 @@ ui::PanelGroup Group {
 
 }
 
-auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
+auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input, const D2RL::SharedEventService* events) -> bool {
 	Tabs.Load(Gui.context, resources, app::PluginId);
 	Scrolling.Add(Things);
 	Shell.Load(Gui.context, resources, app::PluginId, Scrolling);
 	if (!Scrolling.Listen(Gui.context, input, Gui.widgets)) Gui.context->LogInfo("This D2RLoader cannot scroll the panel with the mouse wheel.");
-	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame });
+	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame, .events = events });
 }
 
 auto Toggle() -> bool { return Group.Toggle(); }
 auto Reveal() -> bool { return Group.Reveal(); }
-
-auto __cdecl OnUiMessage(const D2RL::PluginContext*, const D2RL::SharedEvents::UiMessageEvent* event, void*) noexcept -> D2RL::SharedEvents::UiMessageAction {
-	using D2RL::SharedEvents::UiMessageAction;
-	if (event->target == nullptr || event->command == nullptr || std::strcmp(event->target, app::PluginId) != 0) return UiMessageAction::Continue;
-
-	const std::string_view command = event->command;
-	if (!Group.OnCommand(command) && !OnSetting(command)) (void)OnPage(command);
-	Group.Update();
-	return UiMessageAction::Consume;
-}
 
 }

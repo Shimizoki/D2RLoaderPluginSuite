@@ -8,7 +8,6 @@
 #include <d2rl_ui/form.hpp>
 
 #include <algorithm>
-#include <cstring>
 #include <filesystem>
 #include <functional>
 #include <fstream>
@@ -66,11 +65,6 @@ constexpr int  StatusY       = ExcludePlaces.body.y + ExcludePlaces.body.height 
 
 // The text of the excludes.
 constexpr ui::Box NamesBox { Left, Frame.y + 348, Width, 890 };
-
-constexpr ui::TextStyle Heading { "$FontColorGoldYellow", "$MediumFontSize", "left" };
-constexpr ui::TextStyle Number { "$FontColorLightGold", "$MediumFontSize", "right" };
-constexpr ui::TextStyle Small { "$FontColorWhite", "$SmallFontSize", "left" };
-constexpr ui::TextStyle Centered { "$FontColorWhite", "$SmallFontSize", "center" };
 
 kc::Prefs Prefs; // UI thread only
 bool      PrefsRead = false;
@@ -255,23 +249,23 @@ auto MonsterLayout() -> std::string {
 	ui::PanelLayout layout = v.chrome.Layout();
 
 	const auto pair = [&](const char* name, const char* value, int x, int y) {
-		layout.Add(ui::TextBox(name, { x, y, 420, 40 }, "", Heading));
-		layout.Add(ui::TextBox(value, { x + 400, y, 200, 40 }, "", Number));
+		layout.Add(ui::TextBox(name, { x, y, 420, 40 }, "", ui::text_style::LineLabel));
+		layout.Add(ui::TextBox(value, { x + 400, y, 200, 40 }, "", ui::text_style::Value));
 	};
-	layout.Add(ui::TextBox("AllKills", { Left, Frame.y + 248, 420, 40 }, Text.Ref("AllKills"), Heading));
-	layout.Add(ui::TextBox("TotalAll", { Left + 400, Frame.y + 248, 200, 40 }, "", Number));
-	layout.Add(ui::TextBox("AllDeaths", { Left, Frame.y + 292, 420, 40 }, Text.Ref("AllDeaths"), Heading));
-	layout.Add(ui::TextBox("DeathsAll", { Left + 400, Frame.y + 292, 200, 40 }, "", Number));
+	layout.Add(ui::TextBox("AllKills", { Left, Frame.y + 248, 420, 40 }, Text.Ref("AllKills"), ui::text_style::LineLabel));
+	layout.Add(ui::TextBox("TotalAll", { Left + 400, Frame.y + 248, 200, 40 }, "", ui::text_style::Value));
+	layout.Add(ui::TextBox("AllDeaths", { Left, Frame.y + 292, 420, 40 }, Text.Ref("AllDeaths"), ui::text_style::LineLabel));
+	layout.Add(ui::TextBox("DeathsAll", { Left + 400, Frame.y + 292, 200, 40 }, "", ui::text_style::Value));
 	pair("TotalName", "Total", Right - 600, Frame.y + 248);
 	pair("DeathsName", "Deaths", Right - 600, Frame.y + 292);
 
-	layout.Add(ui::TextBox("SearchLabel", { Left, SearchY, 160, ui::TextInput::Height }, Text.Ref("Search"), Heading));
+	layout.Add(ui::TextBox("SearchLabel", { Left, SearchY, 160, ui::TextInput::Height }, Text.Ref("Search"), ui::text_style::LineLabel));
 	layout.Add(v.search.Json());
 
-	layout.Add(ui::TextBox("NoRows", { Left, MonsterRowY, 900, MonsterRow }, ""));
+	layout.Add(ui::TextBox("NoRows", { Left, MonsterRowY, Width, MonsterRow }, "", ui::text_style::Status));
 	v.table.Localize(Text);
 	layout.Add(v.table.Json([](int slot, const std::vector<ui::Box>& cells) -> std::vector<std::string> {
-		return { ui::TextBox("Name" + std::to_string(slot), cells[0], ""), ui::TextBox("Kills" + std::to_string(slot), cells[1], "", Number) };
+		return { ui::TextBox("Name" + std::to_string(slot), cells[0], "", ui::text_style::LineLabel), ui::TextBox("Kills" + std::to_string(slot), cells[1], "", ui::text_style::Value) };
 	}));
 
 	// The dropdowns are last, so their boxes are above the rest.
@@ -435,14 +429,16 @@ auto RewardLayout() -> std::string {
 	layout.Add(v.list.Json([at](int slot, const ui::Box&) -> std::vector<std::string> {
 		const auto& line     = Rewards->lines[static_cast<size_t>(slot)];
 		const int   progress = at - 280;
+		ui::TextStyle items = ui::text_style::Hint;
+		items.ellipsis      = true;
 		return {
-			ui::TextBox("RewardName" + line.number, { CardStart, 12, progress - CardStart, 50 }, "", Heading),
-			ui::TextBox("RewardItems" + line.number, { CardStart, 62, progress - CardStart, 44 }, "", Small),
-			ui::TextBox("RewardProgress" + line.number, { progress, 43, 260, 60 }, "", Number),
+			ui::TextBox("RewardName" + line.number, { CardStart, 12, progress - CardStart, 50 }, "", ui::text_style::CardTitle),
+			ui::TextBox("RewardItems" + line.number, { CardStart, 62, progress - CardStart, 44 }, "", items),
+			ui::TextBox("RewardProgress" + line.number, { progress, 43, 260, 60 }, "", ui::text_style::Value),
 			line.claim.Json(),
 		};
 	}));
-	layout.Add(ui::TextBox("Status", { Left, Frame.y + 318, Width, 44 }, "", Centered));
+	layout.Add(ui::TextBox("Status", { Left, Frame.y + 318, Width, 44 }, "", ui::text_style::Status));
 	layout.Add(v.filter.Json());
 	return layout.Json();
 }
@@ -744,10 +740,10 @@ void SettingChanged(std::string_view row) {
 auto ExcludesLayout() -> std::string {
 	auto&           v = *Excludes;
 	ui::PanelLayout layout = v.chrome.Layout();
-	layout.Add(ui::TextBox("ExcludeTitle", { Left, Frame.y + 244, Width, 50 }, "", Heading));
-	layout.Add(ui::TextBox("ExcludeHint", { Left, Frame.y + 296, Width, 44 }, Text.Ref("ExcludeHint"), Small));
+	layout.Add(ui::TextBox("ExcludeTitle", { Left, Frame.y + 236, Width, 60 }, "", ui::text_style::Heading));
+	layout.Add(ui::TextBox("ExcludeHint", { Left, Frame.y + 296, Width, 44 }, Text.Ref("ExcludeHint"), ui::text_style::Hint));
 	layout.Add(v.names.Json());
-	layout.Add(ui::TextBox("ExcludeStatus", { Left, StatusY, Width, 44 }, "", Centered));
+	layout.Add(ui::TextBox("ExcludeStatus", { Left, StatusY, Width, 44 }, "", ui::text_style::Status));
 	v.buttons.SetWords("SaveExcludes", Text.Get("Save"));
 	v.buttons.SetWords("Back", Text.Get("Back"));
 	v.buttons.Fit(Art, ui::button_art::Small);
@@ -819,9 +815,36 @@ void ShowTab(size_t tab) {
 	if ((tab != RewardsTab || RewardsOn()) && !Group->IsOpen(view)) Group->Show(view);
 }
 
+// The tabs are the same in all views, so every view asks this first.
+auto TabCommand(std::string_view command) -> bool {
+	Chrome*    chrome = OpenChrome();
+	const auto tab    = chrome != nullptr ? chrome->PickTab(command) : std::nullopt;
+	if (tab) ShowTab(*tab);
+	return tab.has_value();
 }
 
-auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* resources) -> bool {
+void MonstersCommand(std::string_view command) {
+	if (!TabCommand(command)) (void)MonsterCommand(command);
+}
+
+void RewardsCommand(std::string_view command) {
+	if (!TabCommand(command)) (void)RewardCommand(Gui.context, command);
+}
+
+void SettingsViewCommand(std::string_view command) {
+	if (!TabCommand(command)) SettingsCommand(command);
+}
+
+void ExcludesCommand(std::string_view command) {
+	if (TabCommand(command)) return;
+	if (command == "SaveExcludes") SaveExcludes(Gui.context);
+	else if (command == "Back") Group->Show(SettingsIndex);
+	else (void)Excludes->names.OnCommand(Gui, command); // its arrows
+}
+
+}
+
+auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const D2RL::SharedEventService* events) -> bool {
 	(void)TabPictures.Load(context, resources, app::PluginId); // without it the tabs have no art, and it logs why
 	Excludes = std::make_unique<ExcludesView>();
 	Excludes->chrome.tabs.AddSprites(TabPictures); // all views have tabs of the same sizes
@@ -846,6 +869,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 			    CurrentZones().list.Closed(Gui);
 			    KeepView();
 		    },
+		.command   = MonstersCommand,
 		.textEntry = true,
 	} };
 	{ // also without rewards, so the views keep their places
@@ -865,6 +889,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 			        Rewards->chrome.shell.Closed();
 			        Rewards->list.Closed();
 		        },
+		    .command = RewardsCommand,
 		});
 	}
 	Settings = std::make_unique<SettingsView>();
@@ -881,6 +906,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 		    Settings->chrome.shell.Closed();
 		    Settings->page.Closed(Gui);
 	    },
+	    .command = SettingsViewCommand,
 	});
 	views.push_back({
 	    .id        = "Excludes",
@@ -894,6 +920,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 		    Excludes->chrome.shell.Closed();
 		    Excludes->names.Closed();
 	    },
+	    .command = ExcludesCommand,
 	});
 	for (ui::List* list : { &Monsters->list, &Rewards->list, &Excludes->names.Lines() }) Scrolling.Add(*list);
 	for (Chrome* chrome : { &Monsters->chrome, &Rewards->chrome, &Settings->chrome, &Excludes->chrome }) chrome->shell.Load(context, resources, app::PluginId, Scrolling);
@@ -911,33 +938,12 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 		return true;
 	});
 	if (!listening) context->LogInfo("This D2RLoader cannot switch tabs with a controller.");
-	return Group->Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = nullptr, .inGame = app::IsInGame });
+	return Group->Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = nullptr, .inGame = app::IsInGame, .events = events });
 }
 
 auto UpdateLayouts() -> bool { return Group && Group->UpdateLayouts(); }
 
 auto Toggle() -> bool { return Group && app::IsInGame() && Group->Toggle(); }
 auto Reveal() -> bool { return Group && app::IsInGame() && Group->Reveal(); }
-
-auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedEvents::UiMessageEvent* event, void*) noexcept -> D2RL::SharedEvents::UiMessageAction {
-	using D2RL::SharedEvents::UiMessageAction;
-	if (!Group || event->target == nullptr || event->command == nullptr || std::strcmp(event->target, app::PluginId) != 0) return UiMessageAction::Continue;
-
-	const std::string_view command = event->command;
-	Chrome* chrome = OpenChrome();
-	if (const auto tab = chrome != nullptr ? chrome->PickTab(command) : std::nullopt) {
-		ShowTab(*tab);
-	} else if (!Group->OnCommand(command)) {
-		if (Group->IsOpen(ExcludesIndex)) {
-			if (command == "SaveExcludes") SaveExcludes(context);
-			else if (command == "Back") Group->Show(SettingsIndex);
-			else (void)Excludes->names.OnCommand(Gui, command); // its arrows
-		} else if (Group->IsOpen(SettingsIndex)) SettingsCommand(command);
-		else if (Rewards && Group->IsOpen(1)) (void)RewardCommand(context, command);
-		else (void)MonsterCommand(command);
-	}
-	Group->Update();
-	return UiMessageAction::Consume;
-}
 
 }

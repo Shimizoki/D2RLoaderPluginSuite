@@ -71,7 +71,7 @@ auto PanelShell::Layout() const -> PanelLayout {
 	for (const auto& piece : pane_) {
 		if (piece) layout.Add(piece->Json());
 	}
-	TextStyle title = TitleStyle;
+	TextStyle title = text_style::Title;
 	title.ellipsis  = true;
 	layout.Add(TextBox("Heading", places_.title, props_.title, title));
 	layout.Add(close_->Json());

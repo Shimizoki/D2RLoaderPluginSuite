@@ -248,14 +248,8 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	if (!Check.Watch(context, { lifecycle, Threads, resources }, IsInGame, OnChecked)) return Fail(context, "table listener.");
 
 	if (!Text.Load(context, resources, Strings)) return Fail(context, "strings.");
-	if (!panel::Register(context, resources)) return Fail(context, "panel.");
+	if (!panel::Register(context, resources, events)) return Fail(context, "panel.");
 
-	const D2RL::SharedEvents::UiMessageListener listener {
-		.structSize = D2RL::SharedEvents::UiMessageListenerSize,
-		.callback   = panel::OnUiMessage,
-	};
-	D2RL::SharedEvents::ListenerHandle listenerHandle = D2RL::SharedEvents::InvalidHandle;
-	if (events->registerUiMessageListener(context, &listener, &listenerHandle) != D2RL::SharedEvents::Result::Success) return Fail(context, "button listener.");
 	if (!tracker::Start(context, lifecycle)) return Fail(context, "kill listener.");
 
 	const D2RL::Input::ActionRegistration action {

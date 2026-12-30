@@ -8,6 +8,7 @@
 #endif
 #include <windows.h>
 
+#include <cstring>
 #include <utility>
 
 namespace d2rl_ui {
@@ -39,7 +40,37 @@ auto PanelGroup::Register(const Ui& ui, const PanelServices& services) -> bool {
 		};
 		if (services.panels->registerPanel(ui.context, &panel, &handles_[i]) != D2RL::Panels::Result::Success) return false;
 	}
-	return true;
+	if (services.events == nullptr) return true;
+
+	const D2RL::SharedEvents::UiMessageListener listener {
+		.structSize = D2RL::SharedEvents::UiMessageListenerSize,
+		.callback   = OnUiMessage,
+		.userData   = this,
+	};
+	D2RL::SharedEvents::ListenerHandle handle = D2RL::SharedEvents::InvalidHandle;
+	if (services.events->registerUiMessageListener(ui.context, &listener, &handle) == D2RL::SharedEvents::Result::Success) return true;
+	ui.context->LogError("Could not listen for the clicks of the panel.");
+	return false;
+}
+
+auto __cdecl PanelGroup::OnUiMessage(const D2RL::PluginContext*, const D2RL::SharedEvents::UiMessageEvent* event, void* group) noexcept -> D2RL::SharedEvents::UiMessageAction {
+	using D2RL::SharedEvents::UiMessageAction;
+	auto& self = *static_cast<PanelGroup*>(group);
+	if (event->target == nullptr || event->command == nullptr || std::strcmp(event->target, self.ui_.target) != 0) return UiMessageAction::Continue;
+	self.Dispatch(event->command);
+	return UiMessageAction::Consume;
+}
+
+// The commands of the group first, and then the open view has them. Every command can change what a panel shows.
+void PanelGroup::Dispatch(std::string_view command) {
+	if (!OnCommand(command)) {
+		for (size_t i = 0; i < views_.size(); ++i) {
+			if (!IsOpen(i)) continue;
+			if (views_[i].command) views_[i].command(command);
+			break;
+		}
+	}
+	Update();
 }
 
 auto PanelGroup::UpdateLayouts() -> bool {

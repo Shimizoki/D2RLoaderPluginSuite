@@ -1,7 +1,7 @@
 # D2RLUI
 
 A guide to the [`d2rl_ui`](../../common/d2rl_ui) API in the game: each page shows code, and under it what that code
-makes. It changes nothing in the game and is never released.
+makes. The written reference is [the d2rl_ui README](../../common/d2rl_ui/README.md). It changes nothing in the game and is never released.
 
 Open it with **U** (D2RLoader Controls, **Shimizoki Suite**) or the console command `d2rlui`.
 

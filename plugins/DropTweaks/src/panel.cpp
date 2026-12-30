@@ -18,7 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <cstring>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -41,16 +41,18 @@ static_assert(std::string_view(Name) == "shimizoki-drop-tweaks/DropTweaks" && st
 constexpr auto WindowSpec = ui::shell::Side();
 constexpr auto PageBox    = ui::shell::PlacesOf(WindowSpec, true).body; // the positions in a page are relative to this
 constexpr int  InnerWidth = PageBox.width;
-constexpr int     ButtonsY = PageBox.height - ui::SmallButton.height; // at the bottom of the body
+constexpr int     ButtonsY = PageBox.height - ui::SmallButton.height; // where the footer of the shell is in a page
 constexpr int     StatusY  = ButtonsY - 65;
 
-constexpr ui::TextStyle Section { "$FontColorGoldYellow", "$MediumLargeFontSize", "left" };
-constexpr ui::TextStyle Small { "$FontColorWhite", "$SmallFontSize", "left" };
-constexpr ui::TextStyle SmallCenter { "$FontColorWhite", "$SmallFontSize", "center" };
-
-ui::PanelShell  Shell { Name, WindowSpec, { .title = app::Text.Ref("Title"), .tabs = true } };
+ui::PanelShell  Shell { Name, WindowSpec, { .title = app::Text.Ref("Title"), .tabs = true, .footer = ui::SmallButton.height } };
 ui::Label       Status { "Status" };
 ui::Mouse       Mouse;
+
+// The buttons of one page, in the footer of the shell. A page is at PageBox, so its positions are relative to that.
+auto PageFooter(std::vector<ui::FooterButton> buttons) -> ui::Footer {
+	const ui::Box room = Shell.FooterBox();
+	return ui::Footer({ room.x - PageBox.x, room.y - PageBox.y, room.width, room.height }, ui::SmallButton, std::move(buttons));
+}
 
 enum class Page { Drops, Rarity, Types, Declutter, Log };
 bool Unsaved = false;
@@ -109,7 +111,7 @@ form::Form Drops { "Drops", { 0, 0, InnerWidth, ButtonsY - 80 }, {
         }),
     }),
 } };
-ui::Button Reset { "Reset", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
+ui::Footer DropsFooter = PageFooter({ { "Reset", "@d2r:CfgDefault" } });
 
 // Page 2: the odds. One row for each roll, with a heading above each group. The rows are low, so that all of them fit.
 auto OddsRow(rarity::Kind kind, const char* text) -> form::Node {
@@ -124,7 +126,7 @@ form::Form Odds { "Odds", { 0, 0, InnerWidth, StatusY }, {
     form::Section("Quality", { OddsRow(rarity::Superior, "Superior"), OddsRow(rarity::Broken, "Broken") }),
     form::Section("EtherealSockets", { OddsRow(rarity::Ethereal, "Ethereal"), OddsRow(rarity::Sockets, "Sockets") }),
 }, { 70, 16 } };
-ui::Button ResetOdds { "ResetOdds", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
+ui::Footer OddsFooter = PageFooter({ { "ResetOdds", "@d2r:CfgDefault" } });
 
 // Page 3: the weight of each item type. The form is higher than the page, so the game scrolls it.
 ui::ScrollArea TypeArea { "TypeArea", { 0, 0, InnerWidth, StatusY - 10 } };
@@ -156,7 +158,7 @@ form::Form Kinds { "Kinds", { 0, 0, TypeArea.ContentWidth(), StatusY - 10 }, {
     form::Section("TypeWeapons", TypeRows(types::Sword, types::Orb)),
     form::Section("TypeOther", TypeRows(types::Ring, types::Gold)),
 }, { 70, 16 } };
-ui::Button ResetTypes { "ResetTypes", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
+ui::Footer TypesFooter = PageFooter({ { "ResetTypes", "@d2r:CfgDefault" } });
 
 // Page 4: the declutter list. It can have any length. The rows are a window on it.
 constexpr int RowCount  = 10; // on the screen
@@ -175,17 +177,21 @@ struct Row {
 	    : number(std::to_string(index)), name("RowName" + number),
 	      keep("RowKeep" + number, { RowWidth - 355, 20, 0.45F }, { 0, clutter::Normal }, [](int value) { return std::to_string(value) + "%"; }, {}, 100) {}
 
+	// Before Json(): the art of the button needs the plugin to be loaded.
+	void MakeRemove() { remove.emplace("Remove" + number, ui::Position { RowWidth - 58, (RowHeight - 6 - 46) / 2 }, app::Text.Ref("RemoveTooltip"), ui::button_art::SmallReject(Art)); }
+
 	auto Json() const -> std::vector<std::string> {
 		return {
-			ui::TextBox("RowName" + number, { 36, 0, 280, RowHeight - 6 }, "", { "$FontColorLightGold", "$SmallFontSize", "left", true }),
+			ui::TextBox("RowName" + number, { 36, 0, 280, RowHeight - 6 }, "", ui::text_style::LineLabel),
 			keep.Json(),
-			ui::RemoveButton("Remove" + number, { RowWidth - 58, (RowHeight - 6 - 46) / 2 }, app::Text.Ref("RemoveTooltip"), ui::button_art::SmallReject(Art)).Json(),
+			remove->Json(),
 		};
 	}
 
 	std::string number;
 	ui::Label   name;
 	ui::Slider  keep;
+	std::optional<ui::RemoveButton> remove;
 };
 
 auto MakeRows() -> std::vector<Row> {
@@ -203,8 +209,7 @@ auto AddItems() -> std::vector<std::string> {
 ui::Dropdown     Add { "AddItem", 0, 4, AddItems() };
 std::vector<Row> Rows = MakeRows();
 ui::Label        Hint { "ClutterHint" };
-ui::Button       AddCommon { "AddCommon", app::Text.Ref("Common"), { 0, ButtonsY }, ui::SmallButton };
-ui::Button       ClearList { "ClearList", "@d2r:CfgDefault", { InnerWidth - 366, ButtonsY }, ui::SmallButton };
+ui::Footer       ClutterFooter = PageFooter({ { "AddCommon", app::Text.Ref("Common") }, { "ClearList", "@d2r:CfgDefault" } });
 
 // Page 5: diagnostics
 std::string LastSnapshot; // the result of the last click
@@ -232,29 +237,29 @@ auto BuildLayout() -> std::string {
 	layout.Add(Tabs.Json(TabPictures, Shell.Border()));
 
 	for (form::Form* form : { &Drops, &Odds, &Kinds, &Log }) form->Localize(app::Text);
-	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Drops), { Drops.Json(), Reset.Json() }));
-	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Rarity), { Odds.Json(), ResetOdds.Json() }));
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Drops), { Drops.Json(), DropsFooter.Json() }));
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Rarity), { Odds.Json(), OddsFooter.Json() }));
 
-	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Types), { TypeArea.Json({ Kinds.Json() }, Kinds.Height()), ResetTypes.Json() }));
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Types), { TypeArea.Json({ Kinds.Json() }, Kinds.Height()), TypesFooter.Json() }));
 
 	std::vector<std::string> list;
-	list.push_back(ui::TextBox("ClutterHint", { 0, 68, InnerWidth, 44 }, "", Small));
+	list.push_back(ui::TextBox("ClutterHint", { 0, 68, InnerWidth, 44 }, "", ui::text_style::Hint));
+	for (auto& row : Rows) row.MakeRemove();
 	list.push_back(Clutter.Json([](int slot, const ui::Box&) { return Rows[static_cast<size_t>(slot)].Json(); }));
-	list.push_back(AddCommon.Json());
-	list.push_back(ClearList.Json());
+	list.push_back(ClutterFooter.Json());
 	list.push_back(Add.Json()); // last, so it is above the rest
 	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Declutter), list));
 
 	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Log), { Log.Json() }));
 
-	layout.Add(ui::TextBox("Status", { PageBox.x, PageBox.y + StatusY, InnerWidth, 50 }, "", Small));
+	layout.Add(ui::TextBox("Status", { PageBox.x, PageBox.y + StatusY, InnerWidth, 50 }, "", ui::text_style::Status));
 	return layout.Json();
 }
 
 void RefreshDrops(const settings::Values& cfg, const app::Stats& stats) {
 	Drops.Refresh(Gui);
 	const auto def = settings::Defaults();
-	Reset.SetEnabled(Gui, cfg.extraTenths != def.extraTenths || cfg.monsters != def.monsters || cfg.chests != def.chests || cfg.findItem != def.findItem || cfg.quests != def.quests || cfg.pluginRolls != def.pluginRolls);
+	DropsFooter.SetEnabled(Gui, "Reset", cfg.extraTenths != def.extraTenths || cfg.monsters != def.monsters || cfg.chests != def.chests || cfg.findItem != def.findItem || cfg.quests != def.quests || cfg.pluginRolls != def.pluginRolls);
 
 	if (cfg.extraTenths < 0) {
 		Status.Set(Gui, app::Text.Get("DropsBlocked", { std::to_string(stats.blocked) }));
@@ -271,13 +276,13 @@ void RefreshDrops(const settings::Values& cfg, const app::Stats& stats) {
 
 void RefreshRarity(const settings::Values& cfg) {
 	Odds.Refresh(Gui);
-	ResetOdds.SetEnabled(Gui, cfg.odds != rarity::Vanilla);
+	OddsFooter.SetEnabled(Gui, "ResetOdds", cfg.odds != rarity::Vanilla);
 	Status.Set(Gui, hooks::CanChangeRarity() ? std::string {} : app::Text.Get("SomeOddsFail"));
 }
 
 void RefreshTypes(const settings::Values& cfg) {
 	Kinds.Refresh(Gui);
-	ResetTypes.SetEnabled(Gui, cfg.types != types::Values {});
+	TypesFooter.SetEnabled(Gui, "ResetTypes", cfg.types != types::Values {});
 	Status.Set(Gui, hooks::CanChangeTypes() ? std::string {} : app::Text.Get(catalog::Ready() ? "TypesFail" : "TypesUnread"));
 }
 
@@ -287,8 +292,8 @@ void RefreshClutter(const settings::Values& cfg, const app::Stats& stats) {
 	Hint.Set(Gui, app::Text.Get(rules.empty() ? "ListEmpty" : "KeepHint"));
 	Clutter.SetCount(Gui, static_cast<int>(rules.size())); // fills the rows
 	if (const int line = std::exchange(Reveal, -1); line >= 0) Clutter.EnsureVisible(Gui, line);
-	AddCommon.SetEnabled(Gui, std::ranges::any_of(clutter::Catalog, [&](const auto& choice) { return choice.common && !clutter::Has(rules, choice.id); }));
-	ClearList.SetEnabled(Gui, !rules.empty());
+	ClutterFooter.SetEnabled(Gui, "AddCommon", std::ranges::any_of(clutter::Catalog, [&](const auto& choice) { return choice.common && !clutter::Has(rules, choice.id); }));
+	ClutterFooter.SetEnabled(Gui, "ClearList", !rules.empty());
 	Status.Set(Gui, hooks::CanDeclutter() ? app::Text.Get("Removed", { std::to_string(stats.removed) }) : app::Text.Get("DeclutterFails"));
 }
 
@@ -316,17 +321,15 @@ void Bind(ui::WidgetHandle panel) {
 	for (size_t i = 0; i < TabKeys.size(); ++i) Tabs.SetText(Gui, i, app::Text.Get(TabKeys[i]));
 
 	for (auto* page : { &Drops, &Odds, &Kinds, &Log }) page->Bind(Gui, panel);
-	Reset.Bind(Gui, panel);
-	ResetOdds.Bind(Gui, panel);
+	for (auto* footer : { &DropsFooter, &OddsFooter, &TypesFooter, &ClutterFooter }) footer->Bind(Gui, panel);
 	TypeArea.Bind(Gui, panel);
-	ResetTypes.Bind(Gui, panel);
 
 	Add.Bind(Gui, panel);
 	Hint.Bind(Gui, panel);
 	for (auto& row : Rows) {
 		row.name.Bind(Gui, panel);
 		row.keep.Bind(Gui, panel);
-		(void)Gui.Connect(panel, "Remove" + row.number);
+		row.remove->Bind(Gui, panel);
 	}
 	Clutter.SetFill([](int slot, int item) {
 		const auto cfg = app::ReadSettings();
@@ -337,8 +340,6 @@ void Bind(ui::WidgetHandle panel) {
 		row.keep.Set(Gui, rule.percent);
 	});
 	Clutter.Bind(Gui, panel);
-	AddCommon.Bind(Gui, panel);
-	ClearList.Bind(Gui, panel);
 
 	ListOpen = false;
 	Clutter.SetCovered(false);
@@ -490,6 +491,7 @@ ui::PanelGroup Group {
 	        .refresh = Refresh,
 	        .frame   = OnFrame,
 	        .closed  = OnClosed,
+	        .command = [](std::string_view command) { if (!OnView(command)) (void)OnSetting(command); },
 	    },
 	},
 	{
@@ -503,7 +505,7 @@ ui::PanelGroup Group {
 
 }
 
-auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
+auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input, const D2RL::SharedEventService* events) -> bool {
 	Scrolling.Add(Clutter);
 	Scrolling.Add(TypeArea);
 	Clutter.Load(Gui.context, resources, app::PluginId);
@@ -522,20 +524,10 @@ auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationSe
 		return true;
 	});
 	if (!listening) Gui.context->LogInfo("This D2RLoader cannot switch tabs with a controller.");
-	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame });
+	return Group.Register(Gui, { .panels = app::Panels, .threads = app::Threads, .resources = resources, .strings = strings, .inGame = app::IsInGame, .events = events });
 }
 
 auto Toggle() -> bool { return Group.Toggle(); }
 auto Reveal() -> bool { return Group.Reveal(); }
-
-auto __cdecl OnUiMessage(const D2RL::PluginContext*, const D2RL::SharedEvents::UiMessageEvent* event, void*) noexcept -> D2RL::SharedEvents::UiMessageAction {
-	using D2RL::SharedEvents::UiMessageAction;
-	if (event->target == nullptr || event->command == nullptr || std::strcmp(event->target, app::PluginId) != 0) return UiMessageAction::Continue;
-
-	const std::string_view command = event->command;
-	if (!Group.OnCommand(command) && !OnView(command)) (void)OnSetting(command);
-	Group.Update();
-	return UiMessageAction::Consume;
-}
 
 }
