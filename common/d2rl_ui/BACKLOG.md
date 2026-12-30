@@ -32,8 +32,8 @@ panel, and each of the two frames can have a border.
 | List card or row background | KillCounter (list card), DropTweaks (row background) | built card from a row art | done: `card::Build`, `ListStyle::art` |
 | Labelled checkbox or setting row | DropTweaks, RepositionPOI, TZTweaks, KillCounter | control and text placed by hand | done: `form::Form` |
 | Pager | DropTweaks, RepositionPOI | arrow buttons and text | done: `List` |
-| Search box | KillCounter | raw text input, polled each frame | open |
-| Multi-line text editor | KillCounter | label lines, SDK text session, `editor.hpp` | open |
+| Text box, single-line (search) | KillCounter | `TextInput` (`text_input.hpp`) | done: [text-box](design/text-box/3-implementation.md) |
+| Text box, multi-line (editor) | KillCounter | `TextArea` (`text_area.hpp`) | done: [text-box](design/text-box/3-implementation.md) |
 | Mouse wheel scrolling | KillCounter | own input listener, `ScrollBar` has no wheel | done: `List`, `ScrollInput` |
 | Sortable column header | KillCounter | text placed next to `SortArrows` over a `List` | done: `Table` |
 | Table with a header | TZTweaks (zones) | rows and header built by hand in a `List` | done: `Table` |
@@ -66,7 +66,11 @@ content box and the window chrome.
 - Tune single panels on the screen with `padding`, where the default looks wrong.
 - The game lets the wheel through only over a closed dropdown. The shell stops it for every panel.
 - Test with a controller: focus order and the default widget of each panel.
-- Later: a footer in the shell, for a row of buttons at the bottom (TZ Tweaks settings has three).
+- Escape on a sub-panel closes the whole window instead of going back one level (seen in game 2026-12-30 on the Kill
+  Counter excludes, after Save). While the text box has the keyboard, Escape goes back, because the box gets the key;
+  without it the game gets the key and closes the panel. Probably the same on every sub-panel; not checked.
+- A footer in the shell (`.footer` and `Footer`, [design/text-box](design/text-box/3-implementation.md)): built, in Kill
+  Counter excludes and TZ Tweaks settings, and accepted in game.
 
 ## Scroll list
 

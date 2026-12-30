@@ -46,10 +46,12 @@ public:
 	// True if the mouse is on the open list. Buttons below the list would take the mouse wheel from it.
 	auto MouseOnList(const Ui& ui, const Mouse& mouse) const -> bool;
 
+	// The open list of any dropdown, or NoItem. D2R has one list for all of them, and a press on it must not count for
+	// what is under it.
+	static auto OpenList(const Ui& ui) -> WidgetHandle;
+
 private:
 	static constexpr int RowHeight = 40;
-
-	static auto OpenList(const Ui& ui) -> WidgetHandle; // the shared list, or NoItem if it is not open
 
 	auto TextName() const -> std::string { return name_ + "Text"; }
 	void Show(const Ui& ui, int index) const; // the item in the text box

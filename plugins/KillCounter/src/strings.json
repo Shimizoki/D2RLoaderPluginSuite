@@ -81,7 +81,6 @@
 	{ "Key": "ExcludeHint", "enUS": "Ids, super unique names, shown names or row numbers, divided by commas.", "jaJP": "ID、スーパーユニーク名、表示名、行番号をカンマ(,)で区切って入力します。", "esES": "IDs, superúnicos, nombres o números de fila, separados por comas.", "esMX": "IDs, superúnicos, nombres o números de fila, separados por comas.", "zhCN": "输入ID、超级暗金名、显示名称或行号，用逗号分隔。", "zhTW": "輸入ID、超級獨特名、顯示名稱或行號，用逗號分隔。" },
 	{ "Key": "Save", "enUS": "Save", "jaJP": "保存", "esES": "Guardar", "esMX": "Guardar", "zhCN": "保存", "zhTW": "儲存" },
 	{ "Key": "Back", "enUS": "Back", "jaJP": "戻る", "esES": "Atrás", "esMX": "Atrás", "zhCN": "返回", "zhTW": "返回" },
-	{ "Key": "ClickToType", "enUS": "Click the text to type.", "jaJP": "テキストをクリックして入力します。", "esES": "Haz clic en el texto para escribir.", "esMX": "Haz clic en el texto para escribir.", "zhCN": "点击文字即可输入。", "zhTW": "點擊文字即可輸入。" },
 	{ "Key": "Saved", "enUS": "Saved.", "jaJP": "保存しました。", "esES": "Guardado.", "esMX": "Guardado.", "zhCN": "已保存。", "zhTW": "已儲存。" },
 	{ "Key": "NotSaved", "enUS": "Not saved. See the log.", "jaJP": "保存できませんでした。ログを確認してください。", "esES": "No se guardó. Mira el registro.", "esMX": "No se guardó. Revisa el registro.", "zhCN": "未保存。请查看日志。", "zhTW": "未儲存。請查看記錄。" },
 

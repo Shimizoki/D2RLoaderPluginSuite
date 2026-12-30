@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <vector>
 
 namespace d2rl_ui::shell {
 
@@ -47,6 +48,10 @@ inline constexpr int DialogBand   = 93; // the title band
 inline constexpr int DialogCorner = 66; // from a side to where the corner ornaments end (ModalCup.clear)
 
 // The pane of a built side panel, which is strips of the waypoint picture below the title.
+// The row of buttons at the bottom of a panel (design/text-box).
+inline constexpr int FooterGap   = 28; // between buttons, as in the Options menu
+inline constexpr int FooterAbove = 24; // between the body and the buttons
+
 inline constexpr int PaneX      = 136;
 inline constexpr int PaneY      = 135;
 inline constexpr int PaneWidth  = 890;
@@ -64,10 +69,11 @@ struct Places {
 	Box frame, title;
 	Box tabRow, border; // empty without tabs
 	Box body;
+	Box footer; // empty without one; the body ends above it
 };
 
 // All boxes are from the center of the screen. `padding` replaces the one of the game.
-constexpr auto PlacesOf(const Spec& spec, bool tabs, const std::optional<Padding>& padding = std::nullopt) -> Places {
+constexpr auto PlacesOf(const Spec& spec, bool tabs, const std::optional<Padding>& padding = std::nullopt, int footerHeight = 0) -> Places {
 	const bool side = spec.kind == Kind::Side;
 	const Box  frame { -((spec.width + 1) / 2), spec.centerY - (side ? (spec.height + 1) / 2 : spec.height / 2), spec.width, spec.height };
 	const auto at = [&](int x, int y, int width, int height) { return Box { frame.x + x, frame.y + y, width, height }; };
@@ -98,6 +104,29 @@ constexpr auto PlacesOf(const Spec& spec, bool tabs, const std::optional<Padding
 
 	const Padding pad = padding.value_or(standard);
 	places.body       = at(pad.left, pad.top, spec.width - pad.left - pad.right, spec.height - pad.top - pad.bottom);
+	if (footerHeight > 0) {
+		places.body.height -= footerHeight + FooterAbove;
+		places.footer = { places.body.x, places.body.y + places.body.height + FooterAbove, places.body.width, footerHeight };
+	}
+	return places;
+}
+
+// Where `count` buttons of one width go in the room of a footer: a centered row, the first button on the left. `art` is
+// the width of the game's button, and `label` the width that the widest words need, or 0 if that is not known. Buttons
+// are as wide as the art, or wider for the words. A row that is too wide makes them as narrow as the words allow, and
+// if that is still too wide, more rows follow. The last row is in the room, and the ones before it go above it.
+inline auto FooterPlaces(const Box& room, int count, int art, int label) -> std::vector<Box> {
+	std::vector<Box> places;
+	if (count <= 0) return places;
+	int width = std::max(art, label);
+	if (label > 0 && count * width + (count - 1) * FooterGap > room.width) width = label;
+	const int row  = std::clamp((room.width + FooterGap) / (width + FooterGap), 1, count);
+	const int rows = (count + row - 1) / row;
+	for (int i = 0; i < count; ++i) {
+		const int inRow = std::min(row, count - i / row * row);
+		const int left  = room.x + (room.width - inRow * width - (inRow - 1) * FooterGap) / 2;
+		places.push_back({ left + i % row * (width + FooterGap), room.y - (rows - 1 - i / row) * (room.height + FooterGap), width, room.height });
+	}
 	return places;
 }
 

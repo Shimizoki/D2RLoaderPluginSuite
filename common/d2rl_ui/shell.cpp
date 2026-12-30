@@ -21,7 +21,7 @@ auto Rectangle(const char* name, const Box& box, const char* color) -> std::stri
 }
 
 PanelShell::PanelShell(std::string name, const shell::Spec& spec, ShellProps props)
-    : name_(std::move(name)), spec_(spec), props_(std::move(props)), places_(shell::PlacesOf(spec_, props_.tabs, props_.padding)), border_(props_.border) {
+    : name_(std::move(name)), spec_(spec), props_(std::move(props)), places_(shell::PlacesOf(spec_, props_.tabs, props_.padding, props_.footer)), border_(props_.border) {
 	if (border_ == shell::Border::Default) border_ = spec_.kind == shell::Kind::Side ? shell::Border::Gold : shell::Border::Box;
 	if (!props_.tabs) border_ = shell::Border::None;
 	if (border_ == shell::Border::Gold) borders_.Add(BorderStyle::Gold, places_.border);

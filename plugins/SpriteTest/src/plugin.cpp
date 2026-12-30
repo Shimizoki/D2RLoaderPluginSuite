@@ -4,10 +4,13 @@
 // again from another seed. "Tabs" goes to a second view with built tabs (tabs_view.hpp), and "Panels" there to a third
 // with framed, tabbed panels (frames_view.hpp). "Rows" goes to a trial of setting rows (rows_view.hpp), and "Scroll" there to the scroll
 // list and area (scroll_view.hpp). "Shell" goes to the samples of the panel shell (shell_view.hpp), and "Table" to the tables (table_view.hpp). "Cards" goes to the row art at several
-// sizes (cards_view.hpp), and "Buttons" there to buttons of any width (buttons_view.hpp). Open it with U or the console command spritetest.
+// sizes (cards_view.hpp), and "Buttons" there to buttons of any width (buttons_view.hpp). "Inputs" goes to the text box spike
+// (inputs_view.hpp), and "Footer" to the rows of bottom buttons (footer_view.hpp). Open it with U or the console command spritetest.
 #include "buttons_view.hpp"
 #include "cards_view.hpp"
+#include "footer_view.hpp"
 #include "frames_view.hpp"
+#include "inputs_view.hpp"
 #include "rows_view.hpp"
 #include "scroll_view.hpp"
 #include "shell_view.hpp"
@@ -168,6 +171,10 @@ constexpr size_t TableViews = ShellViews + shell_view::Count; // the table, and 
 ui::Button       ToTable { "ToTable", "Table", { -796, 540, 0.7F }, ui::SmallButton };
 ui::Button       ToCards { "ToCards", "Cards", { -536, 540, 0.7F }, ui::SmallButton };
 constexpr size_t CardViews = TableViews + 2;
+ui::Button       ToInputs { "ToInputs", "Inputs", { -276, 540, 0.7F }, ui::SmallButton };
+constexpr size_t InputViews = CardViews + 2;
+ui::Button       ToFooter { "ToFooter", "Footer", { -16, 540, 0.7F }, ui::SmallButton };
+constexpr size_t FooterViews = InputViews + 1;
 ui::CloseButton  RightSlot { "RightSlot", { 0, 0 }, false };
 ui::SquareButton LeftSlot { "LeftSlot", { 0, 0 }, ui::BackIcon };
 ui::SquareButton TopSlotA { "TopSlotA", { 0, 0 }, ui::BackIcon };
@@ -287,6 +294,8 @@ auto Layout() -> std::string {
 	layout.Add(ToShell.Json());
 	layout.Add(ToTable.Json());
 	layout.Add(ToCards.Json());
+	layout.Add(ToInputs.Json());
+	layout.Add(ToFooter.Json());
 	layout.Add(Close.Json());
 	layout.Add(Size.Json()); // the dropdowns last, so their lists are above the rest
 	layout.Add(TopSlot.Json());
@@ -326,6 +335,8 @@ ui::PanelGroup Group {
 			        ToShell.Bind(Gui, panel);
 			        ToTable.Bind(Gui, panel);
 			        ToCards.Bind(Gui, panel);
+			        ToInputs.Bind(Gui, panel);
+			        ToFooter.Bind(Gui, panel);
 			        Close.Bind(Gui, panel);
 			        Apply(Gui.context);
 		        },
@@ -462,6 +473,27 @@ ui::PanelGroup Group {
 	    .refresh = [] {},
 	    .frame   = {},
 	    .closed  = {},
+	},
+	{
+	    .id        = "SpriteTestInputs",
+	    .name      = "shimizoki-sprite-test/SpriteTestInputs",
+	    .path      = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestInputshd.json",
+	    .layout    = [] { return inputs_view::Layout("shimizoki-sprite-test/SpriteTestInputs"); },
+	    .bind      = [](ui::WidgetHandle panel, bool) { inputs_view::Bind(Gui, panel); },
+	    .refresh   = [] {},
+	    .frame     = [] { inputs_view::Frame(Gui); },
+	    .closed    = [] { inputs_view::Closed(); },
+	    .textEntry = true,
+	},
+	{
+	    .id      = "SpriteTestFooter",
+	    .name    = "shimizoki-sprite-test/SpriteTestFooter",
+	    .path    = "data/global/ui/layouts/shimizoki-sprite-test/SpriteTestFooterhd.json",
+	    .layout  = [] { return footer_view::Layout("shimizoki-sprite-test/SpriteTestFooter"); },
+	    .bind    = [](ui::WidgetHandle panel, bool) { footer_view::Bind(Gui, panel); },
+	    .refresh = [] {},
+	    .frame   = {},
+	    .closed  = {},
 	} },
 	{
 	    .has     = [](bool) { return false; },
@@ -484,7 +516,20 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 	if (event->target == nullptr || event->command == nullptr || std::strcmp(event->target, PluginId) != 0) return UiMessageAction::Continue;
 
 	const std::string_view command = event->command;
-	if (command == "Size") {
+	if (Group.IsOpen(InputViews) && inputs_view::OnCommand(Gui, command)) {
+		// a change event of a text box, or an arrow of a scrollbar
+	} else if (command == "ToInputs") {
+		Group.Show(InputViews);
+		Group.Update();
+	} else if (Group.IsOpen(FooterViews) && footer_view::OnCommand(command)) {
+		// a sample button
+	} else if (command == "ToFooter") {
+		Group.Show(FooterViews);
+		Group.Update();
+	} else if (command == "InputsBack" || command == "FooterBack") {
+		Group.Show(0);
+		Group.Update();
+	} else if (command == "Size") {
 		Shown = static_cast<size_t>(Size.Selected(Gui).value_or(0)) % std::size(Views);
 		Apply(context);
 	} else if (command == "TopSlot") {
@@ -642,6 +687,8 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	table_view::Load(context, Resources, input, widgets, PluginId);
 	cards_view::Load(context, Resources, PluginId);
 	buttons_view::Load(context, Resources, PluginId);
+	inputs_view::Load(context, Resources, input, widgets, PluginId);
+	footer_view::Load(context, Resources, PluginId);
 	if (!Group.Register(Gui, { .panels = Panels, .threads = Threads, .resources = Resources, .strings = nullptr, .inGame = InGame })) return fail("panel.");
 
 	const D2RL::SharedEvents::UiMessageListener listener {

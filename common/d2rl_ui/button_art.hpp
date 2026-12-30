@@ -18,6 +18,7 @@ struct Art {
 };
 
 inline constexpr Art Small { "small", "data/hd/global/ui/frontend/hd/final/frontend_buttonsmall.sprite", SmallButton, 64 };
+inline constexpr Art Medium { "med", "data/hd/global/ui/frontend/hd/final/frontend_buttonmed.sprite", OptionsButton, 64 };
 inline constexpr Art Modal { "modal", "data/hd/global/ui/panel/modals/modalbutton.sprite", { R"(PANEL\Modals\ModalButton)", 531, 102, "cursor_menu_select_hd" }, 64 };
 
 // The style of a button of this width, for Button. Built on first use. The game's own button if the art cannot be read
@@ -28,7 +29,8 @@ auto Sized(const card_art::Source& source, const Art& art, int width) -> ButtonS
 // own button, scaled to about that size, if the art cannot be read.
 auto SmallReject(const card_art::Source& source) -> RemoveArt;
 
-// The width that holds a label (UTF-8) at the size of button text.
-auto Width(const card_art::Source& source, const Art& art, std::string_view label) -> int;
+// The width that holds a label (UTF-8) at the size of button text, with `padding` from each end of the button to it.
+inline constexpr int LabelPadding = 56;
+auto Width(const card_art::Source& source, const Art& art, std::string_view label, int padding = LabelPadding) -> int;
 
 }

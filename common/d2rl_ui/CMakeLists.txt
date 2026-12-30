@@ -9,6 +9,7 @@ add_library(d2rl_ui STATIC
 	confirm.cpp
 	dropdown.cpp
 	dropdown_scrollbar.cpp
+	footer.cpp
 	form.cpp
 	frame.cpp
 	game_art.cpp
@@ -31,6 +32,8 @@ add_library(d2rl_ui STATIC
 	tab_sprites.cpp
 	table.cpp
 	tabs.cpp
+	text_area.cpp
+	text_input.cpp
 	ui.cpp
 	window.cpp
 )
@@ -44,4 +47,19 @@ if(BUILD_TESTING)
 	target_link_libraries(card_build_test PRIVATE shimizoki_build)
 	target_include_directories(card_build_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 	add_test(NAME d2rl-ui.card-build COMMAND card_build_test)
+
+	add_executable(input_art_test tests/input_art_test.cpp)
+	target_link_libraries(input_art_test PRIVATE shimizoki_build)
+	target_include_directories(input_art_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+	add_test(NAME d2rl-ui.input-art COMMAND input_art_test)
+
+	add_executable(text_model_test tests/text_model_test.cpp)
+	target_link_libraries(text_model_test PRIVATE shimizoki_build)
+	target_include_directories(text_model_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+	add_test(NAME d2rl-ui.text-model COMMAND text_model_test)
+
+	add_executable(footer_test tests/footer_test.cpp)
+	target_link_libraries(footer_test PRIVATE shimizoki_build)
+	target_include_directories(footer_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+	add_test(NAME d2rl-ui.footer COMMAND footer_test)
 endif()
