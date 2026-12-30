@@ -61,6 +61,7 @@ private:
 	std::vector<std::string> items_;
 	std::string              tooltip_;
 	WidgetHandle             widget_ = NoItem;
+	WidgetHandle             shade_  = NoItem; // over a disabled dropdown
 	DropdownScrollbar        scrollbar_;
 	mutable Label            text_;
 };

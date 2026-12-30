@@ -11,7 +11,10 @@ void Dropdown::SetItems(std::vector<std::string> items) { items_ = std::move(ite
 
 void Dropdown::SetTooltip(std::string tooltip) { tooltip_ = std::move(tooltip); }
 
-void Dropdown::SetEnabled(const Ui& ui, bool enabled) const { (void)ui.widgets->setWidgetEnabled(ui.context, widget_, enabled); }
+void Dropdown::SetEnabled(const Ui& ui, bool enabled) const {
+	(void)ui.widgets->setWidgetEnabled(ui.context, widget_, enabled);
+	(void)ui.widgets->setWidgetVisible(ui.context, shade_, !enabled);
+}
 
 auto Dropdown::Json() const -> std::string {
 	std::vector<std::string> states;
@@ -34,12 +37,15 @@ auto Dropdown::Json() const -> std::string {
 	        .Tooltip(tooltip_));
 	// Between the left edge and the arrow.
 	const std::string_view first = items_.empty() ? std::string_view() : std::string_view(items_.front());
-	return dropdown + "," + TextBox(TextName(), { box_.x + 24, box_.y, box_.width - 89, Height }, first, { "$FontColorLightGold", "$MediumFontSize", "center", true });
+	return dropdown + "," + TextBox(TextName(), { box_.x + 24, box_.y, box_.width - 89, Height }, first, { "$FontColorLightGold", "$MediumFontSize", "center", true })
+	    + "," + Shade(name_ + "Shade", { box_.x, box_.y, box_.width, Height });
 }
 
 void Dropdown::Bind(const Ui& ui, WidgetHandle panel) {
 	widget_ = ui.Connect(panel, name_, D2RL::Widgets::EventKind::DropdownChanged);
 	text_.Bind(ui, panel);
+	shade_ = ui.Find(panel, name_ + "Shade");
+	(void)ui.widgets->setWidgetVisible(ui.context, shade_, false);
 }
 
 void Dropdown::Show(const Ui& ui, int index) const {

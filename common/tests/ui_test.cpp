@@ -136,9 +136,11 @@ static void Layouts() {
 	CHECK(ui::Container("C", { 1, 2, 3, 4 }, { "{}", "{}" }) == R"({"type":"Widget","name":"C","fields":{"rect":{"x":1,"y":2,"width":3,"height":4}},"children":[{},{}]})");
 
 	const auto button = ui::Button("Apply", "Say \"hi\"", { 10, 20 }).Json();
-	for (const char* part : { R"("filename":"FrontEnd\\HD\\Final\\FrontEnd_ButtonMed")", R"("disabledFrame":2)", R"("hoveredFrame":3)", R"("sound":"select")", R"("textString":"Say \"hi\"")", R"("text/style":"$StyleFEButtonText")", R"("scale":1})" }) {
+	for (const char* part : { R"("filename":"FrontEnd\\HD\\Final\\FrontEnd_ButtonMed")", R"("disabledFrame":2)", R"("hoveredFrame":3)", R"("sound":"select")", R"("textString":"Say \"hi\"")", R"("textColor":[0,0,0,0])", R"("scale":1})" }) {
 		CHECK(button.find(part) != std::string::npos);
 	}
+	// The visible label is inside the frame of the art (472 wide), and the widget has its own text for hover.
+	CHECK(button.find(R"("name":"ApplyLiveLabel","fields":{"rect":{"x":32,"y":0,"width":408,"height":118})") != std::string::npos);
 	CHECK(ui::CloseButton("X", {}).Json().find("acceptsEscKeyEverywhere") != std::string::npos);
 	CHECK(ui::CloseButton("X", {}, false).Json().find("acceptsEscKeyEverywhere") == std::string::npos);
 

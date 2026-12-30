@@ -97,6 +97,7 @@ private:
 	WidgetHandle       handle_ = NoItem;
 	WidgetHandle       down_   = NoItem;
 	WidgetHandle       up_     = NoItem;
+	WidgetHandle       shade_  = NoItem; // over a disabled slider and its value
 	bool               enabled_ = true;
 	std::optional<int> shown_;
 	bool               dragging_ = false;

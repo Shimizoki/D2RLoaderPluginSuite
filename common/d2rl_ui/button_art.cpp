@@ -66,14 +66,18 @@ auto SmallReject(const card_art::Source& source) -> RemoveArt {
 	return { name.c_str(), 1.0F, RejectArt.hoveredFrame, RejectArt.pressedFrame };
 }
 
-auto Width(const card_art::Source& source, const Art& art, std::string_view label, int padding) -> int {
+auto TextWidth(const card_art::Source& source, std::string_view label) -> int {
 	static FontMetrics font;
 	if (!font.Loaded() && source.context != nullptr && game_art::CanRead(source.context, source.resources)) {
 		font = FontMetrics(game_art::ReadFile(source.context, source.resources, "data/hd/ui/fonts/exocetblizzardot-medium.otf"));
 	}
 	// Without the font, a guess: most letters are about two thirds of an em.
 	const float ems = font.Loaded() ? font.Width(label) : FontMetrics {}.Width(label);
-	const int   text = static_cast<int>(ems * TextSize * theme::UnitsPerPoint + 0.5f);
+	return static_cast<int>(ems * TextSize * theme::UnitsPerPoint + 0.5f);
+}
+
+auto Width(const card_art::Source& source, const Art& art, std::string_view label, int padding) -> int {
+	const int text = TextWidth(source, label);
 	return std::max(text + 2 * padding, 2 * art.cap + 64);
 }
 

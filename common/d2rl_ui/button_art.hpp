@@ -29,6 +29,9 @@ auto Sized(const card_art::Source& source, const Art& art, int width) -> ButtonS
 // own button, scaled to about that size, if the art cannot be read.
 auto SmallReject(const card_art::Source& source) -> RemoveArt;
 
+// The width of a label (UTF-8) itself at the size of button text, without a scale.
+auto TextWidth(const card_art::Source& source, std::string_view label) -> int;
+
 // The width that holds a label (UTF-8) at the size of button text, with `padding` from each end of the button to it.
 inline constexpr int LabelPadding = 56;
 auto Width(const card_art::Source& source, const Art& art, std::string_view label, int padding = LabelPadding) -> int;

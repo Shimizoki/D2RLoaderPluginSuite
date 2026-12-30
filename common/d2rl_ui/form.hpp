@@ -158,7 +158,6 @@ private:
 		std::optional<Range>             range;           // of the slider now
 		std::vector<std::string>         children; // of its layout
 		WidgetHandle                     label = NoItem, labelOff = NoItem;
-		WidgetHandle                     shade = NoItem; // over a slider or dropdown, while it is disabled
 		std::optional<bool>              enabled; // as on the screen
 		bool                             shown = true;
 		std::string                      sprite; // of the card, once made

@@ -29,6 +29,7 @@ private:
 	Box          box_;
 	std::string  tooltip_;
 	WidgetHandle widget_ = NoItem;
+	WidgetHandle shade_  = NoItem; // over a disabled box
 };
 
 }

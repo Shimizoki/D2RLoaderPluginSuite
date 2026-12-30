@@ -23,18 +23,19 @@ struct PanelView {
 
 	std::function<std::string()>                              layout;  // see PanelLayout
 	std::function<void(WidgetHandle panel, bool keepChanges)> bind;    // after every open. keepChanges is true on the way from a different view
-	std::function<void()>                                     refresh; // once a second, and after every change
+	std::function<void()>                                     refresh; // once a second, and after every change. Can be empty
 	std::function<void()>                                     frame;   // in every UI update, for the mouse. Can be empty
 	std::function<void()>                                     closed;  // after every close. Can be empty
 	bool textEntry = false; // the panel has a text box: no hotkeys while it has the focus
 };
 
-// Changes that need Apply. They belong to the first view. `open` tells if that view is open now.
+// Changes that need Apply. They belong to one view, the first unless `view` says so. `open` tells if that view is open now.
 struct PanelChanges {
 	std::function<bool(bool open)> has;
 	std::function<void()>          apply;
 	std::function<void(bool open)> discard;
 	std::function<void(bool on)>   ask; // the panel itself must ask, because the native popup did not open
+	size_t                         view = 0; // of the group
 };
 
 struct PanelServices {

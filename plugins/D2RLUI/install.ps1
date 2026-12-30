@@ -1,4 +1,4 @@
-# Installs the built SpriteTest into a mod. Saved settings are not touched.
+# Installs the built D2RLUI into a mod. Saved settings are not touched.
 #   .\install.ps1
 #   .\install.ps1 -Mod MyMod
 [CmdletBinding()]
@@ -8,4 +8,4 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\..\common\Install-Plugin.ps1')
-$null = Install-PluginDll -Plugin 'SpriteTest' -Dll 'd2rl-shimizoki-sprite-test.dll' -Mod $Mod -GameDir $GameDir
+$null = Install-PluginDll -Plugin 'D2RLUI' -Dll 'd2rl-shimizoki-d2rlui.dll' -Mod $Mod -GameDir $GameDir
