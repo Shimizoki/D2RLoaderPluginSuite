@@ -2,8 +2,9 @@
 
 Change how fast you level. Open the panel with the console command `xp`, or set a key in D2RLoader Controls.
 
-The panel has an XP tab and a Logs tab. The XP tab has the multiplier, and an **Edit** button for each of the two
-falloffs. Each opens a panel of its own, with the curve on top and a table of the resulting XP below. The monster
+The panel has an XP tab and a Logs tab. The XP tab has the multiplier, and three **Edit** buttons: one for the
+falloff by your level, and one each for lower and higher monsters. The last two open the same monster level panel
+on that side. Both panels have the curve on top and a table of the resulting XP below. The monster
 level panel has a Lower and a Higher tab, and one table for both.
 
 The max level comes from the game's `Experience` table, so a mod can change it.
