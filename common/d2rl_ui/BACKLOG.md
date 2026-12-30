@@ -33,7 +33,6 @@ The living reference of the d2rl_ui API (`plugins/D2RLUI`).
 ## Lists and cards
 
 - The row arts other than Loot Filter are used by no plugin.
-- Join the two ways of making fresh grain (`card_build.hpp`, `grain.hpp`).
 - **Check:** claim a reward from the Kill Counter list in game.
 - Use `ScrollArea` where a form is too high (Drop Tweaks Rarity, Kill Counter settings), or keep the lower rows. Drop
   Tweaks Types uses it.

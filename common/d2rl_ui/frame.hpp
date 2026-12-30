@@ -25,7 +25,7 @@ public:
 	static constexpr int MaxSide = 4096;
 
 	// Changes when the same size and seed give another picture, to name sprites by their content.
-	static constexpr int Version = 2;
+	static constexpr int Version = 3;
 
 	explicit FrameArt(const FrameStyle& style = frames::ModalXl);
 	~FrameArt();

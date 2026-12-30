@@ -103,8 +103,9 @@ namespace detail {
 
 using Color = std::array<float, 4>;
 
-// The image buffer and the random numbers of grain.hpp. A plane here has four channels, one Color for each pixel.
+// The image buffer, the random numbers and the quilting of grain.hpp. A plane here has four channels, one Color for each pixel.
 using grain::Plane;
+using grain::Quilt;
 using grain::Random;
 
 inline auto ColorAt(const Plane& plane, int x, int y) -> Color {
@@ -142,37 +143,6 @@ inline auto MedianOf(std::vector<float>& values) -> float {
 	const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
 	std::nth_element(values.begin(), middle, values.end());
 	return *middle;
-}
-
-// A plane of any size from random pieces of `source`, which holds differences around zero. The pieces fade into each
-// other, and dividing by the length of their weights keeps the contrast of the grain. Pieces smaller than the source
-// give more places to take them from.
-inline auto Quilt(const Plane& source, int width, int height, Random& random, int largestX = 96, int largestY = 64) -> Plane {
-	Plane out(width, height, 4);
-	if (source.width <= 0 || source.height <= 0 || width <= 0 || height <= 0) return out;
-	const int pieceX = std::min(source.width, largestX), pieceY = std::min(source.height, largestY);
-	const int overX = pieceX / 4, overY = pieceY / 4;
-	const int stepX = std::max(pieceX - overX, 1), stepY = std::max(pieceY - overY, 1);
-	std::vector<float> squares(static_cast<size_t>(width) * static_cast<size_t>(height));
-	const auto ramp = [](int i, int size, int over) { return std::min({ 1.0f, static_cast<float>(i + 1) / static_cast<float>(over + 1), static_cast<float>(size - i) / static_cast<float>(over + 1) }); };
-	for (int top = 0; top < height; top += stepY) {
-		for (int left = 0; left < width; left += stepX) {
-			const int  fromX = random.Below(source.width - pieceX + 1), fromY = random.Below(source.height - pieceY + 1);
-			for (int j = 0; j < pieceY && top + j < height; ++j) {
-				for (int i = 0; i < pieceX && left + i < width; ++i) {
-					const float  weight = ramp(i, pieceX, overX) * ramp(j, pieceY, overY);
-					const float* grain  = source.At(fromX + i, fromY + j);
-					for (size_t c = 0; c < 4; ++c) out.At(left + i, top + j)[c] += grain[c] * weight;
-					squares[static_cast<size_t>(top + j) * static_cast<size_t>(width) + static_cast<size_t>(left + i)] += weight * weight;
-				}
-			}
-		}
-	}
-	for (size_t i = 0; i < squares.size(); ++i) {
-		const float length = squares[i] > 0 ? std::sqrt(squares[i]) : 1.0f;
-		for (size_t c = 0; c < 4; ++c) out.values[i * 4 + c] /= length;
-	}
-	return out;
 }
 
 // The light of the stone by row: the median of each row, without the rows of the ledge.
