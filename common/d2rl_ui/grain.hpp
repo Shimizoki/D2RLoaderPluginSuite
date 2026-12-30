@@ -30,19 +30,19 @@ inline auto Crop(const Plane& source, int x, int y, int width, int height) -> Pl
 // The same numbers on every compiler, which the standard distributions do not promise.
 class Random {
 public:
-	explicit Random(uint32_t seed) : state_(seed) {}
+	explicit Random(uint64_t seed) : state_(seed) {}
 
 	auto Unit() -> float { return static_cast<float>(Next() >> 40) * 0x1p-24f; } // [0, 1)
 	auto Range(float low, float high) -> float { return low + (high - low) * Unit(); }
-	auto Below(int count) -> int { return static_cast<int>(Next() % static_cast<uint64_t>(count)); }
-
-private:
+	auto Below(int count) -> int { return count <= 1 ? 0 : static_cast<int>(Next() % static_cast<uint64_t>(count)); } // draws nothing if there is no choice
 	auto Next() -> uint64_t { // splitmix64
 		uint64_t z = (state_ += 0x9E3779B97F4A7C15ULL);
 		z          = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
 		z          = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
 		return z ^ (z >> 31);
 	}
+
+private:
 	uint64_t state_;
 };
 
@@ -59,7 +59,7 @@ inline auto Quilt(const Plane& source, int length, int piece, Random& random) ->
 	const int overlap = piece / 4;
 	Plane     out(length + piece, source.height, source.channels);
 	for (int x = 0; x < length; x += piece - overlap) {
-		const int start = random.Below(source.width - piece + 1);
+		const int start = static_cast<int>(random.Next() % static_cast<uint64_t>(source.width - piece + 1));
 		for (int y = 0; y < source.height; ++y) {
 			for (int i = 0; i < piece; ++i) {
 				const float* from = source.At(start + i, y);
@@ -77,7 +77,7 @@ inline auto Cover(const Plane& source, int width, int height, int pieceWidth, in
 	const int overlap = pieceHeight / 4;
 	Plane     out(width, height + pieceHeight, source.channels);
 	for (int y = 0; y < height; y += pieceHeight - overlap) {
-		const int   start = random.Below(source.height - pieceHeight + 1);
+		const int   start = static_cast<int>(random.Next() % static_cast<uint64_t>(source.height - pieceHeight + 1));
 		const Plane part  = Quilt(Crop(source, 0, start, source.width, pieceHeight), width, pieceWidth, random);
 		for (int row = 0; row < pieceHeight; ++row) {
 			for (int x = 0; x < width; ++x) {
