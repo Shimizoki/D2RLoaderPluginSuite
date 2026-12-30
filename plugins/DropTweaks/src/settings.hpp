@@ -3,6 +3,7 @@
 
 #include "clutter.hpp"
 #include "rarity.hpp"
+#include "types.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -27,6 +28,7 @@ struct Values {
 
 	std::vector<clutter::Rule> clutter; // in the order of the panel
 	rarity::Odds               odds = rarity::Vanilla; // see rarity::Kind
+	types::Values              types {};               // weight of each item type, see types::Values
 
 	auto operator==(const Values&) const -> bool = default;
 };
@@ -81,6 +83,10 @@ inline auto Parse(std::string_view toml) -> Values {
 				for (size_t i = 0; i < rarity::Count; ++i) {
 					if (key == rarity::Keys[i]) out.odds[i] = rarity::Clamp(static_cast<rarity::Kind>(i), ParseInt(val, out.odds[i]));
 				}
+			} else if (section == "types") {
+				for (size_t i = 0; i < types::Count; ++i) {
+					if (key == types::Keys[i]) out.types[i] = types::Clamp(ParseInt(val, out.types[i]));
+				}
 			} else if (section == "diagnostics") {
 			if (key == "log_rolls") out.logRolls = ParseBool(val, out.logRolls);
 		} else if (section == "declutter") {
@@ -103,6 +109,9 @@ inline auto Format(const Values& values) -> std::string {
 	text += "\n# Multipliers of the odds, in extra tenths: -10 = never, 0 = 1.0x, 10 = 2.0x, 1000 = always. The _percent lines are a chance.\n";
 	text += "[rarity]\n";
 	for (size_t i = 0; i < rarity::Count; ++i) text += std::string(rarity::Keys[i]) + " = " + std::to_string(rarity::Clamp(static_cast<rarity::Kind>(i), values.odds[i])) + "\n";
+	text += "\n# The weight of each item type, in extra tenths: -10 = never, 0 = 1.0x, 10 = 2.0x, 990 = 100x. It changes the mix of drops,\n# not their number.\n";
+	text += "[types]\n";
+	for (size_t i = 0; i < types::Count; ++i) text += std::string(types::Keys[i]) + " = " + std::to_string(types::Clamp(values.types[i])) + "\n";
 	text += "\n# The chance to keep a drop, in percent. The name is an item code (hp1) or a group (all_healing).\n";
 	text += "[declutter]\n";
 	for (const auto& rule : values.clutter) text += rule.id + " = " + std::to_string(rule.percent) + "\n";

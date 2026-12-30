@@ -22,6 +22,9 @@ void OnItemGeneration() noexcept;
 // The { game, object, player } of the armor stand or weapon rack that makes items now, or nullptr.
 auto RackInWork() -> void**;
 
+// The type weights let the stand or rack in work make nothing, so it is not a failed roll.
+void RefuseRackItem();
+
 // The same for the chest or breakable that drops items now.
 auto ContainerInWork() -> void**;
 

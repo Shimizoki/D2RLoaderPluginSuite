@@ -1,6 +1,7 @@
 #include "panel.hpp"
 
 #include "app.hpp"
+#include "catalog.hpp"
 #include "clutter.hpp"
 #include "hooks.hpp"
 #include "rarity.hpp"
@@ -12,6 +13,7 @@
 #include <d2rl_ui/d2rl_ui.hpp>
 #include <d2rl_ui/form.hpp>
 #include <d2rl_ui/panel_group.hpp>
+#include <d2rl_ui/scroll_area.hpp>
 
 #include <algorithm>
 #include <array>
@@ -50,12 +52,12 @@ ui::PanelShell  Shell { Name, WindowSpec, { .title = app::Text.Ref("Title"), .ta
 ui::Label       Status { "Status" };
 ui::Mouse       Mouse;
 
-enum class Page { Drops, Rarity, Declutter, Log };
+enum class Page { Drops, Rarity, Types, Declutter, Log };
 bool Unsaved = false;
 
 // The tabs, in the order of Page.
-constexpr std::array<const char*, 4> TabKeys { "TabDrops", "TabRarity", "TabDeclutter", "TabLog" };
-ui::TabList    Tabs { "Tabs", { app::Text.Ref(TabKeys[0]), app::Text.Ref(TabKeys[1]), app::Text.Ref(TabKeys[2]), app::Text.Ref(TabKeys[3]) }, Shell.TabRow().x, Shell.TabRow().y, Shell.TabRow().width };
+constexpr std::array<const char*, 5> TabKeys { "TabDrops", "TabRarity", "TabTypes", "TabDeclutter", "TabLog" };
+ui::TabList    Tabs { "Tabs", { app::Text.Ref(TabKeys[0]), app::Text.Ref(TabKeys[1]), app::Text.Ref(TabKeys[2]), app::Text.Ref(TabKeys[3]), app::Text.Ref(TabKeys[4]) }, Shell.TabRow().x, Shell.TabRow().y, Shell.TabRow().width };
 ui::TabSprites TabPictures;
 ui::Bumpers    Shoulders; // of a controller
 
@@ -124,7 +126,39 @@ form::Form Odds { "Odds", { 0, 0, InnerWidth, StatusY }, {
 }, { 70, 16 } };
 ui::Button ResetOdds { "ResetOdds", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
 
-// Page 3: the declutter list. It can have any length. The rows are a window on it.
+// Page 3: the weight of each item type. The form is higher than the page, so the game scrolls it.
+ui::ScrollArea TypeArea { "TypeArea", { 0, 0, InnerWidth, StatusY - 10 } };
+
+// The keys of the row names, in the order of types::Kind.
+constexpr std::array<const char*, types::Count> TypeNames {
+	"type_helms", "type_body_armor", "type_shields", "type_gloves", "type_boots", "type_belts",
+	"type_swords", "type_daggers", "type_axes", "type_maces", "type_spears", "type_polearms", "type_throwing", "type_javelins", "type_bows", "type_crossbows",
+	"type_staves", "type_wands", "type_scepters", "type_claws", "type_orbs",
+	"type_rings", "type_amulets", "type_charms", "type_jewels", "type_runes", "type_gems", "type_gold",
+};
+
+auto TypeRow(types::Kind kind) -> form::Node {
+	return form::Slider(types::Keys[kind], TypeNames[kind], { 0, types::LastStop() },
+	    [](int stop) { return OddsText(rarity::Unique, rarity::ValueAt(stop)); }, // the same scale
+	    { [kind] { return rarity::StopOf(app::ReadSettings().types[kind]); },
+	        [kind](int stop) { Edit([=](settings::Values& cfg) { cfg.types[kind] = rarity::ValueAt(stop); }); } })
+	    .Layout(ui::flex::Variant::Inline);
+}
+
+auto TypeRows(types::Kind first, types::Kind last) -> std::vector<form::Node> {
+	std::vector<form::Node> rows;
+	for (size_t kind = first; kind <= last; ++kind) rows.push_back(TypeRow(static_cast<types::Kind>(kind)));
+	return rows;
+}
+
+form::Form Kinds { "Kinds", { 0, 0, TypeArea.ContentWidth(), StatusY - 10 }, {
+    form::Section("TypeArmor", TypeRows(types::Helm, types::Belt)),
+    form::Section("TypeWeapons", TypeRows(types::Sword, types::Orb)),
+    form::Section("TypeOther", TypeRows(types::Ring, types::Gold)),
+}, { 70, 16 } };
+ui::Button ResetTypes { "ResetTypes", "@d2r:CfgDefault", { 0, ButtonsY }, ui::SmallButton };
+
+// Page 4: the declutter list. It can have any length. The rows are a window on it.
 constexpr int RowCount  = 10; // on the screen
 constexpr int RowsY     = 120;
 constexpr int RowHeight = 76;
@@ -172,7 +206,7 @@ ui::Label        Hint { "ClutterHint" };
 ui::Button       AddCommon { "AddCommon", app::Text.Ref("Common"), { 0, ButtonsY }, ui::SmallButton };
 ui::Button       ClearList { "ClearList", "@d2r:CfgDefault", { InnerWidth - 366, ButtonsY }, ui::SmallButton };
 
-// Page 4: diagnostics
+// Page 5: diagnostics
 std::string LastSnapshot; // the result of the last click
 
 void SaveSnapshot() {
@@ -197,9 +231,11 @@ auto BuildLayout() -> std::string {
 	ui::PanelLayout layout = Shell.Layout();
 	layout.Add(Tabs.Json(TabPictures, Shell.Border()));
 
-	for (form::Form* form : { &Drops, &Odds, &Log }) form->Localize(app::Text);
+	for (form::Form* form : { &Drops, &Odds, &Kinds, &Log }) form->Localize(app::Text);
 	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Drops), { Drops.Json(), Reset.Json() }));
 	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Rarity), { Odds.Json(), ResetOdds.Json() }));
+
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Types), { TypeArea.Json({ Kinds.Json() }, Kinds.Height()), ResetTypes.Json() }));
 
 	std::vector<std::string> list;
 	list.push_back(ui::TextBox("ClutterHint", { 0, 68, InnerWidth, 44 }, "", Small));
@@ -239,6 +275,12 @@ void RefreshRarity(const settings::Values& cfg) {
 	Status.Set(Gui, hooks::CanChangeRarity() ? std::string {} : app::Text.Get("SomeOddsFail"));
 }
 
+void RefreshTypes(const settings::Values& cfg) {
+	Kinds.Refresh(Gui);
+	ResetTypes.SetEnabled(Gui, cfg.types != types::Values {});
+	Status.Set(Gui, hooks::CanChangeTypes() ? std::string {} : app::Text.Get(catalog::Ready() ? "TypesFail" : "TypesUnread"));
+}
+
 void RefreshClutter(const settings::Values& cfg, const app::Stats& stats) {
 	const auto& rules = cfg.clutter;
 	if (!ListOpen) (void)Add.Select(Gui, 0);
@@ -260,6 +302,7 @@ void Refresh() {
 	const auto stats = app::ReadStats();
 	if (Shown() == Page::Drops) RefreshDrops(cfg, stats);
 	else if (Shown() == Page::Rarity) RefreshRarity(cfg);
+	else if (Shown() == Page::Types) RefreshTypes(cfg);
 	else if (Shown() == Page::Declutter) RefreshClutter(cfg, stats);
 	else RefreshLog();
 }
@@ -272,9 +315,11 @@ void Bind(ui::WidgetHandle panel) {
 	// The row sets its labels itself, and that does not resolve a key.
 	for (size_t i = 0; i < TabKeys.size(); ++i) Tabs.SetText(Gui, i, app::Text.Get(TabKeys[i]));
 
-	for (auto* page : { &Drops, &Odds, &Log }) page->Bind(Gui, panel);
+	for (auto* page : { &Drops, &Odds, &Kinds, &Log }) page->Bind(Gui, panel);
 	Reset.Bind(Gui, panel);
 	ResetOdds.Bind(Gui, panel);
+	TypeArea.Bind(Gui, panel);
+	ResetTypes.Bind(Gui, panel);
 
 	Add.Bind(Gui, panel);
 	Hint.Bind(Gui, panel);
@@ -308,6 +353,7 @@ void SaveChanges() {
 void OnClosed() {
 	Add.Closed(Gui);
 	Clutter.Closed();
+	TypeArea.Closed();
 	Shell.Closed();
 	SaveChanges();
 }
@@ -346,6 +392,10 @@ void OnFrame() {
 		DragClutter();
 	} else if (Shown() == Page::Rarity) {
 		(void)Odds.Frame(Gui, Mouse);
+	} else if (Shown() == Page::Types) {
+		ui::Mouse inArea = Mouse; // a row that is scrolled out of the view takes no press
+		if (!TypeArea.Contains(Gui, inArea)) inArea.Swallow();
+		(void)Kinds.Frame(Gui, inArea);
 	} else if (Shown() == Page::Drops) {
 		(void)Drops.Frame(Gui, Mouse);
 	}
@@ -401,7 +451,7 @@ auto OnClutter(std::string_view command, std::vector<clutter::Rule>& rules) -> b
 }
 
 auto OnSetting(std::string_view command) -> bool {
-	for (auto* page : { &Drops, &Odds, &Log }) {
+	for (auto* page : { &Drops, &Odds, &Kinds, &Log }) {
 		if (!page->OnCommand(Gui, command)) continue;
 		SaveChanges();
 		return true;
@@ -411,12 +461,16 @@ auto OnSetting(std::string_view command) -> bool {
 		auto       rules = std::move(cfg.clutter); // the other pages have their own buttons
 		const auto odds  = cfg.odds;
 		const bool log   = cfg.logRolls;
+		const auto kinds = cfg.types;
 		cfg              = settings::Defaults();
 		cfg.clutter      = std::move(rules);
 		cfg.odds         = odds;
 		cfg.logRolls     = log;
+		cfg.types        = kinds;
 	} else if (command == "ResetOdds") {
 		cfg.odds = rarity::Vanilla;
+	} else if (command == "ResetTypes") {
+		cfg.types = {};
 	} else if (!OnClutter(command, cfg.clutter)) return false;
 
 	app::WriteSettings(cfg);
@@ -451,11 +505,12 @@ ui::PanelGroup Group {
 
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input) -> bool {
 	Scrolling.Add(Clutter);
+	Scrolling.Add(TypeArea);
 	Clutter.Load(Gui.context, resources, app::PluginId);
 	Art = { Gui.context, resources, app::PluginId };
 	Shell.Load(Gui.context, resources, app::PluginId, Scrolling);
 	if (!Scrolling.Listen(Gui.context, input, Gui.widgets)) Gui.context->LogInfo("This D2RLoader cannot scroll the declutter list with the mouse wheel.");
-	for (auto* page : { &Drops, &Odds, &Log }) page->Load(Gui.context, resources, app::PluginId);
+	for (auto* page : { &Drops, &Odds, &Kinds, &Log }) page->Load(Gui.context, resources, app::PluginId);
 	Tabs.SetPanel(PageBox);
 	Tabs.AddSprites(TabPictures);
 	// Without this the tabs have no art, and Load() logs why.

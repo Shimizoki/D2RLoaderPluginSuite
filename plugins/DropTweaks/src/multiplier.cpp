@@ -48,6 +48,7 @@ thread_local uint32_t    ExtraDropItems = 0;
 thread_local bool        BlockedDrop    = false;
 thread_local void**      Container      = nullptr; // { game, object, player } of the chest or breakable in work
 thread_local void**      Rack           = nullptr; // { game, object, player } of the armor stand or rack in work
+thread_local bool        RackRefused    = false;   // the type weights let the rack make nothing
 
 auto RollExtra(const settings::Values& cfg) -> int {
 	std::uniform_int_distribution<int> dist(0, 9);
@@ -202,6 +203,8 @@ void OnItemGeneration() noexcept {
 
 auto RackInWork() -> void** { return Rack; }
 
+void RefuseRackItem() { RackRefused = true; }
+
 auto Blocking() -> bool { return BlockedDrop; }
 
 auto ContainerInWork() -> void** { return Container; }
@@ -258,8 +261,10 @@ auto RackItem(RackItemFn make, void* game, void* room, const void* position, int
 		RecordBlocked();
 		return nullptr;
 	}
+	RackRefused      = false;
 	void* const item = make(game, room, position, unknown1, unknown2, unknown3);
-	if (!applies || cfg.extraTenths <= 0) return item;
+	// With every type at never there is nothing to make more of.
+	if (!applies || cfg.extraTenths <= 0 || (item == nullptr && RackRefused)) return item;
 	const int extra = RollExtra(cfg);
 	report::Line("RACK\textra=" + std::to_string(extra));
 	for (int i = 0; i < extra; ++i) {

@@ -15,6 +15,7 @@
 #include "scroll_bar.hpp"
 #include "ui.hpp"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -35,11 +36,15 @@ public:
 
 	// True if the mouse is in the view.
 	auto Contains(const Ui& ui, const Mouse& mouse) const -> bool;
+	// The same for a point of the UI, while the panel is open. For the wheel (ScrollInput::Add).
+	auto Contains(const D2RL::Widgets::Point& point) const -> bool;
+	void Closed() { ui_.reset(); }
 
 private:
 	std::string  name_;
 	Box          box_;
 	WidgetHandle view_ = NoItem;
+	std::optional<Ui> ui_; // while the panel is open
 };
 
 }

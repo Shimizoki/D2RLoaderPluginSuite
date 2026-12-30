@@ -63,6 +63,58 @@ int main() {
 	treasure.entryCount = entries.size();
 	CHECK(model::WeightOf(treasure, 0, false) == 100 && model::WeightOf(treasure, 1, false) == 100);
 
+	// Type weights. Class 0 has items 1 and 2, class 1 has item 3 and class 0.
+	{
+		const std::array<model::Entry, 2> inner { model::Entry { .start = 0, .id = 1 }, model::Entry { .start = 10, .id = 2 } };
+		const std::array<model::Entry, 2> outer { model::Entry { .start = 0, .id = 3 }, model::Entry { .start = 50, .id = 0, .flags = model::EntryIsClass } };
+		std::array<model::Treasure, 2>    all {};
+		all[0].total = 40, all[0].picks = 1, all[0].entries = inner.data(), all[0].entryCount = inner.size();
+		all[1].total = 100, all[1].picks = 1, all[1].entries = outer.data(), all[1].entryCount = outer.size();
+
+		model::Weighting same(all, false, [](int) { return 1.0; });
+		CHECK(!same.Draw(all[1], 0.5));
+		// Item 2 is 3/4 of class 0. At 5x, class 0 is 4x on average: weights 50 and 200.
+		model::Weighting boost(all, false, [](int id) { return id == 2 ? 5.0 : 1.0; });
+		CHECK(boost.Draw(all[1], 0.19) == &outer[0] && boost.Draw(all[1], 0.21) == &outer[1]);
+		CHECK(boost.Draw(all[0], 0.05) == &inner[0] && boost.Draw(all[0], 0.07) == &inner[1]);
+		model::Weighting never(all, false, [](int id) { return id == 3 ? 1.0 : 0.0; });
+		CHECK(never.Draw(all[1], 0.999) == &outer[0]);
+		const auto nothing = never.Draw(all[0], 0.5);
+		CHECK(nothing && *nothing == nullptr);
+		all[1].picks = -2;
+		CHECK(!boost.Draw(all[1], 0.5));
+	}
+
+	// Item types: the nearest type with a row. 0 helm, 1 circlet, 2 thrown weapon, 3 throwing knife, 4 dagger, 5 potion.
+	{
+		const std::vector<types::Type> all { { "helm" }, { "circ", 0 }, { "thro" }, { "tkni", 2, 4 }, { "knif" }, { "hpot" } };
+		CHECK(types::Classify(all, 0) == types::Helm && types::Classify(all, 1) == types::Helm);
+		CHECK(types::Classify(all, 3) == types::Throwing && types::Classify(all, 4) == types::Dagger);
+		CHECK(!types::Classify(all, 5) && !types::Classify(all, -1) && !types::Classify(all, 99));
+		{ // armor stands and weapon racks: picks of the game, weighted
+			int        next   = 0;
+			const auto picks  = [&next] { return next++ % 4; };         // 0 to 3, over and over
+			const auto only2  = [](int item) { return item == 2 ? 1.0 : 0.0; };
+			const auto middle = [] { return 0.5; };
+			CHECK(types::Redraw(8, picks, only2, middle) == 2);
+			CHECK(types::Redraw(8, picks, [&next](int) { return next < 0 ? 1.0 : 0.0; }, middle) == -1);
+			CHECK(types::Redraw(8, [&next] { return next > 0 ? -1 : 0; }, only2, middle) == -1);
+			next = 0;
+			CHECK(types::Redraw(1, picks, [](int) { return 0.01; }, [] { return 0.999; }) == 0); // the only one with weight
+			types::Values values {};
+			CHECK(!types::Changes(values, types::FirstArmor, types::LastArmor));
+			values[types::Sword] = 10;
+			CHECK(!types::Changes(values, types::FirstArmor, types::LastArmor) && types::Changes(values, types::FirstWeapon, types::LastWeapon));
+		}
+		CHECK(types::Factor(0) == 1.0 && types::Factor(-10) == 0.0 && types::Factor(5000) == 100.0);
+
+		settings::Values weighted;
+		weighted.types[types::Helm] = 10;
+		weighted.types[types::Gold] = -10;
+		CHECK(settings::Parse(settings::Format(weighted)) == weighted);
+		CHECK(settings::Parse("[types]\nrunes = 99999").types[types::Rune] == rarity::MaxTenths);
+	}
+
 	// Settings round-trip and clamping
 	const auto def = settings::Defaults();
 	CHECK(def.extraTenths == 0 && def.monsters && def.chests && def.findItem && !def.quests && !def.pluginRolls && !def.logRolls);

@@ -22,4 +22,7 @@ auto CanDeclutter() -> bool;
 // False if some of the rarity, quality, ethereal and socket rolls are not known in this version of the game.
 auto CanChangeRarity() -> bool;
 
+// False if the type weights do not work: unknown game version, or the item types could not be read.
+auto CanChangeTypes() -> bool;
+
 }

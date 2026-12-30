@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -68,6 +69,67 @@ inline auto WeightOf(const Treasure& treasure, size_t index, bool classic) -> in
 	const int end = index + 1 < treasure.entryCount ? Start(treasure.entries[index + 1], classic) : Total(treasure, classic);
 	return end - Start(treasure.entries[index], classic);
 }
+
+// Type weights: a factor for each item moves the chances inside a treasure class. A class in a class has the average
+// factor of its contents, so the branches that lead to a boosted item are boosted too. "No drop" is rolled before and
+// does not change.
+inline constexpr uint32_t EntryIsNamed = 1 | 2; // a unique or set item: the id is not the one of a base item (lead)
+
+template <typename Item>
+class Weighting {
+public:
+	// all: every treasure class of the game. item(id): the factor of a base item, 1 for no change.
+	Weighting(std::span<const Treasure> all, bool classic, Item item) : all_(all), classic_(classic), item_(item), memo_(all.size(), Unknown) {}
+
+	// The entry to take instead of the one of the game. No value: keep the one of the game. nullptr: nothing.
+	// unit: a random number from 0 to below 1.
+	auto Draw(const Treasure& treasure, double unit) -> std::optional<const Entry*> {
+		if (treasure.picks < 0) return {}; // these take their entries in order, without a roll
+		std::vector<double> weights;
+		double              total = 0, first = 0;
+		bool                even  = true;
+		for (size_t i = 0; i < treasure.entryCount; ++i) {
+			const double factor = Of(treasure.entries[i], 0);
+			if (i == 0) first = factor;
+			else if (factor != first) even = false;
+			weights.push_back(factor * WeightOf(treasure, i, classic_));
+			total += weights.back();
+		}
+		if (even && first != 0) return {}; // the chances are those of the game
+		if (total <= 0) return nullptr;
+		double left = unit * total;
+		const Entry* last = nullptr;
+		for (size_t i = 0; i < weights.size(); ++i) {
+			if (weights[i] <= 0) continue;
+			last = &treasure.entries[i];
+			if ((left -= weights[i]) < 0) break;
+		}
+		return last;
+	}
+
+private:
+	static constexpr double Unknown  = -1;
+	static constexpr int    MaxDepth = 64;
+
+	auto Of(const Entry& entry, int depth) -> double {
+		if (entry.id < 0) return 1;
+		if ((entry.flags & EntryIsClass) == 0) return (entry.flags & EntryIsNamed) != 0 ? 1.0 : item_(entry.id);
+		const auto row = static_cast<size_t>(entry.id);
+		if (row >= all_.size() || depth >= MaxDepth) return 1;
+		if (memo_[row] != Unknown) return memo_[row];
+		memo_[row]             = 1; // for a class that contains itself
+		const auto& treasure   = all_[row];
+		double      sum        = 0;
+		const int   total      = Total(treasure, classic_);
+		for (size_t i = 0; i < treasure.entryCount; ++i) sum += Of(treasure.entries[i], depth + 1) * WeightOf(treasure, i, classic_);
+		return memo_[row] = total > 0 ? sum / total : 1;
+	}
+
+	std::span<const Treasure> all_;
+	bool                      classic_;
+	Item                      item_;
+	std::vector<double>       memo_;
+};
 
 // The level that affixes compare with, from the level of the item, of its base and its magic level.
 inline auto AffixLevel(int itemLevel, int baseLevel, int magicLevel) -> int {
