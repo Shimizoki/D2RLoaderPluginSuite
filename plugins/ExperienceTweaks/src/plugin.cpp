@@ -113,14 +113,8 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Gui = { context, widgets, PluginId };
 	if (!Gui.Usable()) return Fail(context, "widget functions.");
 	if (!Text.Load(context, resources, strings)) return Fail(context, "strings.");
-	if (!xp_panel::Register(resources, strings, input)) return Fail(context, "panel.");
+	if (!xp_panel::Register(resources, strings, input, events)) return Fail(context, "panel.");
 
-	const D2RL::SharedEvents::UiMessageListener uiListener {
-		.structSize = D2RL::SharedEvents::UiMessageListenerSize,
-		.callback   = xp_panel::OnUiMessage,
-	};
-	D2RL::SharedEvents::ListenerHandle uiHandle = D2RL::SharedEvents::InvalidHandle;
-	if (events->registerUiMessageListener(context, &uiListener, &uiHandle) != D2RL::SharedEvents::Result::Success) return Fail(context, "UI listener.");
 	if (!kills::Register(context)) return Fail(context, "kill listener.");
 
 	// No key by default: the player can set one in D2RLoader Controls.

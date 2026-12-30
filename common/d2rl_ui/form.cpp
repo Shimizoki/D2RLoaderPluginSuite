@@ -11,12 +11,15 @@ namespace d2rl_ui::form {
 
 namespace {
 
-constexpr const char* DividerArt  = R"(PauseMenu\Divider)";
-constexpr const char* DividerFile = "data/hd/global/ui/pausemenu/divider.sprite";
 constexpr const char* CardArt    = R"(PANEL\Loot_Filter\Slot_Large_List)";
 constexpr const char* CardFile    = card_art::ListItem;
-// $StyleSettingsTitle of the Options menu, which does not wrap.
-constexpr const char* TitleStyle = R"({"fontColor":"$FontColorGoldYellow","pointSize":"$XLargeFontSize","alignment":{"h":"left","v":"center"},"options":{"lineWrap":true}})";
+
+auto HintStyle() -> TextStyle {
+	TextStyle style = text_style::Hint;
+	style.wrap      = true;
+	style.spacing   = nullptr;
+	return style;
+}
 
 struct ControlSize {
 	int preferred, least, height;
@@ -161,6 +164,7 @@ void Form::Layout() {
 			const int lines  = flex::Lines(Translated(block.title).text, box_.width, theme::TitleCharWidth, theme::TitleWideCharWidth);
 			block.headHeight = theme::SectionHead + (lines - 1) * theme::TitleLineHeight;
 			block.head.emplace(block.name, Box { box_.x, box_.y, box_.width, block.headHeight });
+			block.heading.emplace(block.name, Box { 0, 0, box_.width, block.headHeight }, Translated(block.title).ref);
 		}
 		for (Entry& entry : block.entries) {
 			for (Row& row : entry.rows) Build(row, entry.columns == 1 ? column : 0);
@@ -213,9 +217,7 @@ void Form::Build(Row& row, int controlColumn) {
 
 	row.place.emplace(row.name + "Row", Box { box_.x, box_.y, row.width, row.height });
 	if (node.card) row.children.push_back(Element("ImageWidget", row.name + "Card", Fields(Box { 0, 0, row.width, theme::CardHeight }).Text("filename", CardArt).Bool("visible", false)));
-	row.children.push_back(Element("TextBoxWidget", row.name + "Label", Fields(label).Text("text", words.ref).Raw("style", node.kind == Node::Kind::Text
-	    ? R"({"fontColor":"$FontColorWhite","pointSize":"$SmallFontSize","alignment":{"h":"left","v":"center"},"options":{"lineWrap":true}})"
-	    : R"("$StyleSettingsText")")));
+	row.children.push_back(TextBox(row.name + "Label", label, words.ref, node.kind == Node::Kind::Text ? HintStyle() : text_style::Label));
 	// The SDK cannot change the color of a text, so the gray one is a second text box.
 	Fields off(label);
 	off.Text("text", words.ref).Raw("style", R"({"fontColor":"$FontColorGray","pointSize":"$MediumFontSize","spacing":"$ReducedSpacing","alignment":{"h":"left","v":"center"},"options":{"lineWrap":true}})").Bool("visible", false);
@@ -303,10 +305,7 @@ auto Form::Json() const -> std::string {
 	std::vector<std::string> parts;
 	for (const Block& block : blocks_) {
 		if (block.head) {
-			parts.push_back(block.head->Json({
-			    Element("TextBoxWidget", block.name + "Title", Fields(Box { 0, 0, box_.width, block.headHeight }).Text("text", Translated(block.title).ref).Raw("style", TitleStyle)),
-			    Element("ImageWidget", block.name + "Divider", Fields(Box { 0, block.headHeight - theme::SectionHead + theme::DividerY, box_.width, theme::Divider }).Text("filename", DividerArt)),
-			}));
+			parts.push_back(block.head->Json(block.heading->Parts()));
 		}
 		for (const Entry& entry : block.entries) {
 			for (const Row& row : entry.rows) parts.push_back(row.place->Json(row.children, row.shown));
@@ -364,7 +363,8 @@ void Form::Bind(const Ui& ui, WidgetHandle panel) {
 	for (Block& block : blocks_) {
 		if (block.head) {
 			block.head->Bind(ui, panel);
-			CutArt(ui, panel, block.name + "Divider", DividerFile, { 0, block.headHeight - theme::SectionHead + theme::DividerY, box_.width, theme::Divider }, "form_divider", block.divider);
+			block.heading->Load({ context_, resources_, pluginId_.c_str() });
+			block.heading->Bind(ui, panel);
 		}
 		for (Entry& entry : block.entries) {
 			for (Row& row : entry.rows) {

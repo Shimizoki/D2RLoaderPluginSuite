@@ -20,6 +20,7 @@
 #include "checkbox.hpp"
 #include "dropdown.hpp"
 #include "flex.hpp"
+#include "heading.hpp"
 #include "label.hpp"
 #include "layout.hpp"
 #include "mouse.hpp"
@@ -170,7 +171,7 @@ private:
 	struct Block { // a section
 		std::string              name, title;
 		std::optional<Placeable> head;
-		std::string              divider; // its art, once it is made
+		std::optional<Heading>   heading; // in the head
 		int                      headHeight = 0; // higher for a title of two lines
 		std::vector<Entry>       entries;
 		When                     visible, enabled;

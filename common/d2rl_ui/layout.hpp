@@ -130,7 +130,7 @@ inline auto Rectangle(std::string_view name, const Box& box, const Color& color)
 // the control. A layout cannot hide a rectangle, so hide it in Bind().
 inline auto Shade(std::string_view name, const Box& box) -> std::string { return Rectangle(name, box, { 0, 0, 0, theme::DisabledShade }); }
 
-// The defaults are the setting names of the Options menu ($StyleSettingsText).
+// How a text looks. Take one of text_style, and change a copy of it where a place needs that.
 struct TextStyle {
 	const char* color = "$FontColorLightGold";
 	const char* size  = "$MediumFontSize";
@@ -138,14 +138,47 @@ struct TextStyle {
 	bool        ellipsis = false; // cut a text that is too long with "..."; D2R then shows all of it on hover
 	const char* face     = nullptr; // such as "Formal", for the default one of the game otherwise
 	int         points   = 0;       // a size as a number, in place of `size`
+	bool        wrap     = false; // more lines for a text that is too long
+	const char* spacing  = "$ReducedSpacing"; // nullptr for the one of the game
+	const char* named    = nullptr; // a style of the game, in place of all of the above but `ellipsis`
 };
 
-inline constexpr TextStyle TitleStyle { "$FontColorGoldYellow", "$LargeFontSize", "center" };
+// The text styles of the panels, by what the text is.
+namespace text_style {
+
+inline constexpr TextStyle Title { "$FontColorGoldYellow", "$LargeFontSize", "center" }; // of a panel
+// Over a section: $StyleSettingsTitle of the Options menu, which does not wrap.
+inline constexpr TextStyle Heading { "$FontColorGoldYellow", "$XLargeFontSize", "left", false, nullptr, 0, true, nullptr };
+// The name of a setting or a thing: light gold, medium. The one of the game wraps, so a box of one line takes LineLabel,
+// which looks the same and ends a long text in "...".
+inline constexpr TextStyle Label { .named = "$StyleSettingsText" };
+inline constexpr TextStyle LineLabel { "$FontColorLightGold", "$MediumFontSize", "left", true };
+inline constexpr TextStyle Value { "$FontColorWhite", "$MediumFontSize", "right" }; // a number or a state
+inline constexpr TextStyle Hint { "$FontColorWhite", "$SmallFontSize", "left" }; // small text that explains
+inline constexpr TextStyle Status { "$FontColorWhite", "$SmallFontSize", "center" }; // what happened, or why a list is empty
+inline constexpr TextStyle CardTitle { "$FontColorGoldYellow", "$MediumFontSize", "left", true }; // the name on a card or block
+inline constexpr TextStyle ColumnHeader { "$FontColorGoldYellow", "$MediumLargeFontSize", "left", true, "Formal" }; // of a Table
+inline constexpr TextStyle SmallColumnHeader { "$FontColorLightGold", "$SmallFontSize", "center" }; // of a grid of samples
+
+}
+
+inline constexpr TextStyle TitleStyle = text_style::Title;
+
+// The "style" field of a text.
+inline auto StyleJson(const TextStyle& style) -> std::string {
+	if (style.named != nullptr) return Quote(style.named);
+	std::string json = "{";
+	if (style.face != nullptr) json += R"("fontFace":)" + Quote(style.face) + ",";
+	json += R"("fontColor":)" + Quote(style.color) + R"(,"pointSize":)" + (style.points > 0 ? std::to_string(style.points) : Quote(style.size));
+	if (style.spacing != nullptr) json += R"(,"spacing":)" + Quote(style.spacing);
+	json += R"(,"alignment":{"h":)" + Quote(style.align) + R"(,"v":"center"})";
+	if (style.wrap) json += R"(,"options":{"lineWrap":true})";
+	return json + "}";
+}
 
 inline auto TextBox(std::string_view name, const Box& box, std::string_view text, const TextStyle& style = {}) -> std::string {
 	Fields fields(box);
-	const std::string face = style.face != nullptr ? R"("fontFace":)" + Quote(style.face) + "," : std::string {};
-	fields.Text("text", text).Raw("style", "{" + face + R"("fontColor":)" + Quote(style.color) + R"(,"pointSize":)" + (style.points > 0 ? std::to_string(style.points) : Quote(style.size)) + R"(,"spacing":"$ReducedSpacing","alignment":{"h":)" + Quote(style.align) + R"(,"v":"center"}})");
+	fields.Text("text", text).Raw("style", StyleJson(style));
 	if (style.ellipsis) fields.Bool("truncateWithEllipsis", true);
 	return Element("TextBoxWidget", name, fields);
 }

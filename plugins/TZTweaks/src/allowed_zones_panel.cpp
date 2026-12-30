@@ -58,8 +58,8 @@ auto MakeRows() -> std::vector<Row> {
 }
 
 // The act tabs draw the gold border of their page themselves.
-ui::PanelShell                  Shell { Name, WindowSpec, { .title = app::Text.Ref("ListTitle"), .tabs = true, .back = true, .border = ui::shell::Border::None, .defaultWidget = "Back", .seed = 2 } };
-ui::Button                      AllowAll { "AllowAll", app::Text.Ref("AllowAll"), { Frame.x + (Frame.width - 275) / 2, Places.body.y + Places.body.height - ui::Scaled(ui::SmallButton.height, 0.75F), 0.75F }, ui::SmallButton };
+ui::PanelShell                  Shell { Name, WindowSpec, { .title = app::Text.Ref("ListTitle"), .tabs = true, .back = true, .footer = ui::SmallButton.height, .border = ui::shell::Border::None, .defaultWidget = "Back", .seed = 2 } };
+ui::Footer                      AllowAll { Shell.FooterBox(), ui::SmallButton, { { "AllowAll", app::Text.Ref("AllowAll") } } };
 ui::Label                       Status { "ListStatus" };
 ui::Label                       Count { "ListCount" };
 std::vector<Row>                Rows = MakeRows();
@@ -135,14 +135,13 @@ auto BuildLayout() -> std::string {
 	layout.Add(Zones.Json([](int slot, const std::vector<ui::Box>& cells) -> std::vector<std::string> {
 		const Row& row = Rows[static_cast<size_t>(slot)];
 		return { row.box.Json(),
-			ui::TextBox("Name" + row.number, cells[1], "", { "$FontColorWhite", "$MediumFontSize", "left", true }),
+			ui::TextBox("Name" + row.number, cells[1], "", ui::text_style::LineLabel),
 			ui::Image("Icon" + row.number, { cells[2].x, -2 }, R"(PANEL\Waypoints\terror_zone_icon)", 1, false),
-			ui::TextBox("Level" + row.number, cells[3], "", { "$FontColorLightGold", "$MediumFontSize", "right" }) };
+			ui::TextBox("Level" + row.number, cells[3], "", ui::text_style::Value) };
 	}));
 
-	constexpr ui::TextStyle Small { "$FontColorWhite", "$SmallFontSize", "center" };
-	layout.Add(ui::TextBox("ListStatus", { Frame.x + 111, HeaderY + 903, Frame.width - 222, 44 }, "", Small));
-	layout.Add(ui::TextBox("ListCount", { Inner, HeaderY + 951, InnerEnd - Inner, 44 }, "", Small));
+	layout.Add(ui::TextBox("ListStatus", { Frame.x + 111, HeaderY + 878, Frame.width - 222, 44 }, "", ui::text_style::Status));
+	layout.Add(ui::TextBox("ListCount", { Inner, HeaderY + 920, InnerEnd - Inner, 44 }, "", ui::text_style::Status));
 	layout.Add(AllowAll.Json());
 	return layout.Json();
 }

@@ -13,11 +13,6 @@ these are the places that go around a control, or that d2rl_ui has no control fo
 | Item | Where | Now | Status |
 |---|---|---|---|
 | Status icon that is shown and hidden | TZTweaks `allowed_zones_panel.cpp` (active zone) | `ui::Image`, `Ui::Find` and a direct `widgets->setWidgetVisible` | open |
-| Section heading with a divider, outside a form | ExperienceTweaks `panel.cpp` (`Table::Add`) | raw `RectangleWidget` line and two text boxes with local styles | open |
-| Remove button on a list row | DropTweaks `panel.cpp` | `RemoveButton` for the layout only; the plugin connects the click by name | open |
-| Bottom buttons outside the footer | DropTweaks (5), ExperienceTweaks (3), TZTweaks allowed zones (Allow all) | `ui::Button` placed by hand | open |
-| Text styles | all five panel plugins | each defines its own `ui::TextStyle` constants; DropTweaks `Section` is unused | open |
-| Click listener | DropTweaks, ExperienceTweaks, KillCounter, RepositionPOI, TZTweaks | each plugin registers its own `registerUiMessageListener` and passes the clicks on | open |
 
 ## Panels without an example
 

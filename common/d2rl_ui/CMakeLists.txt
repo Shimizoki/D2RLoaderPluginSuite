@@ -13,6 +13,7 @@ add_library(d2rl_ui STATIC
 	form.cpp
 	frame.cpp
 	game_art.cpp
+	heading.cpp
 	icon_button.cpp
 	label.cpp
 	list.cpp

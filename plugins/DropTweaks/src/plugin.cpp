@@ -186,14 +186,8 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	if (!Gui.Usable()) return Fail(context, "widget functions.");
 	if (!multiplier::Register(context)) return Fail(context, "host frame callback.");
 	if (!Text.Load(context, resources, strings)) return Fail(context, "strings.");
-	if (!drop_panel::Register(resources, strings, input)) return Fail(context, "panel.");
+	if (!drop_panel::Register(resources, strings, input, events)) return Fail(context, "panel.");
 
-	const D2RL::SharedEvents::UiMessageListener uiListener {
-		.structSize = D2RL::SharedEvents::UiMessageListenerSize,
-		.callback   = drop_panel::OnUiMessage,
-	};
-	D2RL::SharedEvents::ListenerHandle uiHandle = D2RL::SharedEvents::InvalidHandle;
-	if (events->registerUiMessageListener(context, &uiListener, &uiHandle) != D2RL::SharedEvents::Result::Success) return Fail(context, "UI listener.");
 
 	// Last, to see what other plugins decided for the treasure class.
 	const D2RL::World::TreasureRollListenerRegistration treasure { .structSize = D2RL::World::TreasureRollListenerRegistrationSize, .priority = -1000, .callback = OnTreasure };

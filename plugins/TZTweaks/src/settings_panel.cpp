@@ -78,7 +78,7 @@ auto BuildLayout() -> std::string {
 	ui::PanelLayout layout = Shell.Layout();
 	layout.Add(OpenList.Json());
 
-	layout.Add(ui::TextBox("Status", { Content.x, StatusY, Content.width, 48 }, "", { "$FontColorWhite", "$MediumFontSize", "center" }));
+	layout.Add(ui::TextBox("Status", { Content.x, StatusY, Content.width, 48 }, "", ui::text_style::Status));
 	layout.Add(Buttons.Json());
 	layout.Add(Page.Json()); // last, so the zone list is above the rest
 	return layout.Json();

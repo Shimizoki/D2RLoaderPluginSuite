@@ -1,4 +1,5 @@
 // Controls that look and work like the ones in the Options menu of D2R. Needs PluginSDK 0.6.0.
+// The API reference is README.md, next to this file.
 //
 // To use this in a plugin of this repository, add this to its CMakeLists.txt:
 //   target_link_libraries(my_plugin PRIVATE d2rl_ui)
@@ -8,8 +9,8 @@
 //   1. Construct it with a name, a position, and its options. The name must be unique in the panel.
 //   2. Put Json() in the layout of the panel (see PanelLayout).
 //   3. Call Bind() after every open of the panel, because D2R can create new widgets each time.
-//   4. A click arrives in your UiMessageListener with the target Ui::target and the name of the control as the command.
-// PanelGroup opens, closes, and runs the panels, and asks about changes without Apply.
+//   4. A click is a UI message with the target Ui::target and the name of the control as the command.
+// PanelGroup opens, closes, and runs the panels, passes the clicks to the open one, and asks about changes without Apply.
 // Call everything on the UI thread.
 #pragma once
 
@@ -27,6 +28,7 @@
 #include "flex.hpp"
 #include "footer.hpp"
 #include "form.hpp"
+#include "heading.hpp"
 #include "icon_button.hpp"
 #include "label.hpp"
 #include "layout.hpp"

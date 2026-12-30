@@ -36,7 +36,7 @@ struct TableStyle {
 	int       cellPadding   = theme::TableCellPadding;
 	int       columnGap     = theme::ColumnGap;
 	int       arrowGap      = theme::TableArrowGap;
-	TextStyle title         = { "$FontColorGoldYellow", "$MediumLargeFontSize", "left", true, "Formal" };
+	TextStyle title         = text_style::ColumnHeader;
 	int       titlePoints   = theme::TableTitlePoints; // the number of title.size. It sizes the arrows
 	ListStyle rows          = { .rowHeight = theme::TableRow, .gap = 0 };
 };
