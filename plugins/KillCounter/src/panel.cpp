@@ -1,6 +1,5 @@
 #include "panel.hpp"
 
-#include "editor.hpp"
 #include "prefs.hpp"
 #include "rewards.hpp"
 
@@ -40,35 +39,33 @@ constexpr int    TabHeight  = 91;
 constexpr size_t RewardsTab = 1, SettingsTab = 2; // the monsters are tab 0
 
 constexpr int ListRight   = Right - ui::scroll::Width - ui::List::Gutter; // the rows of a list end here
-constexpr int MonsterRows = 15;
-constexpr int MonsterRowY = Frame.y + 565;
+constexpr int MonsterRows = 14;
+constexpr int MonsterRowY = Frame.y + 590;
 constexpr int MonsterRow  = 56;
 constexpr int RewardRows  = 8;
-constexpr int RewardRowY  = Frame.y + 365; // the last row ends where the last monster does
+constexpr int RewardRowY  = Frame.y + 365; // about where the last monster ends
 constexpr int RewardRow   = 130; // from one row to the next
 constexpr int RewardGap   = 4;
 constexpr int CardStart   = 40; // past the bar at the left of a card
 constexpr int CardEnd     = 16;
 constexpr int ActCount    = 5;
 
-constexpr int FilterY   = Frame.y + 415;
+constexpr int SearchY   = Frame.y + 340;
+constexpr int FilterY   = Frame.y + 440;
 constexpr int TypeWidth = 340;
 constexpr int ActWidth  = 300;
 constexpr int Gap       = 16;
 constexpr int ZoneX     = Left + TypeWidth + ActWidth + 2 * Gap;
 constexpr int ZoneWidth = Right - ZoneX;
-constexpr int ColumnY   = Frame.y + 495;
+constexpr int ColumnY   = Frame.y + 520;
 
 constexpr int MonstersY  = Content.y; // the top of the settings
-constexpr int ButtonY    = Content.y + Content.height - ui::SmallButton.height; // the buttons at the bottom of the excludes
+// The excludes have buttons at the bottom, and their status right above them.
+constexpr auto ExcludePlaces = ui::shell::PlacesOf(WindowSpec, true, std::nullopt, ui::SmallButton.height);
+constexpr int  StatusY       = ExcludePlaces.body.y + ExcludePlaces.body.height - 44;
 
 // The text of the excludes.
-constexpr int    EditorRows    = 19;
-constexpr int    EditorLine    = 46;
-constexpr int    EditorY       = Frame.y + 356;
-constexpr int    EditorWidth   = ListRight - Left - 40;
-constexpr size_t EditorColumns = 72;
-constexpr int    CharWidth     = 16; // about, to put the cursor at a click
+constexpr ui::Box NamesBox { Left, Frame.y + 348, Width, 890 };
 
 constexpr ui::TextStyle Heading { "$FontColorGoldYellow", "$MediumFontSize", "left" };
 constexpr ui::TextStyle Number { "$FontColorLightGold", "$MediumFontSize", "right" };
@@ -193,7 +190,7 @@ struct MonsterView {
 	ui::Label                totalAll { "TotalAll" }, total { "Total" }, deathsAll { "DeathsAll" }, deaths { "Deaths" };
 	ui::Label                totalName { "TotalName" }, deathsName { "DeathsName" };
 	std::vector<MonsterLine> lines;
-	ui::WidgetHandle         search = ui::NoItem;
+	ui::TextInput            search { "Search", { Left + 170, SearchY, Width - 170, ui::TextInput::Height }, Text.Ref("SearchHint"), 80 };
 	kc::View                 view;
 
 	MonsterView() {
@@ -268,16 +265,8 @@ auto MonsterLayout() -> std::string {
 	pair("TotalName", "Total", Right - 600, Frame.y + 248);
 	pair("DeathsName", "Deaths", Right - 600, Frame.y + 292);
 
-	layout.Add(ui::TextBox("SearchLabel", { Left, Frame.y + 345, 160, 50 }, Text.Ref("Search"), Heading));
-	layout.Add(ui::Element("RectangleWidget", "SearchBack", ui::Fields(ui::Box { Left + 170, Frame.y + 345, Width - 170, 50 }).Raw("color", "[0.03,0.03,0.03,0.85]")));
-	layout.Add(ui::Element("InputTextBoxWidget", "Search",
-	    ui::Fields(ui::Box { Left + 185, Frame.y + 345, Width - 200, 50 })
-	        .Int("maxStringLength", 80)
-	        .Bool("canInsertNewlines", false)
-	        .Text("backgroundColor", "$FontColorTransparent")
-	        .Text("fontType", "12ptF")
-	        .Raw("fontStyle", R"({"fontFace":"BlizzardGlobal","fontColor":"$FontColorWhite","pointSize":"$SmallFontSize"})")
-	        .Raw("hint", R"({"text":)" + ui::Quote(Text.Ref("SearchHint")) + R"(,"style":"$StyleModalDialogDescription"})")));
+	layout.Add(ui::TextBox("SearchLabel", { Left, SearchY, 160, ui::TextInput::Height }, Text.Ref("Search"), Heading));
+	layout.Add(v.search.Json());
 
 	layout.Add(ui::TextBox("NoRows", { Left, MonsterRowY, 900, MonsterRow }, ""));
 	v.table.Localize(Text);
@@ -387,8 +376,8 @@ void BindMonsters(ui::WidgetHandle panel, bool kept) {
 		line.name.Bind(Gui, panel);
 		line.kills.Bind(Gui, panel);
 	}
-	v.search = Gui.Find(panel, "Search");
-	(void)Gui.widgets->setInputText(Gui.context, v.search, v.view.search.c_str());
+	v.search.Bind(Gui, panel);
+	v.search.SetValue(Gui, v.view.search);
 	(void)v.type.Select(Gui, static_cast<int>(v.view.type));
 	(void)v.act.Select(Gui, v.view.act);
 	ShowZones();
@@ -403,19 +392,8 @@ void MonsterFrame() {
 	v.list.SetCovered(v.type.IsOpen(Gui)); // any open dropdown: D2R has one list for all of them
 	Scrolling.Frame();
 	(void)v.list.Frame(Gui, v.chrome.mouse);
-	// A click on the search box gives it the keyboard.
-	if (v.chrome.mouse.Pressed()) {
-		D2RL::Widgets::ScreenRect box {};
-		const auto                point = v.chrome.mouse.Position(Gui);
-		if (point && Gui.widgets->getWidgetScreenRect(Gui.context, v.search, &box) == ui::Ok && point->x >= box.x && point->x < box.x + box.width && point->y >= box.y
-		    && point->y < box.y + box.height && Gui.widgets->serviceSize >= D2RL::WidgetServiceFocusWidgetFieldEnd) {
-			(void)Gui.widgets->focusWidget(Gui.context, v.search);
-		}
-	}
-	char     text[256] {};
-	uint32_t size = 0;
-	if (Gui.widgets->getInputText(Gui.context, v.search, text, sizeof(text), &size) != ui::Ok || v.view.search == text) return;
-	v.view.search = text;
+	if (!v.search.Frame(Gui, v.chrome.mouse)) return;
+	v.view.search = v.search.Value();
 	v.list.ScrollToTop(Gui);
 	RefreshMonsters();
 }
@@ -679,21 +657,12 @@ std::unique_ptr<SettingsView> Settings;
 
 // One list of the excludes at a time.
 struct ExcludesView {
-	ExcludesView() {
-		for (int i = 0; i < EditorRows; ++i) lines.emplace_back("Line" + std::to_string(i));
-	}
-
-	Chrome                  chrome { "shimizoki-kill-counter/Excludes", SettingsTab, 6 };
-	// The text is a list of its lines.
-	ui::List                list { "List", { Left, EditorY, Width, EditorRows * EditorLine }, { .rowHeight = EditorLine, .gap = 0, .wheelRows = 1 } };
-	ui::Button              save { "SaveExcludes", Text.Ref("Save"), { -ui::SmallButton.width - 20, ButtonY }, ui::SmallButton };
-	ui::Button              back { "Back", Text.Ref("Back"), { 20, ButtonY }, ui::SmallButton };
-	ui::Label               title { "ExcludeTitle" }, status { "ExcludeStatus" };
-	std::vector<ui::Label>  lines;
-	kc::Editor              editor { EditorColumns };
-	bool                    noRepeat = false; // which list
-	std::string             result;           // string key for the result of the last save
-	D2RL::Input::TextSessionHandle session = D2RL::Input::InvalidTextSessionHandle;
+	Chrome       chrome { "shimizoki-kill-counter/Excludes", SettingsTab, 6 };
+	ui::TextArea names { "Names", NamesBox, {}, 100'000 };
+	ui::Footer   buttons { ExcludePlaces.footer, ui::SmallButton, { { "SaveExcludes", Text.Ref("Save") }, { "Back", Text.Ref("Back") } } };
+	ui::Label    title { "ExcludeTitle" }, status { "ExcludeStatus" };
+	bool         noRepeat = false; // which list
+	std::string  result;           // string key for the result of the last save
 };
 
 std::unique_ptr<ExcludesView> Excludes;
@@ -777,125 +746,53 @@ auto ExcludesLayout() -> std::string {
 	ui::PanelLayout layout = v.chrome.Layout();
 	layout.Add(ui::TextBox("ExcludeTitle", { Left, Frame.y + 244, Width, 50 }, "", Heading));
 	layout.Add(ui::TextBox("ExcludeHint", { Left, Frame.y + 296, Width, 44 }, Text.Ref("ExcludeHint"), Small));
-	layout.Add(ui::Element("RectangleWidget", "EditorBack", ui::Fields(ui::Box { Left, EditorY - 8, ListRight - Left, EditorRows * EditorLine + 16 }).Raw("color", "[0.03,0.03,0.03,0.85]")));
-	layout.Add(v.list.Json([](int slot, const ui::Box& row) -> std::vector<std::string> {
-		return { ui::TextBox("Line" + std::to_string(slot), { 20, 0, EditorWidth, row.height }, "", Small) };
-	}));
-	layout.Add(ui::TextBox("ExcludeStatus", { Left, ButtonY - 2, Width / 2 - ui::SmallButton.width, 90 }, "", Small));
-	layout.Add(v.save.Json());
-	layout.Add(v.back.Json());
+	layout.Add(v.names.Json());
+	layout.Add(ui::TextBox("ExcludeStatus", { Left, StatusY, Width, 44 }, "", Centered));
+	v.buttons.SetWords("SaveExcludes", Text.Get("Save"));
+	v.buttons.SetWords("Back", Text.Get("Back"));
+	v.buttons.Fit(Art, ui::button_art::Small);
+	layout.Add(v.buttons.Json());
 	return layout.Json();
-}
-
-// All slots are there, so that a click below the text also puts the cursor at its end.
-void ShowLines() {
-	auto& v = *Excludes;
-	v.list.SetCount(Gui, std::max(static_cast<int>(v.editor.Lines()), EditorRows)); // fills the rows
 }
 
 void RefreshExcludes() {
 	auto& v = *Excludes;
-	ShowLines();
-	v.status.Set(Gui, v.session == D2RL::Input::InvalidTextSessionHandle ? Text.Get("ClickToType") : v.result.empty() ? std::string {} : Text.Get(v.result));
-}
-
-// Scrolls to the line of the cursor.
-void FollowCursor() {
-	ShowLines();
-	Excludes->list.EnsureVisible(Gui, static_cast<int>(Excludes->editor.CursorLine()));
-}
-
-void StopTyping() {
-	auto& v = *Excludes;
-	if (v.session != D2RL::Input::InvalidTextSessionHandle) (void)app::Input->endTextSession(Gui.context, v.session);
-	v.session = D2RL::Input::InvalidTextSessionHandle;
-}
-
-// The characters and the edit keys. While the session is open the game gets no key.
-void __cdecl OnText(const D2RL::PluginContext*, const D2RL::Input::TextEvent* event, void*) noexcept {
-	using Kind = D2RL::Input::TextEventKind;
-	auto& v    = *Excludes;
-	if (event->kind == Kind::Ended) {
-		v.session = D2RL::Input::InvalidTextSessionHandle;
-	} else if (!Group->IsOpen(ExcludesIndex)) {
-		StopTyping(); // never keep the keyboard without the text on the screen
-		return;
-	} else if (event->kind == Kind::EditKey && event->virtualKey == 0x1B) { // Escape
-		Group->Show(SettingsIndex);
-		return;
-	} else {
-		const bool used = event->kind == Kind::Character ? v.editor.Type(static_cast<char32_t>(event->codePoint))
-		                                                 : event->kind == Kind::EditKey && v.editor.Press(event->virtualKey);
-		if (!used) return;
-		v.result.clear();
-		FollowCursor();
-	}
-	Group->Update();
-}
-
-void StartTyping() {
-	auto& v = *Excludes;
-	if (v.session != D2RL::Input::InvalidTextSessionHandle) return;
-	const D2RL::Input::TextSessionRegistration registration {
-		.structSize = D2RL::Input::TextSessionRegistrationSize,
-		.callback   = OnText,
-	};
-	if (app::Input->beginTextSession(Gui.context, &registration, &v.session) != D2RL::Input::Result::Success) {
-		v.session = D2RL::Input::InvalidTextSessionHandle;
-		Gui.context->LogWarn("Could not take the keyboard for the text.");
-	}
+	v.status.Set(Gui, v.result.empty() ? std::string {} : Text.Get(v.result));
 }
 
 void BindExcludes(ui::WidgetHandle panel) {
 	auto& v = *Excludes;
 	v.chrome.Bind(panel);
-	v.save.Bind(Gui, panel);
-	v.back.Bind(Gui, panel);
+	v.buttons.Bind(Gui, panel);
 	v.title.Bind(Gui, panel);
 	v.status.Bind(Gui, panel);
-	for (auto& line : v.lines) line.Bind(Gui, panel);
-	v.list.SetFill([](int slot, int item) { Excludes->lines[static_cast<size_t>(slot)].Set(Gui, Excludes->editor.Line(static_cast<size_t>(item))); });
-	v.list.Bind(Gui, panel);
+	v.names.Bind(Gui, panel);
 	{
 		const std::scoped_lock guard(Lock);
-		v.editor.Set(kc::JoinNames(v.noRepeat ? Now.settings.noRepeat : Now.settings.excluded));
+		v.names.SetText(Gui, kc::JoinNames(v.noRepeat ? Now.settings.noRepeat : Now.settings.excluded));
 	}
+	v.names.Focus();
 	v.result.clear();
-	v.list.ScrollToTop(Gui);
-	v.save.SetEnabled(Gui, true);
-	v.back.SetEnabled(Gui, true);
+	v.buttons.SetEnabled(Gui, "SaveExcludes", true);
+	v.buttons.SetEnabled(Gui, "Back", true);
 	v.title.Set(Gui, Text.Get(v.noRepeat ? "NoRepeatableReward" : "ExcludedMonsters"));
-	StartTyping();
 	RefreshExcludes();
 }
 
-// A click on a line puts the cursor there, about at the character below the mouse.
 void ExcludesFrame() {
 	auto& v = *Excludes;
 	v.chrome.mouse.Update();
 	Scrolling.Frame();
-	(void)v.list.Frame(Gui, v.chrome.mouse);
-	if (!v.chrome.mouse.Pressed()) return;
-	const auto point = v.chrome.mouse.Position(Gui);
-	ui::WidgetHandle panel = ui::NoItem;
-	if (!point || Gui.widgets->findPanel(Gui.context, "shimizoki-kill-counter/Excludes", &panel) != ui::Ok) return;
-	for (int i = 0; i < EditorRows; ++i) {
-		D2RL::Widgets::ScreenRect box {};
-		if (Gui.widgets->getWidgetScreenRect(Gui.context, Gui.Find(panel, "Line" + std::to_string(i)), &box) != ui::Ok || box.width <= 0 || point->x < box.x
-		    || point->x >= box.x + box.width || point->y < box.y || point->y >= box.y + box.height) {
-			continue;
-		}
-		const float character = static_cast<float>(box.width) * CharWidth / EditorWidth;
-		v.editor.Click(static_cast<size_t>(v.list.First() + i), static_cast<size_t>((point->x - box.x) / character));
-		StartTyping(); // again, if the game took the keyboard
+	v.names.Frame(Gui, v.chrome.mouse);
+	if (v.names.TakeChanged()) {
+		v.result.clear();
 		RefreshExcludes();
-		return;
 	}
 }
 
 void SaveExcludes(const D2RL::PluginContext* context) {
 	auto&      v     = *Excludes;
-	const auto names = kc::ParseNames(v.editor.Text());
+	const auto names = kc::ParseNames(v.names.Text());
 	const bool saved = SaveSettings(context, [&](kc::Settings& settings) { (v.noRepeat ? settings.noRepeat : settings.excluded) = names; });
 	if (saved && app::Rebuild != nullptr) app::Rebuild(context);
 	v.result = saved ? "Saved" : "NotSaved";
@@ -928,8 +825,11 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	(void)TabPictures.Load(context, resources, app::PluginId); // without it the tabs have no art, and it logs why
 	Excludes = std::make_unique<ExcludesView>();
 	Excludes->chrome.tabs.AddSprites(TabPictures); // all views have tabs of the same sizes
+	Excludes->names.Load(context, resources, app::Input, app::PluginId);
+	Excludes->names.OnEscape([] { Group->Show(SettingsIndex); });
 	Monsters = std::make_unique<MonsterView>();
 	Monsters->table.Load(context, resources);
+	Monsters->search.Load(context, resources, app::PluginId);
 
 	std::vector<ui::PanelView> views { {
 		.id      = "Monsters",
@@ -992,11 +892,10 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	    .frame     = ExcludesFrame,
 	    .closed    = [] {
 		    Excludes->chrome.shell.Closed();
-		    Excludes->list.Closed();
-		    StopTyping();
+		    Excludes->names.Closed();
 	    },
 	});
-	for (ui::List* list : { &Monsters->list, &Rewards->list, &Excludes->list }) Scrolling.Add(*list);
+	for (ui::List* list : { &Monsters->list, &Rewards->list, &Excludes->names.Lines() }) Scrolling.Add(*list);
 	for (Chrome* chrome : { &Monsters->chrome, &Rewards->chrome, &Settings->chrome, &Excludes->chrome }) chrome->shell.Load(context, resources, app::PluginId, Scrolling);
 	if (!Scrolling.Listen(context, app::Input, Gui.widgets)) context->LogWarn("Could not use the mouse wheel. Scroll the lists with the scrollbar.");
 	// Nothing needs Apply.
@@ -1032,7 +931,7 @@ auto __cdecl OnUiMessage(const D2RL::PluginContext* context, const D2RL::SharedE
 		if (Group->IsOpen(ExcludesIndex)) {
 			if (command == "SaveExcludes") SaveExcludes(context);
 			else if (command == "Back") Group->Show(SettingsIndex);
-			else (void)Excludes->list.OnCommand(Gui, command); // its arrows
+			else (void)Excludes->names.OnCommand(Gui, command); // its arrows
 		} else if (Group->IsOpen(SettingsIndex)) SettingsCommand(command);
 		else if (Rewards && Group->IsOpen(1)) (void)RewardCommand(context, command);
 		else (void)MonsterCommand(command);

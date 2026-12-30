@@ -86,6 +86,10 @@ inline auto FrameAt(int sheet, int width, int frames, int index) -> int {
 	return frames <= 1 ? 0 : (index * (sheet - width) + (frames - 1) / 2) / (frames - 1);
 }
 
+// The width of each frame, from the one that the sheet names. The sheet of the large front end button names 470, but its
+// frames are 472 apart and fill it: cut at 470, the hovered one would sit two columns off.
+inline auto FrameWidth(int sheet, int named, int frames) -> int { return frames > 1 && sheet % frames == 0 ? sheet / frames : named; }
+
 inline auto Frame(const Bitmap& sheet, int width, int frames, int index) -> Bitmap {
 	if (width <= 0 || width > sheet.width || index < 0 || index >= std::max(frames, 1)) return {};
 	Bitmap    frame(width, sheet.height);

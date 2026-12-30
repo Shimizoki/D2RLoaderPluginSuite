@@ -36,6 +36,7 @@ struct ShellProps {
 	bool          tabs    = false;
 	bool          back    = false; // a button in the top left slot
 	int           actions = 0;     // slots for more buttons, left of the close button. Built frames only
+	int           footer  = 0;     // the height of the buttons of a Footer: the body ends above them
 	shell::Border border  = shell::Border::Default;
 	std::optional<shell::Padding> padding;                  // only to replace the one of the game
 	std::optional<int>            seam; // built side panel: where the lower strip of the pane starts, from the top of
@@ -62,6 +63,7 @@ public:
 	auto Frame() const -> Box { return places_.frame; }
 	auto TabRow() const -> Box { return places_.tabRow; }
 	auto Body() const -> Box { return places_.body; }
+	auto FooterBox() const -> Box { return places_.footer; }
 	auto ActionSlot(int index) const -> Position; // where the SquareButton of an action goes, from the right
 
 private:

@@ -13,7 +13,6 @@ namespace d2rl_ui::button_art {
 namespace {
 
 constexpr int TextSize = 32; // as in button.cpp
-constexpr int Padding  = 56; // from the ends of the button to its label
 
 }
 
@@ -21,14 +20,14 @@ auto Sized(const card_art::Source& source, const Art& art, int width) -> ButtonS
 	// ButtonStyle points at its name, which must stay.
 	static std::map<std::string, std::string> names;
 	if (width == art.style.width || source.context == nullptr) return art.style;
-	const std::string file = "btn2_" + std::string(art.key) + "_" + std::to_string(width);
+	const std::string file = "btn3_" + std::string(art.key) + "_" + std::to_string(width);
 	auto found = names.find(file);
 	if (found == names.end()) {
 		if (!game_art::CanRead(source.context, source.resources)) return art.style;
 		const std::vector<uint8_t> bytes = game_art::ReadFile(source.context, source.resources, art.file);
 		const Bitmap               all   = DecodeSprite(bytes, true);
 		if (all.width == 0) return art.style;
-		const int frame = bytes[6] | (bytes[7] << 8), frames = bytes[20];
+		const int frames = bytes[20], frame = card::FrameWidth(all.width, bytes[6] | (bytes[7] << 8), frames);
 		Bitmap    sheet(width * frames, all.height);
 		for (int i = 0; i < frames; ++i) {
 			const Bitmap built = button::SliceWidth(card::Frame(all, frame, frames, i), art.cap, width);
@@ -67,7 +66,7 @@ auto SmallReject(const card_art::Source& source) -> RemoveArt {
 	return { name.c_str(), 1.0F, RejectArt.hoveredFrame, RejectArt.pressedFrame };
 }
 
-auto Width(const card_art::Source& source, const Art& art, std::string_view label) -> int {
+auto Width(const card_art::Source& source, const Art& art, std::string_view label, int padding) -> int {
 	static FontMetrics font;
 	if (!font.Loaded() && source.context != nullptr && game_art::CanRead(source.context, source.resources)) {
 		font = FontMetrics(game_art::ReadFile(source.context, source.resources, "data/hd/ui/fonts/exocetblizzardot-medium.otf"));
@@ -75,7 +74,7 @@ auto Width(const card_art::Source& source, const Art& art, std::string_view labe
 	// Without the font, a guess: most letters are about two thirds of an em.
 	const float ems = font.Loaded() ? font.Width(label) : FontMetrics {}.Width(label);
 	const int   text = static_cast<int>(ems * TextSize * theme::UnitsPerPoint + 0.5f);
-	return std::max(text + 2 * Padding, 2 * art.cap + 64);
+	return std::max(text + 2 * padding, 2 * art.cap + 64);
 }
 
 }

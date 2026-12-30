@@ -37,6 +37,8 @@ auto About(const Bitmap& picture, int x, int y, int value) -> bool { return std:
 }
 
 int main() {
+	// The large button names a narrower frame than it has; the small one has a column between frames.
+	CHECK(card::FrameWidth(1888, 470, 4) == 472 && card::FrameWidth(1466, 366, 4) == 366);
 	// Frames with a column between them, as the game has.
 	CHECK(card::FrameAt(11, 3, 3, 0) == 0 && card::FrameAt(11, 3, 3, 1) == 4 && card::FrameAt(11, 3, 3, 2) == 8);
 	CHECK(card::Frame(Filled(11, 2, 1), 3, 3, 3).width == 0);

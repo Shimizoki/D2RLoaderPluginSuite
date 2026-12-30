@@ -31,21 +31,16 @@ auto ZoneNames() -> std::vector<std::string> {
 // The titled modal, with the close button in the top right slot and the zone list button right beside it. The dropdown is
 // in the last row, because its list opens below it.
 constexpr auto          WindowSpec = ui::shell::Dialog(1'805, 747);
-constexpr ui::Box       Content    = ui::shell::PlacesOf(WindowSpec, false).body;
+constexpr auto          Places     = ui::shell::PlacesOf(WindowSpec, false, std::nullopt, ui::OptionsButton.height);
+constexpr ui::Box       Content    = Places.body;
 constexpr ui::Box       Rows { Content.x, Content.y, Content.width, 344 }; // four rows
 constexpr form::Metrics Compact { 86, 24 };
 constexpr int           StatusY = 112;
-constexpr int     ButtonsY = Content.y + Content.height - ui::OptionsButton.height;
-
-// The Options menu has its three buttons in columns of 500 units.
-constexpr auto ButtonAt(int column) -> ui::Position { return { -750 + column * 500 + (500 - ui::OptionsButton.width) / 2, ButtonsY }; }
-
-ui::PanelShell   Shell { Name, WindowSpec, { .title = app::Text.Ref("Title"), .actions = 1, .defaultWidget = "TZ_Zone" } };
+ui::PanelShell   Shell { Name, WindowSpec, { .title = app::Text.Ref("Title"), .actions = 1, .footer = ui::OptionsButton.height, .defaultWidget = "TZ_Zone" } };
 ui::SquareButton OpenList { "OpenList", Shell.ActionSlot(0), { R"(PANEL\Waypoints\terror_zone_icon)", { 19, 16, 0.51F }, 1, 1, 0 }, app::Text.Ref("AllowedZones") };
 ui::Label        Status { "Status" };
-ui::Button       Apply { "Apply", "@d2r:SettingsChangedConfirmationApply", ButtonAt(0) };
-ui::Button       Default { "Default", "@d2r:CfgDefault", ButtonAt(1) };
-ui::Button       Discard { "Discard", "@d2r:SettingsChangedConfirmationDiscard", ButtonAt(2) };
+ui::Footer       Buttons { Places.footer, ui::OptionsButton,
+    { { "Apply", "@d2r:SettingsChangedConfirmationApply" }, { "Default", "@d2r:CfgDefault" }, { "Discard", "@d2r:SettingsChangedConfirmationDiscard" } } };
 
 ui::Draft<tz::Choice> Choices;             // what the panel shows, before Apply
 ui::Mouse             Mouse;
@@ -84,7 +79,7 @@ auto BuildLayout() -> std::string {
 	layout.Add(OpenList.Json());
 
 	layout.Add(ui::TextBox("Status", { Content.x, StatusY, Content.width, 48 }, "", { "$FontColorWhite", "$MediumFontSize", "center" }));
-	for (const auto* button : { &Apply, &Default, &Discard }) layout.Add(button->Json());
+	layout.Add(Buttons.Json());
 	layout.Add(Page.Json()); // last, so the zone list is above the rest
 	return layout.Json();
 }
@@ -93,7 +88,7 @@ void Bind(const D2RL::PluginContext*, ui::WidgetHandle panel, bool keepDraft) {
 	Shell.Bind(Gui, panel);
 	OpenList.Bind(Gui, panel);
 	Status.Bind(Gui, panel);
-	for (auto* button : { &Apply, &Default, &Discard }) button->Bind(Gui, panel);
+	Buttons.Bind(Gui, panel);
 
 	if (!keepDraft) {
 		const auto  now      = rotation::Read();
@@ -117,9 +112,9 @@ void Refresh() {
 	const bool changed = works && Choices.Changed();
 	if (!changed) Asking = false;
 	Status.Set(Gui, Asking ? app::Text.Get("ApplyOrDiscard") : changed ? app::Text.Get("PressApply") : now.status);
-	Apply.SetEnabled(Gui, changed, !OverList);
-	Default.SetEnabled(Gui, works && !(Choices.edit == tz::DefaultChoice(Choices.edit, now.allowedNative)), !OverList);
-	Discard.SetEnabled(Gui, changed, !OverList);
+	Buttons.SetEnabled(Gui, "Apply", changed, !OverList);
+	Buttons.SetEnabled(Gui, "Default", works && !(Choices.edit == tz::DefaultChoice(Choices.edit, now.allowedNative)), !OverList);
+	Buttons.SetEnabled(Gui, "Discard", changed, !OverList);
 	Page.Refresh(Gui);
 }
 

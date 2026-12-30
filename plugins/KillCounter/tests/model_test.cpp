@@ -1,4 +1,3 @@
-#include "../src/editor.hpp"
 #include "../src/prefs.hpp"
 #include "../src/treasure.hpp"
 
@@ -143,44 +142,6 @@ void Catalog() {
 	Check(kc::ZoneNames(catalog, 2) == std::vector<std::string> { "Sewers" }, "zones of an act");
 }
 
-void Editing() {
-	using namespace kc::key;
-	kc::Editor editor(10);
-	editor.Set("alpha, beta, gamma");
-	Check(editor.Lines() == 3 && editor.Line(0) == "|alpha, " && editor.Line(1) == "beta, " && editor.Line(2) == "gamma", "wrap at spaces");
-	editor.Press(End);
-	editor.Press(Down);
-	Check(editor.CursorLine() == 1 && editor.Line(1) == "beta,| ", "cursor down");
-	editor.Press(Home);
-	editor.Press(Down);
-	editor.Press(Right);
-	editor.Press(Up);
-	Check(editor.CursorLine() == 1 && editor.Line(1) == "b|eta, ", "cursor up");
-	editor.Type(U'x');
-	Check(editor.Text() == "alpha, bxeta, gamma" && !editor.Type(1), "typing");
-	editor.Press(Backspace);
-	editor.Press(Delete);
-	Check(editor.Text() == "alpha, bta, gamma", "deleting");
-	editor.Set("ab\ncd");
-	editor.Press(Down);
-	editor.Press(Backspace);
-	Check(editor.Text() == "abcd" && editor.Lines() == 1, "line break");
-	editor.Press(Enter);
-	Check(editor.Text() == "ab\ncd" && editor.Line(1) == "|cd", "enter");
-	editor.Set("abcdefghijklmno");
-	editor.Click(1, 99);
-	Check(editor.Lines() == 2 && editor.Line(1) == "klmno|", "long word and click");
-	editor.Set("\xC3\xA9\xE2\x82\xAC");
-	editor.Press(End);
-	editor.Press(Backspace);
-	Check(editor.Text() == "\xC3\xA9", "characters of more than one byte");
-	editor.Set("");
-	editor.Press(Left);
-	editor.Press(Backspace);
-	editor.Press(Up);
-	Check(editor.Lines() == 1 && editor.Line(0) == "|" && editor.Line(5).empty(), "empty text");
-}
-
 void NoDrop() {
 	using kc::treasure::Class;
 	using kc::treasure::Entry;
@@ -257,7 +218,6 @@ int main(int argc, char** argv) {
 	SaveFile();
 	Rewards();
 	Preferences();
-	Editing();
 	NoDrop();
 	Catalog();
 	Languages();
