@@ -1,5 +1,6 @@
-// Fresh material from plain material of the game's art, for the builders of art (frame.cpp, tab_art.cpp): the grain in
-// random pieces that fade into each other. Nothing is mirrored or repeated. No game or SDK dependencies.
+// Fresh material from plain material of the game's art, for the builders of art (frame.cpp, tab_art.cpp,
+// card_build.hpp, button_build.hpp): the grain in random pieces that fade into each other. Nothing is mirrored or
+// repeated. No game or SDK dependencies.
 #pragma once
 
 #include <algorithm>
@@ -30,11 +31,11 @@ inline auto Crop(const Plane& source, int x, int y, int width, int height) -> Pl
 // The same numbers on every compiler, which the standard distributions do not promise.
 class Random {
 public:
-	explicit Random(uint32_t seed) : state_(seed) {}
+	explicit Random(uint64_t seed) : state_(seed) {}
 
 	auto Unit() -> float { return static_cast<float>(Next() >> 40) * 0x1p-24f; } // [0, 1)
 	auto Range(float low, float high) -> float { return low + (high - low) * Unit(); }
-	auto Below(int count) -> int { return static_cast<int>(Next() % static_cast<uint64_t>(count)); }
+	auto Below(int count) -> int { return count <= 1 ? 0 : static_cast<int>(Next() % static_cast<uint64_t>(count)); } // draws nothing if there is no choice
 
 private:
 	auto Next() -> uint64_t { // splitmix64
@@ -46,46 +47,43 @@ private:
 	uint64_t state_;
 };
 
-// The weights of a cross-fade between two strips of grain. Dividing by their length keeps the contrast of the grain.
-inline auto Fade(float from, float to, int i, int overlap) -> float {
-	const float part = static_cast<float>(i + 1) / static_cast<float>(overlap + 1);
-	return (from * (1 - part) + to * part) / std::sqrt((1 - part) * (1 - part) + part * part);
-}
-
-// A strip of the given length and the height of the source, from random pieces of the source that fade into each other.
-// The source holds differences around zero.
-inline auto Quilt(const Plane& source, int length, int piece, Random& random) -> Plane {
-	piece             = std::min(piece, source.width);
-	const int overlap = piece / 4;
-	Plane     out(length + piece, source.height, source.channels);
-	for (int x = 0; x < length; x += piece - overlap) {
-		const int start = random.Below(source.width - piece + 1);
-		for (int y = 0; y < source.height; ++y) {
-			for (int i = 0; i < piece; ++i) {
-				const float* from = source.At(start + i, y);
-				float*       to   = out.At(x + i, y);
-				for (int c = 0; c < source.channels; ++c) to[c] = x > 0 && i < overlap ? Fade(to[c], from[c], i, overlap) : from[c];
+// An area of any size from random pieces of `source`, which holds differences around zero. The pieces fade into each
+// other, and dividing by the length of their weights keeps the contrast of the grain. Pieces smaller than the source
+// give more places to take them from. With `oneRow`, `height` is at most that of the pieces, and no second row of pieces
+// is laid over the lower part of the first.
+inline auto Quilt(const Plane& source, int width, int height, Random& random, int largestX = 96, int largestY = 64, bool oneRow = false) -> Plane {
+	Plane out(width, height, source.channels);
+	if (source.width <= 0 || source.height <= 0 || width <= 0 || height <= 0) return out;
+	const int pieceX = std::min(source.width, largestX), pieceY = std::min(source.height, largestY);
+	const int overX = pieceX / 4, overY = pieceY / 4;
+	const int stepX = std::max(pieceX - overX, 1), stepY = std::max(pieceY - overY, 1);
+	std::vector<float> squares(static_cast<size_t>(width) * static_cast<size_t>(height));
+	const auto ramp = [](int i, int size, int over) { return std::min({ 1.0f, static_cast<float>(i + 1) / static_cast<float>(over + 1), static_cast<float>(size - i) / static_cast<float>(over + 1) }); };
+	const int  rows = oneRow ? 1 : height; // a row of pieces starts above this
+	for (int top = 0; top < rows; top += stepY) {
+		for (int left = 0; left < width; left += stepX) {
+			const int fromX = random.Below(source.width - pieceX + 1), fromY = random.Below(source.height - pieceY + 1);
+			for (int j = 0; j < pieceY && top + j < height; ++j) {
+				for (int i = 0; i < pieceX && left + i < width; ++i) {
+					const float  weight = ramp(i, pieceX, overX) * ramp(j, pieceY, overY);
+					const float* from   = source.At(fromX + i, fromY + j);
+					for (int c = 0; c < source.channels; ++c) out.At(left + i, top + j)[c] += from[c] * weight;
+					squares[static_cast<size_t>(top + j) * static_cast<size_t>(width) + static_cast<size_t>(left + i)] += weight * weight;
+				}
 			}
 		}
 	}
-	return Crop(out, 0, 0, length, source.height);
+	for (size_t i = 0; i < squares.size(); ++i) {
+		const float length = squares[i] > 0 ? std::sqrt(squares[i]) : 1.0f;
+		for (int c = 0; c < source.channels; ++c) out.values[i * static_cast<size_t>(source.channels) + static_cast<size_t>(c)] /= length;
+	}
+	return out;
 }
 
-// An area of any size: rows of strips, each from random rows of the source, faded onto each other.
-inline auto Cover(const Plane& source, int width, int height, int pieceWidth, int pieceHeight, Random& random) -> Plane {
-	pieceHeight       = std::min(pieceHeight, source.height);
-	const int overlap = pieceHeight / 4;
-	Plane     out(width, height + pieceHeight, source.channels);
-	for (int y = 0; y < height; y += pieceHeight - overlap) {
-		const int   start = random.Below(source.height - pieceHeight + 1);
-		const Plane part  = Quilt(Crop(source, 0, start, source.width, pieceHeight), width, pieceWidth, random);
-		for (int row = 0; row < pieceHeight; ++row) {
-			for (int x = 0; x < width; ++x) {
-				for (int c = 0; c < source.channels; ++c) out.At(x, y + row)[c] = y > 0 && row < overlap ? Fade(out.At(x, y + row)[c], part.At(x, row)[c], row, overlap) : part.At(x, row)[c];
-			}
-		}
-	}
-	return Crop(out, 0, 0, width, height);
+// A strip of the given length and the height of the source, in one row of pieces, so that each row of the strip has the
+// grain of the same row of the source. For edges, whose rows differ.
+inline auto Strip(const Plane& source, int length, int piece, Random& random) -> Plane {
+	return Quilt(source, length, source.height, random, piece, source.height, true);
 }
 
 }

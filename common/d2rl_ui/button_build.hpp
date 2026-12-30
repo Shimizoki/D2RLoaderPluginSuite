@@ -20,7 +20,7 @@ inline auto SliceWidth(const Bitmap& frame, int cap, int width, uint32_t seed = 
 	if (width == frame.width) return frame;
 	constexpr int Window = 24, Piece = 64, Over = 16, Join = 8;
 
-	card::detail::Plane light(length, height), grain(length, height);
+	card::detail::Plane light(length, height, 4), grain(length, height, 4);
 	std::vector<card::detail::Color> sums(static_cast<size_t>(length) + 1);
 	for (int y = 0; y < height; ++y) {
 		for (int x = 0; x < length; ++x) {
@@ -38,7 +38,7 @@ inline auto SliceWidth(const Bitmap& frame, int cap, int width, uint32_t seed = 
 	}
 
 	card::detail::Random random(seed ^ 0xB770ULL);
-	card::detail::Plane  made(out, height);
+	card::detail::Plane  made(out, height, 4);
 	std::vector<float>   squares(static_cast<size_t>(out));
 	const int            piece = std::min(Piece, length), over = std::min(Over, piece / 4);
 	for (int left = 0; left < out; left += piece - over) {

@@ -23,7 +23,7 @@ class TabArt {
 public:
 	static constexpr const char* File = "data/hd/global/ui/panel/waypoints/waypoints_tab.sprite";
 
-	static constexpr int Version   = 2; // changes when the same size gives another picture, to name sprites by content
+	static constexpr int Version   = 3; // changes when the same size gives another picture, to name sprites by content
 	static constexpr int Height    = 66; // of the tab in the game
 	static constexpr int Shadow    = 3;  // rows below a tab, so a picture is this much higher than its tab
 	static constexpr int MinWidth  = 16;

@@ -8,6 +8,7 @@
 // the light of the art and its grain in random pieces.
 #pragma once
 
+#include <d2rl_ui/grain.hpp>
 #include <d2rl_ui/sprite.hpp>
 
 #include <algorithm>
@@ -102,32 +103,15 @@ namespace detail {
 
 using Color = std::array<float, 4>;
 
-struct Plane {
-	int                width = 0, height = 0;
-	std::vector<Color> values;
+// The image buffer, the random numbers and the quilting of grain.hpp. A plane here has four channels, one Color for each pixel.
+using grain::Plane;
+using grain::Quilt;
+using grain::Random;
 
-	Plane() = default;
-	Plane(int w, int h) : width(w), height(h), values(static_cast<size_t>(w) * static_cast<size_t>(h), Color {}) {}
-	auto At(int x, int y) -> Color& { return values[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)]; }
-	auto At(int x, int y) const -> const Color& { return values[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)]; }
-};
-
-// The same numbers on every compiler (splitmix64).
-class Random {
-public:
-	explicit Random(uint64_t seed) : state_(seed) {}
-	auto Next() -> uint64_t {
-		uint64_t z = (state_ += 0x9E3779B97F4A7C15ULL);
-		z          = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
-		z          = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
-		return z ^ (z >> 31);
-	}
-	auto Unit() -> float { return static_cast<float>(Next() >> 40) * 0x1p-24f; } // [0, 1)
-	auto Below(int count) -> int { return count <= 1 ? 0 : static_cast<int>(Next() % static_cast<uint64_t>(count)); }
-
-private:
-	uint64_t state_;
-};
+inline auto ColorAt(const Plane& plane, int x, int y) -> Color {
+	const float* p = plane.At(x, y);
+	return { p[0], p[1], p[2], p[3] };
+}
 
 inline auto Pixel(const Bitmap& picture, int x, int y) -> Color {
 	const uint8_t* p = picture.At(x, y);
@@ -159,37 +143,6 @@ inline auto MedianOf(std::vector<float>& values) -> float {
 	const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
 	std::nth_element(values.begin(), middle, values.end());
 	return *middle;
-}
-
-// A plane of any size from random pieces of `source`, which holds differences around zero. The pieces fade into each
-// other, and dividing by the length of their weights keeps the contrast of the grain. Pieces smaller than the source
-// give more places to take them from.
-inline auto Quilt(const Plane& source, int width, int height, Random& random, int largestX = 96, int largestY = 64) -> Plane {
-	Plane out(width, height);
-	if (source.width <= 0 || source.height <= 0 || width <= 0 || height <= 0) return out;
-	const int pieceX = std::min(source.width, largestX), pieceY = std::min(source.height, largestY);
-	const int overX = pieceX / 4, overY = pieceY / 4;
-	const int stepX = std::max(pieceX - overX, 1), stepY = std::max(pieceY - overY, 1);
-	std::vector<float> squares(static_cast<size_t>(width) * static_cast<size_t>(height));
-	const auto ramp = [](int i, int size, int over) { return std::min({ 1.0f, static_cast<float>(i + 1) / static_cast<float>(over + 1), static_cast<float>(size - i) / static_cast<float>(over + 1) }); };
-	for (int top = 0; top < height; top += stepY) {
-		for (int left = 0; left < width; left += stepX) {
-			const int  fromX = random.Below(source.width - pieceX + 1), fromY = random.Below(source.height - pieceY + 1);
-			for (int j = 0; j < pieceY && top + j < height; ++j) {
-				for (int i = 0; i < pieceX && left + i < width; ++i) {
-					const float  weight = ramp(i, pieceX, overX) * ramp(j, pieceY, overY);
-					const Color& grain  = source.At(fromX + i, fromY + j);
-					for (size_t c = 0; c < 4; ++c) out.At(left + i, top + j)[c] += grain[c] * weight;
-					squares[static_cast<size_t>(top + j) * static_cast<size_t>(width) + static_cast<size_t>(left + i)] += weight * weight;
-				}
-			}
-		}
-	}
-	for (size_t i = 0; i < out.values.size(); ++i) {
-		const float length = squares[i] > 0 ? std::sqrt(squares[i]) : 1.0f;
-		for (float& value : out.values[i]) value /= length;
-	}
-	return out;
 }
 
 // The light of the stone by row: the median of each row, without the rows of the ledge.
@@ -262,7 +215,7 @@ inline auto Grain(const Bitmap& frame, const Art& art, const std::vector<Color>&
 	for (int y = art.stone.y; y < art.stone.y + art.stone.height; ++y) {
 		if (art.ledge.width <= 0 || y < art.ledge.y || y >= art.ledge.y + art.ledge.height) rows.push_back(y);
 	}
-	Plane grain(art.stone.width, static_cast<int>(rows.size()));
+	Plane grain(art.stone.width, static_cast<int>(rows.size()), 4);
 	for (int j = 0; j < grain.height; ++j) {
 		const int y = rows[static_cast<size_t>(j)];
 		std::vector<Color> sums(static_cast<size_t>(grain.width) + 1, Color {});
@@ -288,13 +241,14 @@ struct Dent {
 
 // The marks of the stone: small connected places that differ much from their row.
 inline auto Dents(const Plane& grain) -> std::vector<Dent> {
-	const auto light  = [&](int x, int y) { const Color& c = grain.At(x, y); return (c[0] + c[1] + c[2]) / 3; };
+	const auto light  = [&](int x, int y) { const float* c = grain.At(x, y); return (c[0] + c[1] + c[2]) / 3; };
 	double     square = 0;
 	for (int y = 0; y < grain.height; ++y) {
 		for (int x = 0; x < grain.width; ++x) square += light(x, y) * light(x, y);
 	}
-	const float limit = 2.5f * static_cast<float>(std::sqrt(square / std::max<size_t>(grain.values.size(), 1))) + 1;
-	std::vector<uint8_t> seen(grain.values.size());
+	const size_t pixels = static_cast<size_t>(grain.width) * static_cast<size_t>(grain.height);
+	const float  limit  = 2.5f * static_cast<float>(std::sqrt(square / std::max<size_t>(pixels, 1))) + 1;
+	std::vector<uint8_t> seen(pixels);
 	std::vector<Dent>    dents;
 	std::vector<std::pair<int, int>> todo, region;
 	for (int sy = 0; sy < grain.height; ++sy) {
@@ -320,7 +274,7 @@ inline auto Dents(const Plane& grain) -> std::vector<Dent> {
 			}
 			if (region.size() < 6 || right - left >= 40 || bottom - top >= 24) continue;
 			Dent dent { right - left + 1, bottom - top + 1, {} };
-			for (const auto& [x, y] : region) dent.pixels.push_back({ { x - left, y - top }, grain.At(x, y) });
+			for (const auto& [x, y] : region) dent.pixels.push_back({ { x - left, y - top }, ColorAt(grain, x, y) });
 			dents.push_back(std::move(dent));
 		}
 	}
@@ -348,7 +302,7 @@ inline auto Noise(int width, int height, int cell, Random& random) -> std::vecto
 
 // The stone with dents and grime, over the whole picture.
 inline void Stone(Bitmap& out, const Plane& grain, const std::vector<Color>& light, Random& random) {
-	const Plane              made  = Quilt(grain, out.width, out.height, random);
+	const Plane              made  = detail::Quilt(grain, out.width, out.height, random);
 	const std::vector<float> large = Noise(out.width, out.height, 110, random), small = Noise(out.width, out.height, 37, random);
 	for (int y = 0; y < out.height; ++y) {
 		for (int x = 0; x < out.width; ++x) {
@@ -375,7 +329,7 @@ inline void Stone(Bitmap& out, const Plane& grain, const std::vector<Color>& lig
 inline void EdgeAlong(Bitmap& out, const Bitmap& frame, const Art& art, bool bottom, Random& random) {
 	const int rows = std::min(art.border, out.height / 2);
 	const int from = art.edgeWidth > 0 ? art.edgeX : art.stone.x;
-	Plane     grain(art.edgeWidth > 0 ? art.edgeWidth : art.stone.width, rows);
+	Plane     grain(art.edgeWidth > 0 ? art.edgeWidth : art.stone.width, rows, 4);
 	std::vector<Color> profile(static_cast<size_t>(rows));
 	std::vector<float> values;
 	for (int j = 0; j < rows; ++j) {
@@ -387,7 +341,7 @@ inline void EdgeAlong(Bitmap& out, const Bitmap& frame, const Art& art, bool bot
 			for (int i = 0; i < grain.width; ++i) grain.At(i, j)[c] = Pixel(frame, from + i, y)[c] - profile[static_cast<size_t>(j)][c];
 		}
 	}
-	const Plane made = Quilt(grain, out.width, rows, random);
+	const Plane made = detail::Quilt(grain, out.width, rows, random);
 	for (int j = 0; j < rows; ++j) {
 		for (int x = 0; x < out.width; ++x) {
 			Color color = profile[static_cast<size_t>(j)];
@@ -401,7 +355,7 @@ inline void EdgeAlong(Bitmap& out, const Bitmap& frame, const Art& art, bool bot
 inline void EdgeDown(Bitmap& out, const Bitmap& frame, const Art& art, const std::vector<Color>& shade, const std::vector<Color>& light, bool right, Random& random) {
 	const int columns = std::min(art.border, out.width / 2);
 	const int first   = art.stone.y, count = art.stone.height;
-	Plane     grain(columns, count);
+	Plane     grain(columns, count, 4);
 	std::vector<Color> profile(static_cast<size_t>(columns));
 	std::vector<float> values;
 	for (int i = 0; i < columns; ++i) {
@@ -414,7 +368,7 @@ inline void EdgeDown(Bitmap& out, const Bitmap& frame, const Art& art, const std
 			for (int j = 0; j < count; ++j) grain.At(i, j)[c] = difference(j) - profile[static_cast<size_t>(i)][c];
 		}
 	}
-	const Plane made = Quilt(grain, columns, out.height, random, 96, 24);
+	const Plane made = detail::Quilt(grain, columns, out.height, random, 96, 24);
 	const int   keep = std::min(art.border, out.height / 2);
 	for (int y = keep; y < out.height - keep; ++y) {
 		for (int i = 0; i < columns; ++i) {
@@ -486,7 +440,7 @@ inline void AddBar(Bitmap& out, const Bitmap& frame, const Bar& bar, uint32_t se
 	if (!even.empty()) plain = std::move(even);
 	medians();
 	// The grain without slow changes of light along the bar, which the pieces would turn into bands.
-	detail::Plane grain(bar.width, static_cast<int>(plain.size()));
+	detail::Plane grain(bar.width, static_cast<int>(plain.size()), 4);
 	for (int x = 0; x < bar.width; ++x) {
 		for (int j = 0; j < grain.height; ++j) {
 			const int low = std::max(j - 4, 0), high = std::min(j + 5, grain.height);
@@ -544,7 +498,7 @@ inline void AddWell(Bitmap& out, const Bitmap& frame, const Area& source, const 
 	detail::Random             random(seed ^ 0xB0CULL);
 	std::vector<float>         values;
 	detail::Color              middle {};
-	detail::Plane              inside(inX, inY);
+	detail::Plane              inside(inX, inY, 4);
 	for (size_t c = 0; c < 4; ++c) {
 		values.clear();
 		for (int y = 0; y < inY; ++y) {
@@ -567,7 +521,7 @@ inline void AddWell(Bitmap& out, const Bitmap& frame, const Area& source, const 
 	detail::Plane              made[4];
 	for (int side = 0; side < 4; ++side) {
 		const int     length = side < 2 ? inX : inY;
-		detail::Plane grain(length, Rim);
+		detail::Plane grain(length, Rim, 4);
 		profile[side].resize(Rim);
 		for (int in = 0; in < Rim; ++in) {
 			for (size_t c = 0; c < 4; ++c) {
@@ -588,7 +542,7 @@ inline void AddWell(Bitmap& out, const Bitmap& frame, const Area& source, const 
 			for (size_t c = 0; c < 4; ++c) color[c] += fill.At(x, y)[c];
 			if (in < Rim) { // the deepest rows of the side go over into the fill
 				const float           share = std::min(static_cast<float>(Rim - in) / 9, 1.0f);
-				const detail::Color&  grain = made[side].At(side < 2 ? x : y, in);
+				const float*          grain = made[side].At(side < 2 ? x : y, in);
 				for (size_t c = 0; c < 4; ++c) color[c] += (profile[side][static_cast<size_t>(in)][c] + grain[c] - color[c]) * share;
 			}
 			detail::Put(out, box.x + x, box.y + y, color);
@@ -609,7 +563,7 @@ inline void AddLine(Bitmap& out, const Bitmap& frame, const Bitmap& lined, const
 		for (size_t c = 0; c < 3; ++c) value[c] -= bare[c];
 		return value;
 	};
-	detail::Plane              grain(middle, line.height);
+	detail::Plane              grain(middle, line.height, 4);
 	std::vector<detail::Color> profile(static_cast<size_t>(line.height));
 	std::vector<float>         values;
 	for (int j = 0; j < line.height; ++j) {
@@ -642,7 +596,7 @@ inline void AddLedge(Bitmap& out, const Bitmap& frame, const Art& art, const std
 	const Area& ledge  = art.ledge;
 	const int   middle = detail::LedgeAt(art, out.height, title);
 	if (middle <= 0 || out.width <= 2 * art.border) return;
-	detail::Plane marks(art.stone.width, ledge.height);
+	detail::Plane marks(art.stone.width, ledge.height, 4);
 	for (int j = 0; j < ledge.height; ++j) {
 		for (int i = 0; i < marks.width; ++i) {
 			const detail::Color pixel = detail::Pixel(frame, art.stone.x + i, ledge.y + j);
@@ -654,7 +608,7 @@ inline void AddLedge(Bitmap& out, const Bitmap& frame, const Art& art, const std
 	const detail::Plane made = detail::Quilt(marks, length, ledge.height, random);
 	const int           top  = middle - ledge.height / 2;
 	for (int j = 0; j < ledge.height; ++j) {
-		for (int i = 0; i < length; ++i) detail::Add(out, from + i, top + j, made.At(i, j), std::min({ 1.0f, static_cast<float>(i + 1) / 4, static_cast<float>(length - i) / 4 }));
+		for (int i = 0; i < length; ++i) detail::Add(out, from + i, top + j, detail::ColorAt(made, i, j), std::min({ 1.0f, static_cast<float>(i + 1) / 4, static_cast<float>(length - i) / 4 }));
 	}
 }
 

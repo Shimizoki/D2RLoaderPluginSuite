@@ -118,10 +118,10 @@ auto TabArt::Body(int frame, int width, int height) const -> Bitmap {
 	const grain::Plane border = without(own), stone = without(shared);
 	grain::Random random(static_cast<uint32_t>(width * 31 + height * 131071 + frame));
 	const auto    run = [&](int first, int rows) {
-		return grain::Quilt(grain::Crop(border, 0, first, border.width, rows), inner, Piece, random);
+		return grain::Strip(grain::Crop(border, 0, first, border.width, rows), inner, Piece, random);
 	};
 	const grain::Plane above = run(0, top), below = run(SourceHeight - bottom, bottom);
-	const grain::Plane fill  = middle > 0 ? grain::Cover(grain::Crop(stone, 0, StoneStart, stone.width, stoneRows), inner, middle, Piece, Piece, random) : grain::Plane {};
+	const grain::Plane fill  = middle > 0 ? grain::Quilt(grain::Crop(stone, 0, StoneStart, stone.width, stoneRows), inner, middle, random, Piece, Piece) : grain::Plane {};
 
 	// The same for the two sides, which run down: their rows lie along the planes.
 	const auto column = [&](int x) { return x < Corner ? source.left + x : source.right - (width - x); };
@@ -142,7 +142,7 @@ auto TabArt::Body(int frame, int width, int height) const -> Bitmap {
 				for (int c = 0; c < 4; ++c) along.At(i, x)[c] = static_cast<float>(picture_.At(first + x, StoneStart + i)[c]) - light[c];
 			}
 		}
-		return middle > 0 ? grain::Quilt(along, middle, Piece, random) : grain::Plane {};
+		return middle > 0 ? grain::Strip(along, middle, Piece, random) : grain::Plane {};
 	};
 	const grain::Plane leftSide = side(source.left), rightSide = side(source.right - Corner);
 

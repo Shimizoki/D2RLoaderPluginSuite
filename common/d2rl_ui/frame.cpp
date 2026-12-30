@@ -13,11 +13,11 @@ namespace d2rl_ui {
 
 namespace {
 
-using grain::Cover;
 using grain::Crop;
 using grain::Plane;
 using grain::Quilt;
 using grain::Random;
+using grain::Strip;
 
 constexpr int Join = 24; // pixels over which the original next to a corner fades into the edge
 
@@ -296,7 +296,7 @@ public:
 		}
 		if (length == 0) return image;
 
-		const Plane grain = Quilt(grain_, length, piece_, random);
+		const Plane grain = Strip(grain_, length, piece_, random);
 		for (int y = 0; y < solid_; ++y) {
 			for (int x = 0; x < length; ++x) {
 				for (int c = 0; c < 3; ++c) image.At(x, y)[c] += grain.At(x, y)[c];
@@ -511,7 +511,7 @@ auto Surround(const Plane& core, int x, int y, int width, int height) -> Plane {
 	Plane         fine  = core;
 	for (size_t i = 0; i < fine.values.size(); ++i) fine.values[i] -= light.values[i];
 	Random random(0x57011E);
-	Plane  out = Cover(fine, width, height, Piece, Piece, random);
+	Plane  out = Quilt(fine, width, height, random, Piece, Piece);
 	for (int row = 0; row < height; ++row) {
 		for (int column = 0; column < width; ++column) {
 			const float* at = light.At(std::clamp(column - x, 0, core.width - 1), std::clamp(row - y, 0, core.height - 1));
@@ -831,7 +831,7 @@ void Mount(Plane& frame, const Plane& art, const FrameMount& mount, std::span<co
 	// it is made new: the light of each row of the plain rail, and its grain in random pieces.
 	const Plane& fine = topRail.Grain();
 	Random       random(seed ^ 0x6A9u);
-	const Plane  grain = Quilt(fine, frame.width, 48, random);
+	const Plane  grain = Strip(fine, frame.width, 48, random);
 	// How much of column x is that strip: it starts under a button, and fades in there.
 	const auto between = [&](int x) {
 		for (size_t i = 1; i < group.size(); ++i) {
@@ -1002,7 +1002,7 @@ void Cup(Plane& frame, const Plane& art, const FrameStyle& style, std::span<cons
 	// Inside a cup the flat of the rail goes on further down than the picture has it, so it is made new: its light where
 	// the moulding starts, and the grain of the flat in random pieces.
 	Random      random(seed ^ 0xC0Fu);
-	const Plane flatGrain = Cover(Crop(topRail.Grain(), 0, FlatRow, topRail.Grain().width, cup.flat - FlatRow), frame.width, rows - cup.flat, 48, cup.flat - FlatRow, random);
+	const Plane flatGrain = Quilt(Crop(topRail.Grain(), 0, FlatRow, topRail.Grain().width, cup.flat - FlatRow), frame.width, rows - cup.flat, random, 48, cup.flat - FlatRow);
 	const float* flatLight = topRail.Light().At(0, cup.flat);
 
 	const float reach = static_cast<float>(cup.fillet + 6);
@@ -1096,8 +1096,8 @@ struct FrameArt::Parts {
 	std::unique_ptr<Edge> top, bottom, left, right;
 
 	auto Background(int width, int height, Random& random) const -> Plane {
-		// Stone quilted in rows as high as the source allows, and the rows quilted onto each other.
-		const Plane out = Cover(stone, width, height, StonePiece, StonePiece, random);
+		// Stone quilted in pieces as large as the source allows.
+		const Plane out = Quilt(stone, width, height, random, StonePiece, StonePiece);
 
 		const auto reach = [](const std::vector<float>& factor, int distance) { return distance < static_cast<int>(factor.size()) ? factor[static_cast<size_t>(distance)] : 1.0f; };
 		Plane      result(width, height, 3);

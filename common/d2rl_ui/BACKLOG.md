@@ -33,7 +33,6 @@ The living reference of the d2rl_ui API (`plugins/D2RLUI`).
 ## Lists and cards
 
 - The row arts other than Loot Filter are used by no plugin.
-- Join the two ways of making fresh grain (`card_build.hpp`, `grain.hpp`).
 - **Check:** claim a reward from the Kill Counter list in game.
 - **Check:** a form body that scrolls, in game (D2RLUI > Panel shell > Scrolling, and Drop Tweaks Types): slider drag
   when scrolled, clicks and tooltips outside of the view, a dropdown in a scrolled row. The panels that fit should look
