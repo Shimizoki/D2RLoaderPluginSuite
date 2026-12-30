@@ -17,8 +17,8 @@ Open it with **U** (D2RLoader Controls, **Shimizoki Suite**) or the console comm
 | Panels | `panels.cpp` | `TabList` and `ActTabs`, `WindowImage` and `Windows`, `PanelShell` |
 | Saving changes | `apply.cpp` | `Draft`, `PanelChanges` |
 
-`src/samples` has whole panels to try out: the small panel of Getting started, a window playground, and three `PanelShell` panels (the waypoint picture, the
-Stash and a dialog).
+`src/samples` has whole panels to try out: the small panel of Getting started, a window playground, and four
+`PanelShell` panels (the waypoint picture, the Stash, a dialog, and a dialog whose body scrolls).
 
 ## The code on screen
 

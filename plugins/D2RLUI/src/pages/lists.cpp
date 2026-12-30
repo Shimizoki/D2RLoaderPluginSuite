@@ -155,17 +155,19 @@ auto ListGuide(const Services& services) -> Page {
 
 auto ScrollAreaGuide(const Services& services) -> Page {
 	Guide guide { services, "ScrollArea", "ui::ScrollArea", L"SOURCE_GUIDE" };
-	guide.Text("The scroll view of the Options menu, for content with fixed places that is higher than its panel.\nThe game scrolls and clips it, and all of the content is widgets. Use ui::List for a long list.\nThis page is a ScrollArea: the code below is what makes it scroll. Header: <d2rl_ui/scroll_area.hpp>.")
+	guide.Text("The body of a panel, which scrolls if its content is higher, with the scroll view of the Options menu.\nContent that fits has no scroll widgets. All of the content is widgets, so use ui::List for a long list.\nThis page is a ScrollArea: the code below is what makes it scroll. Header: <d2rl_ui/scroll_area.hpp>.")
 	    .Params({
 	        { "name", "Unique on the panel." },
 	        { "box", "The view. The content is ContentWidth() wide: the box less the scrollbar." },
-	        { "contentHeight", "Of Json(). There is no scrollbar if the content fits." },
+	        { "contentHeight", "Of Json(content, contentHeight). There is no scrollbar if the content fits." },
+	        { "form", "Json(form): the form keeps the width of the box, and narrows only if it has to scroll." },
 	    });
 	guide.Text("Make it:").Code("area-make").Text("Once, so that the wheel over it goes to the game:").Code("area-wheel");
 	guide.Text("In the layout. Positions of the content are relative to the area:").Code("area-json");
 	guide.Text("After every open:").Code("area-bind");
-	guide.Text("The sliders and scrollbars of the library do not know the view. Set aside a press that is outside it:").Code("area-frame");
+	guide.Text("The sliders and scrollbars of the library do not know the view. Give them the mouse of Clip():").Code("area-frame");
 	guide.Text("On close:").Code("area-closed");
+	guide.Text("A form in the body of a panel, as most panels need it, is in the fourth sample of the Panel shell page.");
 	return guide.Page();
 }
 

@@ -136,6 +136,12 @@ Form::Form(std::string id, const Box& box, std::vector<Node> nodes, const Metric
 	Layout();
 }
 
+void Form::SetWidth(int width, bool scrolls) {
+	box_.width = width;
+	scrolls_   = scrolls;
+	Layout();
+}
+
 void Form::SetTranslation(std::function<Words(const std::string&)> translate) {
 	translate_ = std::move(translate);
 	Layout();
@@ -183,6 +189,7 @@ void Form::Build(Row& row, int controlColumn) {
 	const Words       words = Translated(node.label);
 	const auto        lines = [&](int width) { return node.labelLines > 0 ? node.labelLines : flex::Lines(words.text, width); };
 	row.children.clear();
+	row.sprite.clear(); // the card is cut to the width
 
 	// The place of the control: its left side, top, and width.
 	int width = std::min(fit.width, size.preferred), x = 0, y = 0;
@@ -266,7 +273,7 @@ void Form::Arrange(bool ask) {
 	for (Block& block : blocks_) {
 		const bool blockShown = !ask || !block.visible || block.visible();
 		for (Entry& entry : block.entries) {
-			for (Row& row : entry.rows) row.shown = blockShown && (!ask || Both(entry.visible, row.node.visible));
+			for (Row& row : entry.rows) row.shown = blockShown && (ask ? Both(entry.visible, row.node.visible) : !row.node.alternative);
 		}
 		const bool any = std::ranges::any_of(block.entries, [](const Entry& entry) { return std::ranges::any_of(entry.rows, &Row::shown); });
 		if (!any) continue;
@@ -386,7 +393,7 @@ void Form::Bind(const Ui& ui, WidgetHandle panel) {
 	}
 	Refresh(ui);
 	// Long translations make rows higher. Say so, because the rows below are then out of the panel.
-	if (height_ > box_.height) ui.context->LogWarn(("The rows of " + id_ + " are " + std::to_string(height_ - box_.height) + " px higher than their place.").c_str());
+	if (height_ > box_.height && !scrolls_) ui.context->LogWarn(("The rows of " + id_ + " are " + std::to_string(height_ - box_.height) + " px higher than their place.").c_str());
 }
 
 void Form::Refresh(const Ui& ui) {
