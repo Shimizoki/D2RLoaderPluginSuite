@@ -3,8 +3,8 @@
 Controls that look and work like the ones in D2R, for D2RLoader plugins (Plugin SDK 0.6.0). Namespace `d2rl_ui`,
 usually aliased as `ui`.
 
-This page is the reference. The headers hold the full comments, [D2RLUI](../../plugins/D2RLUI/README.md) shows each
-control in the game next to the code that makes it.
+This page is the reference. The headers hold the full comments, [D2RLUI](../../plugins/D2RLUI/README.md) shows the
+controls in the game next to the code that makes it.
 
 - [Set up](#set-up)
 - [How every control works](#how-every-control-works)
@@ -45,7 +45,7 @@ if (!Gui.Usable()) return false;             // D2RLoader is too old for the con
 
 | Member | Use |
 |---|---|
-| `Usable()` | true if D2RLoader has every widget function that the controls use |
+| `Usable()` | true if D2RLoader has the basic widget functions of the controls (some need newer ones, see below) |
 | `Find(panel, name)` | the widget, or `ui::NoItem` with a warning in the log |
 | `Connect(panel, name, event)` | finds it and sends its event (a click by default) to the plugin, with the name as the command |
 
@@ -132,8 +132,8 @@ Group->Toggle();
 | `ask(on)` | the panel must ask itself, because the native popup did not open; `ask(false)` hides that again |
 | `view` | the index of the view that the changes belong to, default 0 |
 
-Before a panel closes with changes, the group asks, as the Options menu does. A plugin without changes passes `has` that
-returns false. `ui::Draft<T>` (`draft.hpp`) keeps `saved` and `edit` values, with `Changed()`, `Load()`, `Apply()` and
+Before a panel closes with changes, the group asks, as the Options menu does. A plugin without changes passes a `has` that
+returns false, and empty lambdas for `apply`, `discard` and `ask`: the group calls `ask(false)` on every close. `ui::Draft<T>` (`draft.hpp`) keeps `saved` and `edit` values, with `Changed()`, `Load()`, `Apply()` and
 `Discard()`.
 
 ### PanelServices
@@ -251,7 +251,7 @@ side panel of a height other than `shell::PictureHeight` is built from game art.
 |---|---|
 | `title` | a text or a string reference |
 | `tabs` | leaves room for a tab row and draws the border below it |
-| `back` | a button in the top left slot, sends `"Back"` |
+| `back` | a button in the top left slot, sends `"Back"` (built frames only) |
 | `actions` | slots for more buttons left of the close button (built frames only) |
 | `footer` | the height of the buttons of a `Footer`; the body ends above them |
 | `border` | `shell::Border::Default`, `None`, `Gold` or `Box` |
@@ -474,7 +474,8 @@ one before it with `Alternative()`. It cannot help with a label that wraps to mo
 as it.
 
 A panel with a list needs `WheelSurface(box)` in its layout, or the wheel goes on to the game. A panel without a list
-uses a `WheelBlock` (`PanelShell` has one).
+also needs `WheelSurface(box)`, plus a `WheelBlock` that is added to the `ScrollInput`, bound after every open and
+`Closed()` after a close (`PanelShell` does this itself).
 
 For a list that a plugin draws itself: `ScrollBar { name, x, y, height }` with `Json`, `Bind`,
 `SetContent(Gui, total, visible)`, `Drag`, `OnCommand`, `Scroll`, `First`, `Reset`. `ScrollGroove(name, box)` is the
@@ -513,7 +514,7 @@ The I to V tabs of the waypoint panel: `ActTabs { position }`, `Load`, `Json`, `
 | `Windows` | `window.hpp` | builds window sprites of any size: `{ frames::... }`, `Load`, `Sprite(width, height, seed, slots)` |
 | `WindowImage` | `window.hpp` | the window behind a panel as a control: `Load`, `Json`, `Bind` |
 | `ArtPiece` | `window.hpp` | a rectangle cut from a game picture: `Load`, `Json`, `Bind` |
-| `SlotButton` | `window.hpp` | where a corner button sits in a window's slot |
+| `SlotButton` | `window.hpp` | function: the position of a button in a top or corner slot of a window |
 | `BorderSprites` | `border_sprites.hpp` | `Gold`, `Stone` and `Inlay` borders: `Add`, `Load`, `Image(style, name, box)`; `Inside` gives the room within |
 | `card_art` | `card_art.hpp` | `Sprite(source, art, frame, width, height)`, `Frames`, `Show`; row arts are in `card::arts` |
 

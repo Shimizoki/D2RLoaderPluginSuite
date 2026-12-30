@@ -34,7 +34,8 @@ file inside the DLL (`src/plugin.rc`). So the guide cannot show other code than 
 - `src/pages/index.cpp`: the first page.
 
 To add a page: write it in a file of `src/pages`, declare it in `pages/pages.hpp`, add it to `LoadPages` in
-`plugin.cpp` and to `index.cpp`. A new file also goes in `CMakeLists.txt` and `plugin.rc`.
+`plugin.cpp` and to `index.cpp`. A new file also goes in `CMakeLists.txt` (the sources and `OBJECT_DEPENDS`),
+`plugin.rc` and the file list of `tests/snippet_test.cpp`.
 
 ## Install
 

@@ -14,16 +14,16 @@ Open the panel with **L** (rebindable in D2RLoader Controls) or the console comm
 - **Plugin rewards** repeats the rolls that other plugins ask for, such as Kill Counter rewards. The extra rolls
   come one frame later, as normal rolls: the items stay on the ground, and a plugin's changes to its own roll (such as
   Kill Counter's removal of "no drop") do not apply to them. Below 1x these rolls are never blocked.
-- **Rarity and quality:** multiply the odds of unique, set, rare, magic, superior, broken,
-  items from never to 100x, or Always, and set the chance of ethereal and socketed items. See below.
+- **Rarity and quality:** multiply the odds of unique, set, rare, magic, superior and broken
+  items, from Never to 100x, or Always, and set the chance of ethereal and socketed items. See below.
 - **Types:** make helms, runes, charms and other kinds of item more or less likely. See below.
 - **Declutter:** set the chance to keep each kind of item, such as potions, scrolls, gold or any
   item code. 100% is normal, 0% never drops. Other items keep their odds.
 - The declutter list can have any length. Scroll it with the mouse wheel, the arrows or the handle.
-- **Default** button on each page, gray while the page has the default settings. **Common** adds
+- **Default** button on each page except Log, gray while the page has the default settings. **Common** adds
   the usual clutter to the list.
-- **Diagnostics** (Log tab): an optional `drop-log.tsv`, **Save Snapshot** for a file with the last
-  50,000 lines at any moment, and the console command `droplog`.
+- **Diagnostics** (Log tab): an optional `drop-log.tsv`, **Save** next to *Snapshot of the settings and counters* for a file with
+  the last 50,000 lines at any moment, and the console command `droplog`.
 
 Armor stands and weapon racks are multiplied too. Bookshelves are not yet.
 

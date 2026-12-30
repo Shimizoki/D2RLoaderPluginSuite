@@ -82,8 +82,8 @@ Enable Rewards and the two lists are in the config file. The rest is saved in `s
 the save folder.
 
 A list is names divided by commas. Click the text to type; the arrow keys, Home, End, Backspace, Delete and Enter
-work. **Save** writes it, **Back** or Escape drops the changes. While you type, the game gets no keys. There is no
-selection or paste.
+work. **Save** writes it, **Back** or Escape drops the changes. While you type, the game gets no keys. Select with
+Shift, a drag or a double click. Ctrl+A, C, X and V select all, copy, cut and paste.
 
 ## Dynamic repeatable rewards
 
@@ -112,7 +112,8 @@ excluded_monsters = []    # ids, super unique names, shown names or row numbers
 
 - The panel is built with `d2rl_ui`. The tabs are inside the panel, below the title. Both lists scroll
   with the mouse wheel, the arrows or the handle, a whole row at a time.
-- The panel has English and Japanese text (`src/strings.json`); other languages show English. Monster, area and item
+- The panel has English, Japanese, Spanish (Spain and Latin America) and Chinese
+  (Simplified and Traditional) text (`src/strings.json`); other languages show English. Monster, area and item
   names are the game's. Counts and claims do not change when you switch language, and the excluded lists and reward
   tables take a name in any language.
 - In TCP/IP games the host counts and creates the items. Both sides need this plugin, not the original.
