@@ -224,10 +224,10 @@ auto Guide::Page(bool index) -> d2rlui::Page {
 			    State& s = *state;
 			    s.mouse.Update();
 			    //! area-frame
-			    ui::Mouse inView = s.mouse;
-			    // No control under an open dropdown list, or outside the view, gets the press.
+			    ui::Mouse inView = s.area.Clip(gui, s.mouse); // no press outside of the view
+			    // Nor under an open dropdown list.
 			    const bool listOpen = ui::Dropdown::OpenList(gui) != ui::NoItem;
-			    if (listOpen || s.listWasOpen || !s.area.Contains(gui, inView)) inView.Swallow();
+			    if (listOpen || s.listWasOpen) inView.Swallow();
 			    s.listWasOpen = listOpen;
 			    //! end
 			    for (auto& placed : s.demos) {

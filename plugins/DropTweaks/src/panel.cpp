@@ -43,6 +43,8 @@ constexpr auto PageBox    = ui::shell::PlacesOf(WindowSpec, true).body; // the p
 constexpr int  InnerWidth = PageBox.width;
 constexpr int     ButtonsY = PageBox.height - ui::SmallButton.height; // where the footer of the shell is in a page
 constexpr int     StatusY  = ButtonsY - 65;
+// The body of a form page, above the status line. It scrolls if the rows do not fit.
+constexpr ui::Box FormView { 0, 0, InnerWidth, StatusY - 10 };
 
 ui::PanelShell  Shell { Name, WindowSpec, { .title = app::Text.Ref("Title"), .tabs = true, .footer = ui::SmallButton.height } };
 ui::Label       Status { "Status" };
@@ -93,6 +95,7 @@ auto ChoiceName(std::string_view id) -> std::string {
 }
 
 // Page 1: the multiplier
+ui::ScrollArea DropArea { "DropArea", FormView };
 form::Form Drops { "Drops", { 0, 0, InnerWidth, ButtonsY - 80 }, {
     form::Section("TabDrops", {
         form::Slider("Multiplier", "Multiplier", { settings::MinExtraTenths, settings::MaxExtraTenths },
@@ -121,6 +124,7 @@ auto OddsRow(rarity::Kind kind, const char* text) -> form::Node {
 	    .Layout(ui::flex::Variant::Inline);
 }
 
+ui::ScrollArea OddsArea { "OddsArea", FormView };
 form::Form Odds { "Odds", { 0, 0, InnerWidth, StatusY }, {
     form::Section("Rarity", { OddsRow(rarity::Unique, "Unique"), OddsRow(rarity::Set, "Set"), OddsRow(rarity::Rare, "Rare"), OddsRow(rarity::Magic, "Magic") }),
     form::Section("Quality", { OddsRow(rarity::Superior, "Superior"), OddsRow(rarity::Broken, "Broken") }),
@@ -128,8 +132,8 @@ form::Form Odds { "Odds", { 0, 0, InnerWidth, StatusY }, {
 }, { 70, 16 } };
 ui::Footer OddsFooter = PageFooter({ { "ResetOdds", "@d2r:CfgDefault" } });
 
-// Page 3: the weight of each item type. The form is higher than the page, so the game scrolls it.
-ui::ScrollArea TypeArea { "TypeArea", { 0, 0, InnerWidth, StatusY - 10 } };
+// Page 3: the weight of each item type. The form is higher than the page, so it scrolls.
+ui::ScrollArea TypeArea { "TypeArea", FormView };
 
 // The keys of the row names, in the order of types::Kind.
 constexpr std::array<const char*, types::Count> TypeNames {
@@ -153,7 +157,7 @@ auto TypeRows(types::Kind first, types::Kind last) -> std::vector<form::Node> {
 	return rows;
 }
 
-form::Form Kinds { "Kinds", { 0, 0, TypeArea.ContentWidth(), StatusY - 10 }, {
+form::Form Kinds { "Kinds", FormView, {
     form::Section("TypeArmor", TypeRows(types::Helm, types::Belt)),
     form::Section("TypeWeapons", TypeRows(types::Sword, types::Orb)),
     form::Section("TypeOther", TypeRows(types::Ring, types::Gold)),
@@ -237,10 +241,10 @@ auto BuildLayout() -> std::string {
 	layout.Add(Tabs.Json(TabPictures, Shell.Border()));
 
 	for (form::Form* form : { &Drops, &Odds, &Kinds, &Log }) form->Localize(app::Text);
-	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Drops), { Drops.Json(), DropsFooter.Json() }));
-	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Rarity), { Odds.Json(), OddsFooter.Json() }));
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Drops), { DropArea.Json(Drops), DropsFooter.Json() }));
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Rarity), { OddsArea.Json(Odds), OddsFooter.Json() }));
 
-	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Types), { TypeArea.Json({ Kinds.Json() }, Kinds.Height()), TypesFooter.Json() }));
+	layout.Add(Tabs.PageJson(static_cast<size_t>(Page::Types), { TypeArea.Json(Kinds), TypesFooter.Json() }));
 
 	std::vector<std::string> list;
 	list.push_back(ui::TextBox("ClutterHint", { 0, 68, InnerWidth, 44 }, "", ui::text_style::Hint));
@@ -322,7 +326,7 @@ void Bind(ui::WidgetHandle panel) {
 
 	for (auto* page : { &Drops, &Odds, &Kinds, &Log }) page->Bind(Gui, panel);
 	for (auto* footer : { &DropsFooter, &OddsFooter, &TypesFooter, &ClutterFooter }) footer->Bind(Gui, panel);
-	TypeArea.Bind(Gui, panel);
+	for (auto* area : { &DropArea, &OddsArea, &TypeArea }) area->Bind(Gui, panel);
 
 	Add.Bind(Gui, panel);
 	Hint.Bind(Gui, panel);
@@ -354,7 +358,7 @@ void SaveChanges() {
 void OnClosed() {
 	Add.Closed(Gui);
 	Clutter.Closed();
-	TypeArea.Closed();
+	for (auto* area : { &DropArea, &OddsArea, &TypeArea }) area->Closed();
 	Shell.Closed();
 	SaveChanges();
 }
@@ -392,13 +396,11 @@ void OnFrame() {
 	if (Shown() == Page::Declutter) {
 		DragClutter();
 	} else if (Shown() == Page::Rarity) {
-		(void)Odds.Frame(Gui, Mouse);
+		(void)Odds.Frame(Gui, OddsArea.Clip(Gui, Mouse));
 	} else if (Shown() == Page::Types) {
-		ui::Mouse inArea = Mouse; // a row that is scrolled out of the view takes no press
-		if (!TypeArea.Contains(Gui, inArea)) inArea.Swallow();
-		(void)Kinds.Frame(Gui, inArea);
+		(void)Kinds.Frame(Gui, TypeArea.Clip(Gui, Mouse));
 	} else if (Shown() == Page::Drops) {
-		(void)Drops.Frame(Gui, Mouse);
+		(void)Drops.Frame(Gui, DropArea.Clip(Gui, Mouse));
 	}
 	if (!Mouse.Down()) SaveChanges();
 }
@@ -507,7 +509,7 @@ ui::PanelGroup Group {
 
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input, const D2RL::SharedEventService* events) -> bool {
 	Scrolling.Add(Clutter);
-	Scrolling.Add(TypeArea);
+	for (auto* area : { &DropArea, &OddsArea, &TypeArea }) Scrolling.Add(*area);
 	Clutter.Load(Gui.context, resources, app::PluginId);
 	Art = { Gui.context, resources, app::PluginId };
 	Shell.Load(Gui.context, resources, app::PluginId, Scrolling);
