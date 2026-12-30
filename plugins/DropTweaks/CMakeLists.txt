@@ -1,6 +1,7 @@
 project(ShimizokiDropTweaks VERSION 0.5.0 LANGUAGES CXX RC)
 
 add_library(drop_tweaks SHARED
+	src/catalog.cpp
 	src/hooks.cpp
 	src/multiplier.cpp
 	src/panel.cpp

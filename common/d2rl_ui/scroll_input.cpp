@@ -74,6 +74,9 @@ auto __cdecl ScrollInput::OnInput(const D2RL::PluginContext* context, Input::Inp
 		for (List* list : input.lists_) {
 			if (list->Wheel(point, event->wheelSteps)) return InputEventResult::Consume;
 		}
+		for (const ScrollArea* area : input.areas_) {
+			if (area->Contains(point)) return InputEventResult::Native;
+		}
 		// Elsewhere on a panel with a list, the wheel does nothing. It must not reach the game behind the panel.
 		for (const List* list : input.lists_) {
 			if (list->OnPanel(point)) return InputEventResult::Consume;

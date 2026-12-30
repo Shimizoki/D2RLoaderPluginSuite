@@ -16,6 +16,7 @@ Open the panel with **L** (rebindable in D2RLoader Controls) or the console comm
   Kill Counter's removal of "no drop") do not apply to them. Below 1x these rolls are never blocked.
 - **Rarity and quality:** multiply the odds of unique, set, rare, magic, superior, broken,
   items from never to 100x, or Always, and set the chance of ethereal and socketed items. See below.
+- **Types:** make helms, runes, charms and other kinds of item more or less likely. See below.
 - **Declutter:** set the chance to keep each kind of item, such as potions, scrolls, gold or any
   item code. 100% is normal, 0% never drops. Other items keep their odds.
 - The declutter list can have any length. Scroll it with the mouse wheel, the arrows or the handle.
@@ -46,6 +47,21 @@ item, it drops as rare or magic, even on Always. 2x turns "1 in 10" into "2 in 1
 - Rarity and quality affect treasure drops only. Ethereal and sockets skip vendors, gambling and
   the cube.
 
+## Types
+
+One slider for each kind of item, from **Never** through 1.0x to 100x. It changes the **mix** of treasure drops, not
+their number: what one type gains, the others lose.
+
+- A multiplier is a weight, not a chance. Where runes are 1 in 100 drops, 10x makes them about 1 in 11.
+- Only what a monster or chest can already drop. A boost does not add new items to it.
+- **Never** gives another item instead. To get nothing instead, use Declutter.
+- Potions, scrolls, arrows and keys have no slider; use Declutter for those.
+- Armor stands and weapon racks follow the armor and weapon sliders. A stand only gives armor and a rack only
+  weapons, so the other sliders do nothing there. With every type it can give on **Never**, it gives nothing.
+- The game itself nearly never lets a weapon rack give a bow, crossbow, staff, wand, orb, club or throwing
+  potion, and the sliders keep it that way. It does when a rack has nothing else left.
+- Vendors, gambling and the cube are not affected.
+
 ## Settings
 
 The panel saves them to the plugin's TOML config:
@@ -68,6 +84,11 @@ superior = 0
 broken = 0
 ethereal_percent = 5
 sockets_percent = 33
+
+[types]               # extra tenths of weight, as above without "always"
+helms = 0
+runes = 40            # 5x
+gold = -5             # 0.5x
 
 [declutter]
 all_healing = 25      # keep 25%

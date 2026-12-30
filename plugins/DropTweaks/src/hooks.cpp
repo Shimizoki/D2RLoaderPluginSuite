@@ -1,6 +1,7 @@
 #include "hooks.hpp"
 
 #include "app.hpp"
+#include "catalog.hpp"
 #include "model.hpp"
 #include "multiplier.hpp"
 #include "report.hpp"
@@ -65,6 +66,20 @@ constexpr Address ArmorStandAt { 0x58F560, { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x30,
 constexpr Address WeaponRackAt { 0x58F5F0, { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8B, 0xD9, 0x48, 0x8B, 0x49, 0x08, 0xE8, 0x5E, 0xB5 } };
 constexpr Address RackArmorAt { 0x43F4F0, { 0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0x6C, 0x24, 0xB0 } };
 constexpr Address RackWeaponAt { 0x4414C0, { 0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0x6C } };
+
+// In those two makers: the call of the picker of the item class. The picker is replaced by D2RLoader.
+// int pick(game, random numbers, item level, wanted class or -1, unknown). Below 0 is no item.
+using PickClassFn = int(__fastcall*)(void*, void*, int, int, int);
+struct RackPick {
+	uint64_t    site;
+	uint64_t    picker;
+	uint8_t     code[5]; // the call
+	const char* name;
+	types::Kind first;
+	types::Kind last;
+};
+constexpr RackPick ArmorPick { 0x43F57F, 0x3E2D2A4, { 0xE8, 0x20, 0xDD, 0x9E, 0x03 }, "armor", types::FirstArmor, types::LastArmor };
+constexpr RackPick WeaponPick { 0x441561, 0x3E2D2AA, { 0xE8, 0x44, 0xBD, 0x9E, 0x03 }, "weapon", types::FirstWeapon, types::LastWeapon };
 
 // In the drop function: rbx is the entry that the game took, r13 the treasure class, r12 the game.
 constexpr uint64_t EntryRva = 0x440D17;
@@ -241,6 +256,60 @@ void DescribeEntry(const SiteContext& site) {
 // pick is used up, so the chance of every other item stays the same.
 constexpr model::Entry Nothing { .startClassic = 0, .start = 0, .id = -1, .flags = 0, .unknown = {} };
 
+// The weight of an item of this class, by the slider of its type.
+auto ClassFactor(uint8_t kind, int id, const types::Values& values) -> double {
+	const auto* base = At<BaseItemFn>(BaseItemAt)(kind, id);
+	if (base == nullptr) return 1.0;
+	const auto row = catalog::KindOf(clutter::CodeText(Get<uint32_t>(base, BaseCode)));
+	return row ? types::Factor(values[*row]) : 1.0;
+}
+
+// The item of an armor stand or a weapon rack, with the type weights.
+auto PickRackClass(const RackPick& rack, void* game, void* random, int level, int wanted, int unknown) -> int {
+	const auto pick = reinterpret_cast<PickClassFn>(Context->exeBase + rack.picker);
+	const auto once = [&] { return pick(game, random, level, wanted, unknown); };
+	if (!DeclutterWorks || multiplier::RackInWork() == nullptr || wanted >= 0) return once();
+	const auto values = app::ReadSettings().types;
+	if (!types::Changes(values, rack.first, rack.last)) return once();
+
+	const auto kind = static_cast<const uint8_t*>(game)[GameKind];
+	thread_local std::mt19937              numbers { std::random_device {}() }; // not the numbers of the game
+	std::uniform_real_distribution<double> unit(0.0, 1.0);
+	const int chosen = types::Redraw(types::Picks, once, [&](int id) { return ClassFactor(kind, id, values); }, [&] { return unit(numbers); });
+	const auto* base = chosen >= 0 ? At<BaseItemFn>(BaseItemAt)(kind, chosen) : nullptr;
+	report::Line(Row({ "RACKPICK", rack.name, "class=" + std::to_string(chosen), base != nullptr ? clutter::CodeText(Get<uint32_t>(base, BaseCode)) : "none" }));
+	report::Count(std::string("type weights, ") + rack.name + (chosen >= 0 ? " pick" : ", nothing"));
+	if (chosen < 0) multiplier::RefuseRackItem();
+	return chosen;
+}
+
+// Takes another entry of the same treasure class, with the type weights.
+void Reweigh(SiteContext& site) {
+	if (!DeclutterWorks) return; // it also says that the base items are known
+	const auto values = app::ReadSettings().types;
+	if (values == types::Values {}) return; // the pick of the game
+	const auto* game     = reinterpret_cast<const uint8_t*>(site.r12);
+	const auto* treasure = reinterpret_cast<const model::Treasure*>(site.r13);
+	const auto* entry    = reinterpret_cast<const model::Entry*>(site.rbx);
+	const auto  kind     = game[GameKind];
+	const auto* tables   = At<TablesFn>(TablesAt)(kind);
+	const auto* all      = Get<const model::Treasure*>(tables, Treasures);
+	const auto  count    = Get<uint64_t>(tables, TreasureCount);
+	const auto  row      = treasure - all;
+	if (row < 0 || static_cast<uint64_t>(row) >= count) return;
+
+	thread_local std::mt19937              random { std::random_device {}() }; // not the numbers of the game
+	std::uniform_real_distribution<double> unit(0.0, 1.0);
+	model::Weighting weighting({ all, static_cast<size_t>(count) }, kind == 1, [kind, &values](int id) { return ClassFactor(kind, id, values); });
+	const auto       drawn = weighting.Draw(*treasure, unit(random));
+	if (!drawn) return;
+	const auto* other = *drawn != nullptr ? *drawn : &Nothing;
+	if (other == entry) return;
+	report::Line(Row({ "SWAP", "tc=" + std::to_string(row), "from=" + std::to_string(entry->id), "to=" + std::to_string(other->id), (other->flags & model::EntryIsClass) != 0 ? "class" : "item" }));
+	report::Count("type weights, other entry");
+	site.rbx = reinterpret_cast<uint64_t>(other);
+}
+
 void Declutter(SiteContext& site) {
 	const auto* game  = reinterpret_cast<const uint8_t*>(site.r12);
 	const auto* entry = reinterpret_cast<const model::Entry*>(site.rbx);
@@ -361,9 +430,18 @@ auto __fastcall OnRackWeapon(void* game, void* room, const void* position, int32
 	return multiplier::RackItem(NextRackWeapon, game, room, position, unknown1, unknown2, unknown3);
 }
 
+auto __fastcall OnPickArmor(void* game, void* random, int level, int wanted, int unknown) noexcept -> int {
+	return PickRackClass(ArmorPick, game, random, level, wanted, unknown);
+}
+
+auto __fastcall OnPickWeapon(void* game, void* random, int level, int wanted, int unknown) noexcept -> int {
+	return PickRackClass(WeaponPick, game, random, level, wanted, unknown);
+}
+
 // D2RLoader catches a fault in these and then does not call them again.
 void __cdecl OnEntry(SiteContext* site, void*) noexcept {
-	DescribeEntry(*site);
+	Reweigh(*site);
+	DescribeEntry(*site); // the entry that the game goes on with
 	Declutter(*site);
 }
 void __cdecl OnNoDrop(SiteContext* site, void*) noexcept { DescribeNoDrop(*site); }
@@ -432,6 +510,29 @@ auto Watch(const D2RL::MutationService& mutations, const char* what, uint64_t rv
 	return false;
 }
 
+// Points one call of the game at a function of the plugin.
+void Redirect(const D2RL::MutationService& mutations, const char* what, const RackPick& rack, PickClassFn target) {
+	using namespace D2RL::Mutations;
+	CommitResult      commit { .structSize = CommitResultSize };
+	TransactionHandle transaction = InvalidTransactionHandle;
+	if (const auto result = mutations.beginTransaction(Context, &transaction); result != Result::Success) return Refused(what, result, commit);
+	const Rel32PatchRequest request {
+		.structSize   = Rel32PatchRequestSize,
+		.rva          = rack.site,
+		.expected     = rack.code,
+		.expectedSize = sizeof(rack.code),
+		.kind         = D2RL::Rel32PatchKind::Call,
+		.targetRva    = reinterpret_cast<uint64_t>(target) - Context->exeBase,
+		.size         = sizeof(rack.code),
+	};
+	OperationHandle operation = InvalidOperationHandle;
+	auto            result    = mutations.stageRel32Patch(Context, transaction, &request, &operation);
+	if (result == Result::Success) result = mutations.commit(Context, transaction, &commit);
+	if (result == Result::Success) return;
+	Refused(what, result, commit);
+	(void)mutations.cancelTransaction(Context, transaction);
+}
+
 // These do not depend on the tables, so each works alone.
 void WatchRolls(const D2RL::MutationService& mutations) {
 	RarityWorks = true;
@@ -462,6 +563,8 @@ auto CanDeclutter() -> bool { return DeclutterWorks; }
 
 auto CanChangeRarity() -> bool { return RarityWorks; }
 
+auto CanChangeTypes() -> bool { return DeclutterWorks && catalog::Ready(); }
+
 void Register(const D2RL::PluginContext* context, const D2RL::MutationService& mutations, const D2RL::DiagnosticsService* diagnostics) {
 	Context = context;
 	WatchRolls(mutations);
@@ -479,6 +582,8 @@ void Register(const D2RL::PluginContext* context, const D2RL::MutationService& m
 	DeclutterWorks = Watch(mutations, "treasure entries", EntryRva, EntryCode, OnEntry) && Fits(BaseItemAt);
 	if (!DeclutterWorks) context->LogWarn("Drop Tweaks cannot remove clutter in this version of the game.");
 	(void)Watch(mutations, "no drop", NoDropRva, NoDropCode, OnNoDrop);
+	Redirect(mutations, "the item pick of armor stands", ArmorPick, &OnPickArmor);
+	Redirect(mutations, "the item pick of weapon racks", WeaponPick, &OnPickWeapon);
 
 	for (const auto& address : { BaseItemAt, TypesFitAt, PrefixAt, SuffixAt, ItemClassAt }) {
 		if (Fits(address)) continue;

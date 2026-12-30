@@ -28,12 +28,21 @@ auto ScrollArea::Json(const std::vector<std::string>& content, int contentHeight
 	        .Text("buttonScrollSound", "cursor_scroll_hd"));
 }
 
-void ScrollArea::Bind(const Ui& ui, WidgetHandle panel) { view_ = ui.Find(panel, name_ + "Clip"); }
+void ScrollArea::Bind(const Ui& ui, WidgetHandle panel) {
+	ui_   = ui;
+	view_ = ui.Find(panel, name_ + "Clip");
+}
 
 auto ScrollArea::Contains(const Ui& ui, const Mouse& mouse) const -> bool {
 	const auto                point = mouse.Position(ui);
 	D2RL::Widgets::ScreenRect box {};
 	return point && ui.widgets->getWidgetScreenRect(ui.context, view_, &box) == Ok && point->x >= box.x && point->x < box.x + box.width && point->y >= box.y && point->y < box.y + box.height;
+}
+
+auto ScrollArea::Contains(const D2RL::Widgets::Point& point) const -> bool {
+	D2RL::Widgets::ScreenRect box {};
+	if (!ui_ || view_ == NoItem || ui_->widgets->getWidgetScreenRect(ui_->context, view_, &box) != Ok) return false;
+	return point.x >= box.x && point.x < box.x + box.width && point.y >= box.y && point.y < box.y + box.height;
 }
 
 }

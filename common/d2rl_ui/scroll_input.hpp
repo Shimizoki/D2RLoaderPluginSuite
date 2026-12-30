@@ -10,6 +10,7 @@
 
 #include "list.hpp"
 #include "list_model.hpp"
+#include "scroll_area.hpp"
 
 #include <vector>
 
@@ -20,6 +21,8 @@ public:
 	// The list must live as long as this.
 	void Add(List& list) { lists_.push_back(&list); }
 	void Add(WheelBlock& block) { blocks_.push_back(&block); }
+	// The game scrolls this one itself, so the wheel over it goes to the game.
+	void Add(ScrollArea& area) { areas_.push_back(&area); }
 
 	// Call once when the plugin loads. The object must live as long as the plugin. False if D2RLoader has no listener;
 	// the scrollbar still works then.
@@ -41,6 +44,7 @@ private:
 	const D2RL::WidgetService* widgets_ = nullptr;
 	std::vector<List*>         lists_;
 	std::vector<WheelBlock*>   blocks_;
+	std::vector<ScrollArea*>   areas_;
 	float                      stick_ = 0; // the Y axis of the right stick, up is positive
 	uint64_t                   step_  = 0; // the time of the last step of the stick
 };

@@ -7,6 +7,7 @@
 //   hooks       native hooks: declutter, and observation for diagnostics and upcoming phases
 //   report      diagnostic drop-log.tsv and console counters
 #include "app.hpp"
+#include "catalog.hpp"
 #include "hooks.hpp"
 #include "multiplier.hpp"
 #include "panel.hpp"
@@ -157,6 +158,8 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	const D2RL::LocalizationService* strings     = nullptr;
 	const D2RL::MutationService*     mutations   = nullptr;
 	const D2RL::DiagnosticsService*  diagnostics = nullptr;
+	const D2RL::DataTableService*    tables      = nullptr;
+	const D2RL::LifecycleService*    lifecycle   = nullptr;
 
 	Check.Export(IsInGame, D2RL::CoreExports::CoreDllName, D2RL::CoreExports::IsInGameInfo.name);
 	Check.Service(context, widgets, D2RL::WidgetServiceSetButtonFrameFieldEnd, "widget service");
@@ -172,6 +175,8 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Check.Service(context, mutations, D2RL::MutationServiceRevertTransactionFieldEnd, "mutation service");
 	Check.OptionalService(context, strings, D2RL::LocalizationServiceRequiredSize, "This D2RLoader has no localization service.");
 	Check.OptionalService(context, diagnostics, D2RL::DiagnosticsServiceGetFunctionInfoFieldEnd, "This D2RLoader has no diagnostics service.");
+	Check.Service(context, tables, D2RL::DataTableServiceReadColumnFieldEnd, "data table service");
+	Check.Service(context, lifecycle, D2RL::LifecycleServiceRequiredSize, "lifecycle service");
 	if (!Check.Passed(context)) return false;
 
 	(void)report::Open(context);
@@ -206,6 +211,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	else context->LogWarn("Drop Tweaks cannot see treasure rolls.");
 	if (Interactions->registerItemGenerationListener(context, &generation, &generationHandle) != D2RL::ItemInteractions::Result::Success) context->LogWarn("Drop Tweaks cannot see new items before their rolls.");
 	if (Interactions->registerItemChangeListener(context, &created, &createdHandle) != D2RL::ItemInteractions::Result::Success) context->LogWarn("Drop Tweaks cannot see new items.");
+	if (!catalog::Register(context, tables, lifecycle)) context->LogWarn("Drop Tweaks cannot read the item types, so the Types tab does nothing.");
 	hooks::Register(context, *mutations, diagnostics);
 
 	if (World->serviceSize >= D2RL::WorldServiceRegisterObjectOperateListenerFieldEnd && World->registerObjectOperateListener != nullptr) {

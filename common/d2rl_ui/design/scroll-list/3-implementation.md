@@ -111,6 +111,9 @@ The vanilla arrows are at the ends of the groove (measured in a screenshot); the
 handle starts. The groove is two clipped halves that overlap by 4. A Reposition POI block whose sliders stack is too high
 for its row, so the build checks its width.
 
+The wheel over a scroll area needs `ScrollInput::Add(area)`, else the wheel surface takes it (seen in game with Drop
+Tweaks Types, 2026-12-29).
+
 ## Not verified
 
 Check in the SpriteTest view:
