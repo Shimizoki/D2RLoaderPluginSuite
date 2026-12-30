@@ -33,9 +33,11 @@ auto ZoneNames() -> std::vector<std::string> {
 constexpr auto          WindowSpec = ui::shell::Dialog(1'805, 747);
 constexpr auto          Places     = ui::shell::PlacesOf(WindowSpec, false, std::nullopt, ui::OptionsButton.height);
 constexpr ui::Box       Content    = Places.body;
-constexpr ui::Box       Rows { Content.x, Content.y, Content.width, 344 }; // four rows
+constexpr ui::Box       Rows { 0, 0, Content.width, 344 }; // four rows
 constexpr form::Metrics Compact { 86, 24 };
 constexpr int           StatusY = 112;
+// The rows scroll above the status line if they do not fit.
+ui::ScrollArea   Area { "TZArea", { Content.x, Content.y, Content.width, StatusY - Content.y } };
 ui::PanelShell   Shell { Name, WindowSpec, { .title = app::Text.Ref("Title"), .actions = 1, .footer = ui::OptionsButton.height, .defaultWidget = "TZ_Zone" } };
 ui::SquareButton OpenList { "OpenList", Shell.ActionSlot(0), { R"(PANEL\Waypoints\terror_zone_icon)", { 19, 16, 0.51F }, 1, 1, 0 }, app::Text.Ref("AllowedZones") };
 ui::Label        Status { "Status" };
@@ -44,7 +46,7 @@ ui::Footer       Buttons { Places.footer, ui::OptionsButton,
 
 ui::Draft<tz::Choice> Choices;             // what the panel shows, before Apply
 ui::Mouse             Mouse;
-ui::ScrollInput       Scrolling; // only to hold the wheel back; this panel has no list
+ui::ScrollInput       Scrolling; // for the wheel: this panel has no list
 
 // A row for a member of the choice that the panel shows.
 auto Flag(bool tz::Choice::* member) -> form::Bool {
@@ -68,6 +70,7 @@ bool                  OverList = false;    // the mouse is on the open dropdown 
 
 void Load(const D2RL::PluginContext* context, const D2RL::ResourceService* resources, const D2RL::InputService* input) {
 	Shell.Load(context, resources, app::PluginId, Scrolling);
+	Scrolling.Add(Area);
 	if (!Scrolling.Listen(context, input, Gui.widgets)) context->LogInfo("This D2RLoader cannot keep the mouse wheel on the settings panel.");
 	Page.Load(context, resources, app::PluginId);
 }
@@ -80,7 +83,7 @@ auto BuildLayout() -> std::string {
 
 	layout.Add(ui::TextBox("Status", { Content.x, StatusY, Content.width, 48 }, "", ui::text_style::Status));
 	layout.Add(Buttons.Json());
-	layout.Add(Page.Json()); // last, so the zone list is above the rest
+	layout.Add(Area.Json(Page)); // last, so the zone list is above the rest
 	return layout.Json();
 }
 
@@ -95,6 +98,7 @@ void Bind(const D2RL::PluginContext*, ui::WidgetHandle panel, bool keepDraft) {
 		const auto& settings = now.settings;
 		Choices.Load({ settings.enabled, now.active >= 0 ? now.active : std::max(settings.zone, 0), settings.maxLevel, settings.minutes });
 	}
+	Area.Bind(Gui, panel);
 	Page.Bind(Gui, panel);
 	OverList = false;
 	Mouse.Reset();
@@ -120,6 +124,7 @@ void Refresh() {
 
 void OnClosed() {
 	Shell.Closed();
+	Area.Closed();
 	Page.Closed(Gui);
 }
 
@@ -128,7 +133,7 @@ void OnFrame() {
 	const bool over = Page.MouseOnList(Gui, Mouse);
 	if (std::exchange(OverList, over) != over) app::Dirty = true;
 	if (ui::ConfirmPopup::IsOpen(Gui)) return;
-	if (Page.Frame(Gui, Mouse)) app::Dirty = true;
+	if (Page.Frame(Gui, Area.Clip(Gui, Mouse))) app::Dirty = true;
 }
 
 auto OnCommand(const D2RL::PluginContext* context, std::string_view command) -> bool {

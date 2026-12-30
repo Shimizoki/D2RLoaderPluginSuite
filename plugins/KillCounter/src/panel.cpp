@@ -628,7 +628,8 @@ constexpr form::Metrics Low { 76, 8 };
 struct SettingsView {
 	Chrome     chrome { "shimizoki-kill-counter/Settings", SettingsTab, 5 };
 	ui::Mouse  mouse;
-	form::Form page { "Kc", { Left, MonstersY, Width, Content.height }, {
+	ui::ScrollArea area { "KcArea", { Left, MonstersY, Width, Content.height } }; // of the rows, if they do not fit
+	form::Form page { "Kc", { 0, 0, Width, Content.height }, {
 	    form::Section("TabMonsters", {
 	        form::Select("OpenStyle", "OpenStyle", { "Default", "KeepState", "CurrentLocation" }, Choice("OpenStyle", &kc::Prefs::open)),
 	        form::Select("KillSort", "SortOrder", { "Default", "KeepState", "NameAsc", "NameDsc", "CountAsc", "CountDsc" }, Choice("KillSort", &kc::Prefs::killSort)),
@@ -670,7 +671,7 @@ auto SettingsLayout() -> std::string {
 	auto&           v = *Settings;
 	ui::PanelLayout layout = v.chrome.Layout();
 	v.page.Localize(Text);
-	layout.Add(v.page.Json());
+	layout.Add(v.area.Json(v.page));
 	return layout.Json();
 }
 
@@ -685,13 +686,14 @@ void BindSettings(ui::WidgetHandle panel) {
 	ReadPrefs();
 	v.chrome.Bind(panel);
 	v.mouse.Reset();
+	v.area.Bind(Gui, panel);
 	v.page.Bind(Gui, panel);
 }
 
 void SettingsFrame() {
 	auto& v = *Settings;
 	v.mouse.Update();
-	(void)v.page.Frame(Gui, v.mouse); // the open list
+	(void)v.page.Frame(Gui, v.area.Clip(Gui, v.mouse)); // the open list
 }
 
 // Changes the config file. Returns false if it could not be written.
@@ -904,6 +906,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	    .frame   = SettingsFrame,
 	    .closed  = [] {
 		    Settings->chrome.shell.Closed();
+		    Settings->area.Closed();
 		    Settings->page.Closed(Gui);
 	    },
 	    .command = SettingsViewCommand,
@@ -923,6 +926,7 @@ auto Register(const D2RL::PluginContext* context, const D2RL::ResourceService* r
 	    .command = ExcludesCommand,
 	});
 	for (ui::List* list : { &Monsters->list, &Rewards->list, &Excludes->names.Lines() }) Scrolling.Add(*list);
+	Scrolling.Add(Settings->area);
 	for (Chrome* chrome : { &Monsters->chrome, &Rewards->chrome, &Settings->chrome, &Excludes->chrome }) chrome->shell.Load(context, resources, app::PluginId, Scrolling);
 	if (!Scrolling.Listen(context, app::Input, Gui.widgets)) context->LogWarn("Could not use the mouse wheel. Scroll the lists with the scrollbar.");
 	// Nothing needs Apply.

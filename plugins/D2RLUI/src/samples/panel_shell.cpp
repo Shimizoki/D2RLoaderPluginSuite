@@ -1,12 +1,15 @@
 // Whole panels as the game's own. Uses ui::PanelShell (frame, title, close and back, wheel, places for tabs, body and
-// footer), ui::TabList with a page for each tab, ui::Footer, ui::SquareButton in an action slot and ui::Dropdown.
+// footer), ui::TabList with a page for each tab, ui::Footer, ui::SquareButton in an action slot, ui::Dropdown, and a
+// ui::ScrollArea for a body that does not fit.
 // Each sample is a page of its own, "Shell1" and on. Its close button goes back to the guide page (plugin.cpp).
 // The guide page shows the lines between "//! name" and "//! end" of this file.
 #include "../pages/pages.hpp"
 
 #include <d2rl_ui/dropdown.hpp>
 #include <d2rl_ui/footer.hpp>
+#include <d2rl_ui/form.hpp>
 #include <d2rl_ui/mouse.hpp>
+#include <d2rl_ui/scroll_area.hpp>
 #include <d2rl_ui/shell.hpp>
 #include <d2rl_ui/tab_list.hpp>
 
@@ -18,7 +21,7 @@ namespace d2rlui {
 
 namespace {
 
-constexpr size_t Count = 3;
+constexpr size_t Count = 4;
 
 ui::TabSprites TabPictures;
 
@@ -27,6 +30,7 @@ struct Setup {
 	ui::ShellProps           props;
 	const char*              about;
 	std::vector<std::string> tabs; // empty without
+	bool                     scrolls = false; // the body is a form that is higher than the panel
 };
 
 auto Setups() -> std::array<Setup, Count> {
@@ -42,8 +46,19 @@ auto Setups() -> std::array<Setup, Count> {
 		    { "Personal", "Shared", "Gems", "Materials", "Runes" } },
 		// A box of any size, without tabs, with a footer.
 		{ Dialog(1805, 747), { .title = "Dialog", .footer = ui::SmallButton.height, .seed = 2 }, "Dialog(1805, 747): with a footer", {} },
+		// The title and the footer stay, and the body scrolls.
+		{ Dialog(1100, 800), { .title = "Scrolling", .footer = ui::SmallButton.height, .seed = 3 }, "", {}, true },
 	} };
 	//! end
+}
+
+auto LongRows() -> std::vector<ui::form::Node> {
+	static std::array<bool, 12>      on {};
+	std::vector<ui::form::Node>      rows;
+	for (size_t i = 0; i < on.size(); ++i) {
+		rows.push_back(ui::form::Toggle("Row" + std::to_string(i), "Setting " + std::to_string(i + 1), { [i] { return on[i]; }, [i](bool value) { on[i] = value; } }));
+	}
+	return rows;
 }
 
 struct Sample {
@@ -59,6 +74,14 @@ struct Sample {
 		const ui::Box body = shell.Body();
 		if (tabs) tabs->SetPanel({ body.x, body.y + 260, body.width, 200 }); // where the pages of the tabs are
 		//! end
+		if (setup.scrolls) {
+			//! shell-scroll-make
+			const ui::Box room = shell.Body(); // between the title and the footer
+			area.emplace("Scroll", room);
+			// The form is at 0, 0 of the area, and as wide.
+			page.emplace("Long", ui::Box { 0, 0, room.width, room.height }, std::vector<ui::form::Node> { ui::form::Section("A long form", LongRows()) });
+			//! end
+		}
 		if (setup.props.actions > 0) action.emplace("Action", shell.ActionSlot(0), ui::BackIcon, "An action");
 		if (shell.FooterBox().height > 0) {
 			footer.emplace(shell.FooterBox(), ui::SmallButton, std::vector<ui::FooterButton> { { "Save", "Save" }, { "Cancel", "Cancel" } });
@@ -76,6 +99,9 @@ struct Sample {
 	ui::Dropdown                    pick;
 	std::optional<ui::SquareButton> action;
 	std::optional<ui::Footer>       footer;
+	std::optional<ui::ScrollArea>   area; // of a body that scrolls
+	std::optional<ui::form::Form>   page;
+	ui::Mouse                       mouse;
 
 	auto Layout() -> std::string {
 		const ui::Box       body = shell.Body();
@@ -86,6 +112,13 @@ struct Sample {
 		ui::PanelLayout layout = shell.Layout(); // everything behind the content
 		if (tabs) layout.Add(tabs->Json(TabPictures, shell.Border()));
 		//! end
+		if (area) {
+			//! shell-scroll-layout
+			layout.Add(area->Json(*page)); // narrows the form and adds a scrollbar only if it does not fit
+			//! end
+			layout.Add(footer->Json());
+			return layout.Json();
+		}
 		//! shell-page-json
 		for (size_t i = 0; tabs && i < tabTexts.size(); ++i) {
 			layout.Add(tabs->PageJson(i, { ui::TextBox("Page" + std::to_string(i), { 0, 0, body.width, 200 }, "The page of " + tabTexts[i], ui::TitleStyle) }));
@@ -104,6 +137,15 @@ struct Sample {
 		//! shell-bind
 		shell.Bind(gui, panel);
 		//! end
+		if (area) {
+			//! shell-scroll-bind
+			area->Bind(gui, panel);
+			page->Bind(gui, panel);
+			//! end
+			mouse.Reset();
+			footer->Bind(gui, panel);
+			return;
+		}
 		if (tabs) {
 			(void)TabPictures.Make(); // only if it did not happen at startup
 			tabs->Bind(gui, panel);
@@ -115,6 +157,13 @@ struct Sample {
 	}
 
 	void Frame(const ui::Ui& gui, ui::ScrollInput& scrolling) {
+		if (area) {
+			//! shell-scroll-frame
+			mouse.Update();
+			(void)page->Frame(gui, area->Clip(gui, mouse)); // no press on a row that is scrolled out of the view
+			//! end
+			return;
+		}
 		pick.Update(gui);
 		scrolling.Frame();
 	}
@@ -123,10 +172,18 @@ struct Sample {
 		//! shell-closed
 		shell.Closed();
 		//! end
+		if (area) {
+			//! shell-scroll-closed
+			area->Closed();
+			page->Closed(gui);
+			//! end
+			return;
+		}
 		pick.Closed(gui);
 	}
 
 	auto Command(const ui::Ui& gui, std::string_view command) -> bool {
+		if (page && page->OnCommand(gui, command)) return true;
 		if (tabs) {
 			if (tabs->OnCommand(gui, command)) return true; // the tab is chosen already
 		}
@@ -158,6 +215,12 @@ auto PanelShellSamples(const Services& services) -> std::vector<Page> {
 		//! shell-load
 		sample->shell.Load(services.context, services.resources, PluginId, *scrolling);
 		//! end
+		if (sample->area) {
+			sample->page->Load(services.context, services.resources, PluginId);
+			//! shell-scroll-load
+			scrolling->Add(*sample->area); // so that the wheel over it reaches the game, which scrolls it
+			//! end
+		}
 		pages.push_back({
 		    .id        = sample->id,
 		    .layout    = [sample](const std::string&) { return sample->Layout(); },

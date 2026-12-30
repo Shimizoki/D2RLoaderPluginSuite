@@ -34,8 +34,11 @@ The living reference of the d2rl_ui API (`plugins/D2RLUI`).
 
 - The row arts other than Loot Filter are used by no plugin.
 - **Check:** claim a reward from the Kill Counter list in game.
-- Use `ScrollArea` where a form is too high (Drop Tweaks Rarity, Kill Counter settings), or keep the lower rows. Drop
-  Tweaks Types uses it.
+- **Check:** a form body that scrolls, in game (D2RLUI > Panel shell > Scrolling, and Drop Tweaks Types): slider drag
+  when scrolled, clicks and tooltips outside of the view, a dropdown in a scrolled row. The panels that fit should look
+  as before.
+- A form in a `ScrollArea` still overlaps if a label wraps to more lines than estimated (also the fixed blocks of
+  Reposition POI). Text cannot be measured while a layout is built.
 - The wheel is silent over a `List`: no SDK call was found to play `cursor_scroll_hd`.
 
 ## Panel shell

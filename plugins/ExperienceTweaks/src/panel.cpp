@@ -87,7 +87,7 @@ enum class MainTab { Experience, Logs };
 bool Higher = false; // the side of the monster panel
 
 ui::Mouse       Mouse;
-ui::ScrollInput Scrolling; // only to hold the wheel back; these panels have no list
+ui::ScrollInput Scrolling; // for the wheel: these panels have no list
 bool      Unsaved  = false;
 int       MaxLevel = xp::DefaultMaxLevel; // of the game, read on every open
 
@@ -163,7 +163,8 @@ auto TimingRow(View view) -> form::Node {
 auto SharpnessRow(View view) -> form::Node {
 	return CurveSlider(view, "Sharpness", "Sharpness", { settings::MinSharpness, settings::MaxSharpness }, [](int v) { return settings::FormatTenths(v); },
 	           &xp::CurveShape::sharpness, "SharpnessTip")
-	    .Visible([view] { return Shape(view).curve == xp::Curve::Ease; });
+	    .Visible([view] { return Shape(view).curve == xp::Curve::Ease; })
+	    .Alternative(); // of the timing: one curve has the one, the other curve the other
 }
 
 auto LevelNote() -> std::string {
@@ -180,7 +181,9 @@ auto GapNote() -> std::string {
 // The curve of a sub panel, above its table. The rows are a little low, so that all of them fit.
 constexpr form::Metrics Low { 80, 24 };
 
-form::Form Level { "Level", { InnerX, LevelLayout.editor, InnerWidth, LevelLayout.table }, {
+// It scrolls above the table if it does not fit there, so the table stays in its place.
+ui::ScrollArea LevelArea { "LevelArea", { InnerX, LevelLayout.editor, InnerWidth, LevelLayout.table } };
+form::Form Level { "Level", { 0, 0, InnerWidth, LevelLayout.table }, {
     CurveRow(View::Level),
     form::Text("Note", "LevelNoteVanilla").Title(LevelNote),
     CurveSlider(View::Level, "Start", "FalloffStartsAt", { 1, settings::MaxOffset }, [](int v) { return LevelUp(v); }, &xp::CurveShape::start,
@@ -193,7 +196,8 @@ form::Form Level { "Level", { InnerX, LevelLayout.editor, InnerWidth, LevelLayou
     SharpnessRow(View::Level),
 }, Low };
 
-form::Form Gap { "Gap", { InnerX, GapLayout.editor, InnerWidth, GapLayout.table }, {
+ui::ScrollArea GapArea { "GapArea", { InnerX, GapLayout.editor, InnerWidth, GapLayout.table } };
+form::Form Gap { "Gap", { 0, 0, InnerWidth, GapLayout.table }, {
     CurveRow(View::Gap),
     form::Text("Note", "LowerNoteVanilla").Title(GapNote),
     CurveSlider(View::Gap, "Start", "FalloffStartsAtMonsters", { 1, settings::MaxOffset }, [](int v) { return Levels(v); }, &xp::CurveShape::start,
@@ -271,7 +275,8 @@ auto CurveName(xp::Curve curve) -> std::string;
 void Show(View view);
 void OnCommand(std::string_view command); // of any of the three panels
 
-// The pages of the main panel.
+// The pages of the main panel. The XP one scrolls above the footer if it does not fit.
+ui::ScrollArea ExperienceArea { "XpArea", { 0, 0, InnerWidth, ButtonsY - ui::shell::FooterAbove } };
 form::Form Experience { "Xp", { 0, 0, InnerWidth, ButtonsY - 40 }, {
     form::Section("SectionExperience", {
         form::Slider("Multiplier", "MultiplierName", { settings::MinExtraTenths, settings::MaxExtraTenths }, [](int value) { return settings::FormatMultiplier(value); },
@@ -421,6 +426,7 @@ void BindMain(ui::WidgetHandle panel) {
 	Tabs.SetText(Gui, static_cast<size_t>(MainTab::Logs), app::Text.Get("TabLogs"));
 	Reset.Bind(Gui, panel);
 	Opened(View::Main, panel);
+	ExperienceArea.Bind(Gui, panel);
 	Experience.Bind(Gui, panel);
 	Logs.Bind(Gui, panel);
 	Refresh();
@@ -429,6 +435,7 @@ void BindMain(ui::WidgetHandle panel) {
 void BindLevel(ui::WidgetHandle panel) {
 	Opened(View::Level, panel);
 	LevelReset.Bind(Gui, panel);
+	LevelArea.Bind(Gui, panel);
 	Level.Bind(Gui, panel);
 	LevelTable.Bind(panel);
 	Refresh();
@@ -442,6 +449,7 @@ void BindGap(ui::WidgetHandle panel) {
 	SideTabs.SetText(Gui, 0, app::Text.Get("SideLower"));
 	SideTabs.SetText(Gui, 1, app::Text.Get("SideHigher"));
 	SideTabs.Choose(Gui, Higher ? 1 : 0); // the side of the Edit that was used
+	GapArea.Bind(Gui, panel);
 	Gap.Bind(Gui, panel);
 	GapTable.Bind(panel);
 	Refresh();
@@ -453,7 +461,7 @@ auto BuildMain() -> std::string {
 
 	Experience.Localize(app::Text);
 	Logs.Localize(app::Text);
-	layout.Add(Tabs.PageJson(static_cast<size_t>(MainTab::Experience), { Experience.Json() }));
+	layout.Add(Tabs.PageJson(static_cast<size_t>(MainTab::Experience), { ExperienceArea.Json(Experience) }));
 	layout.Add(Tabs.PageJson(static_cast<size_t>(MainTab::Logs), { Logs.Json() }));
 
 	layout.Add(Reset.Json());
@@ -465,7 +473,7 @@ auto BuildLevel() -> std::string {
 	LevelTable.Add(layout);
 	layout.Add(LevelReset.Json());
 	Level.Localize(app::Text);
-	layout.Add(Level.Json()); // after what its list covers
+	layout.Add(LevelArea.Json(Level)); // after what its list covers
 	return layout.Json();
 }
 
@@ -475,7 +483,7 @@ auto BuildGap() -> std::string {
 	GapTable.Add(layout);
 	layout.Add(GapReset.Json());
 	Gap.Localize(app::Text);
-	layout.Add(Gap.Json()); // after what its list covers
+	layout.Add(GapArea.Json(Gap)); // after what its list covers
 	return layout.Json();
 }
 
@@ -490,6 +498,7 @@ void CloseList() {
 
 void OnClosed() {
 	for (auto* shell : Shells) shell->Closed();
+	for (auto* area : { &ExperienceArea, &LevelArea, &GapArea }) area->Closed();
 	CloseList();
 	SaveChanges();
 }
@@ -497,9 +506,9 @@ void OnClosed() {
 void OnFrame() {
 	Mouse.Update();
 	bool changed = false;
-	if (Shown == View::Level) changed = Level.Frame(Gui, Mouse);
-	else if (Shown == View::Gap) changed = Gap.Frame(Gui, Mouse);
-	else if (Tab() == MainTab::Experience) changed = Experience.Frame(Gui, Mouse);
+	if (Shown == View::Level) changed = Level.Frame(Gui, LevelArea.Clip(Gui, Mouse));
+	else if (Shown == View::Gap) changed = Gap.Frame(Gui, GapArea.Clip(Gui, Mouse));
+	else if (Tab() == MainTab::Experience) changed = Experience.Frame(Gui, ExperienceArea.Clip(Gui, Mouse));
 	if (changed) Refresh(); // the table and Default
 	if (!Mouse.Down()) SaveChanges();
 }
@@ -601,6 +610,7 @@ void OnCommand(std::string_view command) {
 
 auto Register(const D2RL::ResourceService* resources, const D2RL::LocalizationService* strings, const D2RL::InputService* input, const D2RL::SharedEventService* events) -> bool {
 	for (auto* shell : Shells) shell->Load(Gui.context, resources, app::PluginId, Scrolling);
+	for (auto* area : { &ExperienceArea, &LevelArea, &GapArea }) Scrolling.Add(*area);
 	if (!Scrolling.Listen(Gui.context, input, Gui.widgets)) Gui.context->LogInfo("This D2RLoader cannot keep the mouse wheel on the panel.");
 	for (auto* page : { &Experience, &Logs, &Level, &Gap }) page->Load(Gui.context, resources, app::PluginId);
 	for (auto* table : { &LevelTable, &GapTable }) table->heading.Load(Gui.context, resources, app::PluginId);

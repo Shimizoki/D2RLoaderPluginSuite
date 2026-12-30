@@ -120,11 +120,13 @@ auto ShellGuide(const Services& services) -> Page {
 	        { "footer", "The height of the buttons of a ui::Footer, in FooterBox()." },
 	        { "border, seed", "ui::shell::Border::Default, Gold or None; the damage of a built frame." },
 	    });
-	guide.Section("The settings of the three samples").Code("shell-setups");
+	guide.Section("The settings of the four samples").Code("shell-setups");
 	guide.Section("Use").Text("Make it and load it once:").Code("shell-make").Code("shell-load").Text("Layout: everything behind your content comes from it.").Code("shell-layout").Text("A page for each tab. Only that of the chosen tab is on the screen:").Code("shell-pages").Code("shell-page-json").Text("After every open, and on close:").Code("shell-bind").Code("shell-closed");
 
-	guide.Section("Open a sample").Text("Picture: Side(), the waypoint picture of the game, with tabs.\nStash: a built frame, Side(height), with a gold border, five tabs, a back button and an action.\nDialog: Dialog(width, height), any size, without tabs and with a footer.");
-	constexpr const char* Names[] { "Picture", "Stash", "Dialog" };
+	guide.Section("A body that scrolls").Text("For content that can be higher than the panel, for example in a longer language: ui::ScrollArea.\nThe title, tabs and footer stay. A panel that fits has no scrollbar, and looks as without one.\nMake them, and add the area for the wheel once:").Code("shell-scroll-make").Code("shell-scroll-load").Text("Layout, after every open, in every update, and on close:").Code("shell-scroll-layout").Code("shell-scroll-bind").Code("shell-scroll-frame").Code("shell-scroll-closed");
+
+	guide.Section("Open a sample").Text("Picture: Side(), the waypoint picture of the game, with tabs.\nStash: a built frame, Side(height), with a gold border, five tabs, a back button and an action.\nDialog: Dialog(width, height), any size, without tabs and with a footer.\nScrolling: a form that is higher than its dialog.");
+	constexpr const char* Names[] { "Picture", "Stash", "Dialog", "Scrolling" };
 	Opens.clear();
 	Opens.reserve(std::size(Names));
 	Demo demo;

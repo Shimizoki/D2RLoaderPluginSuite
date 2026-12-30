@@ -271,6 +271,9 @@ side panel of a height other than `shell::PictureHeight` is built from game art.
 
 The close button sends `"Close"`, which `PanelGroup` handles.
 
+The shell does not scroll. Put content in `Body()` in a [`ScrollArea`](#scrollarea-scroll_areahpp), unless it is a list,
+table or text box, which scroll themselves.
+
 ### Footer (`footer.hpp`)
 
 The row of buttons at the bottom: centered, all one width, main action first. Put all bottom buttons here.
@@ -376,13 +379,15 @@ form::Form page { "Drops", { x, y, 815, 1070 }, {
 | `Text(id, text)` | a hint across the form |
 
 Modifiers: `Tooltip`, `Visible` (a hidden row takes no room), `Enabled`, `Layout` (`flex::Variant`), `Card`,
-`LabelLines`, `Title` (a label that changes), `ValueWidth`, `Limits` (a slider range that changes).
+`LabelLines`, `Title` (a label that changes), `ValueWidth`, `Limits` (a slider range that changes), `Alternative` (shows
+only while the row before it does not, so a `ScrollArea` keeps no room for it).
 
 | Function | When |
 |---|---|
 | `Load(context, resources, pluginId)` | once; needed for dividers and cards |
 | `Localize(strings)` | in the layout function, before `Json` |
 | `SetItems(row, items)` | before `Json` |
+| `SetWidth(width, scrolls)` | before `Json`; `ScrollArea::Json(form)` does it |
 | `Json()`, `Bind(Gui, panel)` | layout, after every open |
 | `Frame(Gui, mouse)` | every update; true if a drag changed a value |
 | `OnCommand(Gui, command)` | every click; false if not from this form |
@@ -437,15 +442,30 @@ layout.Add(table.Json([](int slot, const std::vector<ui::Box>& cells) -> std::ve
 
 ### ScrollArea (`scroll_area.hpp`)
 
-The Options menu's scroll view, for fixed content higher than its panel. All content is widgets, so use `List` for long
-lists. Content positions are relative to the area; its width is `ContentWidth()`.
+The body of a panel, which scrolls if its content is higher, with the Options menu's scroll view. Put one around every
+panel body that does not scroll by itself: a glitch or a longer language then leaves the rows reachable. Title, tabs and
+footer stay outside of it. Content that fits has no scroll widgets and is placed as without the area. All content is
+widgets, so use `List` for long lists, and do not put a `List` or `Table` in an area.
 
 ```cpp
-layout.Add(area.Json({ page.Json() }, page.Height()));
+ui::ScrollArea area { "Body", Shell.Body() };
+form::Form     page { "Page", { 0, 0, Shell.Body().width, Shell.Body().height }, { ... } }; // at 0, 0 of the area
+
+Scrolling.Add(area);                           // once, for the wheel
+page.Localize(Text);                           // in layout(), first
+layout.Add(area.Json(page));
+area.Bind(Gui, panel);                         // after every open, with page.Bind
+(void)page.Frame(Gui, area.Clip(Gui, mouse));  // in every update
+area.Closed();                                 // after every close
 ```
 
-`Bind`, `Contains`, `Closed`. Library sliders do not know the view: after `mouse.Update()`, call `mouse.Swallow()` for a
-press outside `Contains`.
+`Json(page)` keeps the form as wide as the area, and narrows it by the scrollbar only if it is too high. For other
+content use `Json(content, contentHeight)`, with positions relative to the area and `ContentWidth()` wide if it is
+higher than the box. `Clip` takes the press from the mouse if the content there is scrolled out of the view: the
+library's sliders do not know the view. `Contains` and `Scrolls` ask the same things.
+
+The content height is fixed when the layout is built and counts hidden rows too, so mark a row that only replaces the
+one before it with `Alternative()`. It cannot help with a label that wraps to more lines than the form estimated.
 
 ### Wheel, controller and own scrollbars
 

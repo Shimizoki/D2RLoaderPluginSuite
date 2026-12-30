@@ -828,7 +828,45 @@ static void Lists(D2RL::WidgetService service) {
 	CHECK(area.ContentWidth() == 700 - 8 - 36);
 	const auto high = area.Json({ "{}" }, 900);
 	CHECK(high.find("ScrollViewWidget") != std::string::npos && high.find(R"("viewName":"AView")") != std::string::npos && high.find(R"("rowHeight":900)") != std::string::npos);
-	CHECK(area.Json({ "{}" }, 400).find("ScrollControllerWidget") == std::string::npos);
+	CHECK(area.Scrolls());
+	// Content that fits is in a plain box: no scroll or clip widgets, every press is for it, and the wheel is not.
+	const auto fits = area.Json({ "{}" }, 500);
+	CHECK(!area.Scrolls() && fits == ui::Container("AClip", { 0, 0, 700, 500 }, { "{}" }));
+	const ui::Mouse still;
+	CHECK(area.Contains(gui, still));
+	area.Bind(gui, 1);
+	CHECK(!area.Contains(D2RL::Widgets::Point { 100, 100 }));
+	area.Closed();
+}
+
+// A form in a scroll area keeps the width of the area while it fits, and gives up the scrollbar's when it does not.
+static void ScrollForms() {
+	namespace form = ui::form;
+	static bool on = false;
+	const auto  make = [](int rows) {
+		std::vector<form::Node> nodes;
+		for (int i = 0; i < rows; ++i) nodes.push_back(form::Toggle("T" + std::to_string(i), "Enable", { [] { return on; }, [](bool v) { on = v; } }));
+		return form::Form("F", { 0, 0, 1, 1 }, std::move(nodes));
+	};
+	ui::ScrollArea area("A", { 0, 0, 800, 500 });
+
+	auto       low  = make(3);
+	const auto fits = area.Json(low);
+	CHECK(!area.Scrolls() && low.Height() == 300);
+	CHECK(fits.find(R"("name":"F_T0Row","fields":{"rect":{"x":0,"y":0,"width":800,)") != std::string::npos);
+
+	auto       high    = make(8);
+	const auto scrolls = area.Json(high);
+	CHECK(area.Scrolls() && scrolls.find(R"("rowHeight":800)") != std::string::npos);
+	CHECK(scrolls.find(R"("name":"F_T0Row","fields":{"rect":{"x":0,"y":0,"width":756,)") != std::string::npos);
+
+	// A row that only replaces the one before it takes no room, and is off the screen until it is shown.
+	auto either = form::Form("E", { 0, 0, 800, 500 }, {
+	    form::Toggle("One", "Enable", { [] { return on; }, [](bool v) { on = v; } }).Visible([] { return on; }),
+	    form::Toggle("Two", "Enable", { [] { return on; }, [](bool v) { on = v; } }).Visible([] { return !on; }).Alternative(),
+	});
+	CHECK(either.Height() == 100);
+	CHECK(either.Json().find(R"("name":"E_TwoRow","fields":{"rect":{"x":10000,)") != std::string::npos);
 }
 
 // A font of 1000 units per em with two letters: "A" 600 wide and "B" 200.
@@ -943,6 +981,7 @@ int main() {
 	ListMath();
 	Columns();
 	Lists(service);
+	ScrollForms();
 	Tables(service);
 	Fonts();
 

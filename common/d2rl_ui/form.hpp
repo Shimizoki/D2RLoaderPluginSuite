@@ -59,6 +59,7 @@ struct Node {
 	When                         visible, enabled; // empty for always
 	std::optional<flex::Variant> layout;
 	bool                         card       = false;
+	bool                         alternative = false;
 	int                          labelLines = 0; // 0 to estimate
 	int                          valueWidth = theme::SliderValue; // of a slider
 	std::vector<Node>            children;
@@ -77,6 +78,9 @@ struct Node {
 	auto Tooltip(std::string value) -> Node& { tooltip = std::move(value); return *this; } // of the control
 	auto Visible(When when) -> Node& { visible = std::move(when); return *this; }          // a hidden row takes no room
 	auto Enabled(When when) -> Node& { enabled = std::move(when); return *this; }
+	// Only shows while the row before it does not, so it adds no height to the form before the first Refresh: a
+	// ScrollArea then does not scroll for room that is never used. Give both rows a Visible().
+	auto Alternative() -> Node& { alternative = true; return *this; }
 	auto Layout(flex::Variant variant) -> Node& { layout = variant; return *this; } // Leading is for toggles only
 	auto Card() -> Node& { card = true; return *this; }                             // on the list art, needs Form::Load
 	auto LabelLines(int lines) -> Node& { labelLines = lines; return *this; }
@@ -110,7 +114,7 @@ struct Metrics {
 
 class Form {
 public:
-	// The rows fill the width of the box. Its height is not used: see Height().
+	// The rows fill the width of the box. Its height is not used to place them: see Height().
 	Form(std::string id, const Box& box, std::vector<Node> nodes, const Metrics& metrics = {});
 
 	// For the art that is cut to width: section dividers and Card(). Call once when the plugin loads.
@@ -124,6 +128,9 @@ public:
 	void SetTranslation(std::function<Words(const std::string&)> translate);
 
 	void SetItems(std::string_view row, std::vector<std::string> items); // of a select, before Json()
+	// Lays the rows out again at another width, before Json(). `scrolls` if the form is in a view that scrolls, so
+	// that it can be higher than its box. ScrollArea::Json(form) calls this.
+	void SetWidth(int width, bool scrolls = false);
 	auto Json() const -> std::string;
 	void Bind(const Ui& ui, WidgetHandle panel); // call after every open
 	void Refresh(const Ui& ui);                  // values, visibility, and enabled
@@ -188,6 +195,7 @@ private:
 
 	std::string        id_;
 	Box                box_;
+	bool               scrolls_ = false;
 	Metrics            metrics_;
 	std::vector<Block> blocks_;
 	int                height_   = 0;
