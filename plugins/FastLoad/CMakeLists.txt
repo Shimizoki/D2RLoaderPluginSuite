@@ -1,4 +1,4 @@
-project(ShimizokiFastLoad VERSION 0.1.0 LANGUAGES CXX RC)
+project(ShimizokiFastLoad VERSION 0.2.0 LANGUAGES CXX RC)
 
 add_library(fast_load SHARED src/plugin.cpp src/plugin.rc src/present.cpp)
 target_link_libraries(fast_load PRIVATE shimizoki_build D2RLPlugin::D2RLPlugin d3d12 dxgi)

@@ -1,5 +1,6 @@
-// Loading screens of D2R advance once per frame, so VSync makes them longer. While one is up, this presents without
-// waiting for the display. In play the game's own VSync setting stays in force.
+// Loading screens of D2R advance once per frame, so VSync and a frame rate cap make them longer. While one is up, this
+// presents without waiting for the display and takes the cap off. In play the game's own settings stay in force.
+#include "cap.hpp"
 #include "loading.hpp"
 #include "present.hpp"
 
@@ -21,9 +22,9 @@ constexpr D2RL::PluginInfo Info {
 	.abiVersion  = D2RL_PLUGIN_ABI_VERSION,
 	.id          = "shimizoki-fast-load",
 	.name        = "Fast Load",
-	.version     = "0.1.0",
+	.version     = "0.2.0",
 	.author      = "Shimizoki",
-	.description = "Turns VSync off while a loading screen shows.",
+	.description = "Turns VSync and the frame rate cap off while a loading screen shows.",
 	.flags       = D2RL::PluginFlags::Client,
 };
 
@@ -31,6 +32,9 @@ fastload::Loading        Screen;
 fastload::present::Counts AtBegin;
 std::filesystem::path     LogFile;
 std::uint64_t             PanelOpened = 0; // when the game last opened a panel
+fastload::Cap             FrameCap;
+void* const*              CapPointer = nullptr; // of the game, if the code around it is as expected
+void*                     CapLifted  = nullptr; // the variable whose cap is off now
 
 // Its own file: the info lines of a plugin do not show up in d2rloader.log.
 void Write(const std::string& line) noexcept {
@@ -53,7 +57,28 @@ auto OpenLog(const D2RL::PluginContext* context) -> std::filesystem::path {
 	return directory / "fast-load.log";
 }
 
-auto Skip() noexcept -> bool { return Screen.Active(GetTickCount64()); }
+// Runs at every frame. The cap follows the loading screen from here, so it also comes back after a load that is left or
+// never seen to end.
+auto Skip() noexcept -> bool {
+	const bool loading = Screen.Active(GetTickCount64());
+	if (loading) {
+		if (CapPointer != nullptr && fastload::Cap::Matches(*CapPointer)) FrameCap.Lift(CapLifted = *CapPointer);
+	} else if (CapLifted != nullptr) {
+		FrameCap.Restore(CapLifted);
+	}
+	return loading;
+}
+
+// Where the game keeps its pointer to the frame limit variable, or null on a build that does not look like 95032.
+auto FindCapPointer(std::uintptr_t base) noexcept -> void* const* {
+	if (base == 0) return nullptr;
+	const auto* dos  = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+	const auto* nt   = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+	const auto  size = nt->OptionalHeader.SizeOfImage;
+	if (fastload::Cap::PointerRva + sizeof(void*) > size) return nullptr;
+	if (std::memcmp(reinterpret_cast<const void*>(base + fastload::Cap::WitnessRva), fastload::Cap::Witness, sizeof(fastload::Cap::Witness)) != 0) return nullptr;
+	return reinterpret_cast<void* const*>(base + fastload::Cap::PointerRva);
+}
 
 void Begin(std::uint64_t ignoreMs = fastload::Loading::MinMs) noexcept {
 	const auto now = GetTickCount64();
@@ -61,24 +86,41 @@ void Begin(std::uint64_t ignoreMs = fastload::Loading::MinMs) noexcept {
 	Screen.Begin(now, ignoreMs);
 }
 
+// The screen on the way to the main menu: at the start of the game and after Save and Exit.
+void ToMenu() noexcept {
+	const auto now = GetTickCount64();
+	if (!Screen.Active(now)) AtBegin = fastload::present::Read();
+	Screen.Leave(now);
+}
+
 // One line per load, to see that it works.
-void End() noexcept {
-	std::uint64_t lasted = 0;
-	if (!Screen.End(GetTickCount64(), lasted)) return;
+void Report(std::uint64_t lasted) noexcept {
 	const auto now = fastload::present::Read();
+	const auto cap = FrameCap.Lifted();
 	try {
 		Write(std::to_string(lasted) + " ms, " + std::to_string(now.presents - AtBegin.presents) + " frames, " + std::to_string(now.skipped - AtBegin.skipped)
 		      + " without VSync, " + std::to_string(now.torn - AtBegin.torn) + " with tearing. The game asked for interval " + std::to_string(now.lastAsked) + ", swap chain flags "
-		      + std::to_string(now.chainFlags) + ", " + std::to_string(now.buffers) + " buffers, " + (now.exclusive ? "exclusive" : "not exclusive") + " fullscreen.");
+		      + std::to_string(now.chainFlags) + ", " + std::to_string(now.buffers) + " buffers, " + (now.exclusive ? "exclusive" : "not exclusive") + " fullscreen. "
+		      + (cap != 0 ? "Lifted the frame rate cap of " + std::to_string(cap) + "." : std::string("No frame rate cap lifted.")));
 	} catch (...) {
 	}
+}
+
+void End() noexcept {
+	std::uint64_t lasted = 0;
+	if (Screen.End(GetTickCount64(), lasted)) Report(lasted);
 }
 
 auto Is(const char* text, const char* what) noexcept -> bool { return text != nullptr && std::strcmp(text, what) == 0; }
 
 auto __cdecl OnUiMessage(const D2RL::PluginContext*, const D2RL::SharedEvents::UiMessageEvent* event, void*) noexcept -> D2RL::SharedEvents::UiMessageAction {
 	if ((Is(event->target, "Waypoints") && Is(event->command, "SelectWaypoint")) || (Is(event->target, "CharacterSelect") && Is(event->command, "LoadCharacter"))) Begin();
-	else if (Is(event->target, "PanelManager") && Is(event->command, "UnloadPanel")) End();
+	else if (Is(event->target, "PausePanelMessage") && Is(event->command, "ExitGame")) ToMenu();
+	// The character list is filled once the menu is ready. Other menu messages come long before the screen is gone.
+	else if (Is(event->target, "CharacterSelect") && Is(event->command, "SelectTab")) {
+		std::uint64_t lasted = 0;
+		if (Screen.Arrived(GetTickCount64(), lasted)) Report(lasted);
+	} else if (Is(event->target, "PanelManager") && Is(event->command, "UnloadPanel")) End();
 	else if (Is(event->target, "PanelManager") && Is(event->command, "OpenPanel")) PanelOpened = GetTickCount64();
 	return D2RL::SharedEvents::UiMessageAction::Continue;
 }
@@ -131,6 +173,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 		return false;
 	}
 
+	CapPointer = FindCapPointer(context->exeBase);
 	if (!fastload::present::Install(Skip)) {
 		context->LogError("Fast Load could not start: the present methods of the swap chain could not be patched.");
 		return false;
@@ -140,7 +183,12 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	} catch (...) {
 	}
 	Write("Fast Load is on.");
+	ToMenu(); // the game is starting
+	if (CapPointer == nullptr) Write("This game build is not known: a frame rate cap stays.");
 	return true;
 }
 
-D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept { fastload::present::Remove(); }
+D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept {
+	fastload::present::Remove();
+	if (CapLifted != nullptr) FrameCap.Restore(CapLifted);
+}

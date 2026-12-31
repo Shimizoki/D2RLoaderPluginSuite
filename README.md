@@ -9,7 +9,7 @@ Plugins for Diablo II: Resurrected, built on the D2RLoader Plugin SDK.
 | [Kill Counter](plugins/KillCounter/README.md) | counts kills and deaths and gives rewards; a rewrite of Monster Kill Counter | none | `killcounter` |
 | [Reposition POI](plugins/RepositionPOI/README.md) | moves town NPCs, portals and the spawn point | K | `poi` |
 | [Terror Zone Tweaks](plugins/TZTweaks/README.md) | picks the terror zone, its level cap, length and rotation | J | `tztweaks` |
-| [Fast Load](plugins/FastLoad/README.md) | no VSync wait while a loading screen shows | none | none |
+| [Fast Load](plugins/FastLoad/README.md) | no VSync wait or frame rate cap while a loading screen shows | none | none |
 | [Character Profiles](plugins/CharacterProfiles/README.md) | own plugin settings for each character | none | `profiles` |
 | [D2RLUI](plugins/D2RLUI/README.md) | developer reference of `d2rl_ui`, not released | U | `d2rlui` |
 

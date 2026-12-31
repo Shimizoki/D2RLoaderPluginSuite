@@ -1,4 +1,5 @@
-// The loading state, and the hook on a real swap chain: what it sends on, and that it comes off again.
+// The loading state, the frame rate cap, and the hook on a real swap chain: what it sends on, and that it comes off again.
+#include "../src/cap.hpp"
 #include "../src/loading.hpp"
 #include "../src/present.hpp"
 
@@ -9,6 +10,7 @@
 #include <wrl/client.h>
 
 #include <cstdio>
+#include <cstring>
 
 using Microsoft::WRL::ComPtr;
 
@@ -41,6 +43,52 @@ int main() {
 	Check(!screen.Active(5000), "cancel");
 	screen.Begin(6000, 0);
 	Check(screen.End(6050, lasted) && lasted == 50, "a screen that is up already can end at once");
+	screen.Leave(7000);
+	screen.Cancel();
+	Check(!screen.End(7500, lasted) && screen.Leaving(7500), "leaving a game is not ended by a panel or a cancel");
+	Check(screen.Arrived(8000, lasted) && lasted == 1000 && !screen.Active(8000), "the main menu ends it");
+	Check(!screen.Arrived(8001, lasted), "once");
+	screen.Leave(20'000);
+	Check(screen.Active(20'000 + fastload::Loading::MaxMs + 1) && !screen.Active(20'000 + fastload::Loading::MaxMenuMs + 1), "the way to the menu may take longer");
+	Check(screen.Arrived(60'000, lasted) && lasted == 40'000, "and still end");
+	screen.Leave(9000);
+	screen.Begin(9100);
+	Check(!screen.Leaving(9100) && screen.End(9500, lasted), "a load after it is a normal one");
+
+	// A console variable as the game lays it out: its name, held in the object, and the value as float and int.
+	alignas(8) unsigned char variable[fastload::Cap::Size] {};
+	const auto value = [&] { std::uint32_t v = 0; std::memcpy(&v, variable + fastload::Cap::IntOffset, sizeof(v)); return v; };
+	const auto real  = [&] { float v = 0; std::memcpy(&v, variable + fastload::Cap::FloatOffset, sizeof(v)); return v; };
+	const auto set   = [&](std::uint32_t v) {
+		const float f = static_cast<float>(v);
+		std::memcpy(variable + fastload::Cap::IntOffset, &v, sizeof(v));
+		std::memcpy(variable + fastload::Cap::FloatOffset, &f, sizeof(f));
+	};
+	fastload::Cap cap;
+	set(60);
+	cap.Lift(variable);
+	cap.Lift(nullptr);
+	Check(value() == 60 && cap.Lifted() == 0, "something else at the address is left alone");
+	const void*       text   = variable + 0x18;
+	const std::size_t length = 13;
+	std::memcpy(variable, &text, sizeof(text));
+	std::memcpy(variable + 8, &length, sizeof(length));
+	std::memcpy(variable + 0x18, "r_frame_limit", 14);
+	cap.Lift(variable);
+	cap.Lift(variable);
+	Check(value() == 0 && real() == 0.0F && cap.Lifted() == 60, "lifted");
+	cap.Restore(variable);
+	cap.Restore(variable);
+	Check(value() == 60 && real() == 60.0F, "put back");
+	set(0);
+	cap.Lift(variable);
+	cap.Restore(variable);
+	Check(value() == 0 && cap.Lifted() == 0, "no cap stays no cap");
+	set(60);
+	cap.Lift(variable);
+	set(144);
+	cap.Restore(variable);
+	Check(value() == 144, "a cap set in between stays");
 
 	ComPtr<ID3D12Device>       device;
 	ComPtr<ID3D12CommandQueue> queue;
