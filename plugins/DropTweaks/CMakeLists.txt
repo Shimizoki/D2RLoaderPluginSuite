@@ -10,7 +10,7 @@ add_library(drop_tweaks SHARED
 	src/report.cpp
 	src/trace.cpp
 )
-target_link_libraries(drop_tweaks PRIVATE shimizoki_build d2rl_ui d2rl_validate)
+target_link_libraries(drop_tweaks PRIVATE shimizoki_build d2rl_plugin d2rl_ui d2rl_validate)
 target_compile_definitions(drop_tweaks PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:DROP_VERSION=\"${PROJECT_VERSION}\">")
 set_target_properties(drop_tweaks PROPERTIES OUTPUT_NAME "d2rl-shimizoki-drop-tweaks")
 

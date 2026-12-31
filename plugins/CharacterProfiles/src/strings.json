@@ -1,0 +1,14 @@
+[
+	{"Key": "Title", "enUS": "Character Profiles", "jaJP": "キャラクター別設定", "esES": "Perfiles de personaje", "esMX": "Perfiles de personaje", "zhCN": "角色配置", "zhTW": "角色設定檔"},
+	{"Key": "CharacterSection", "enUS": "This character", "jaJP": "このキャラクター", "esES": "Este personaje", "esMX": "Este personaje", "zhCN": "当前角色", "zhTW": "目前角色"},
+	{"Key": "Character", "enUS": "Character", "jaJP": "キャラクター", "esES": "Personaje", "esMX": "Personaje", "zhCN": "角色", "zhTW": "角色"},
+	{"Key": "NotInGame", "enUS": "Join a game first", "jaJP": "先にゲームに参加してください", "esES": "Entra en una partida", "esMX": "Entra a una partida", "zhCN": "请先进入游戏", "zhTW": "請先進入遊戲"},
+	{"Key": "OwnSettings", "enUS": "Own settings for this character", "jaJP": "このキャラクター専用の設定", "esES": "Ajustes propios para este personaje", "esMX": "Ajustes propios para este personaje", "zhCN": "此角色使用独立设置", "zhTW": "此角色使用獨立設定"},
+	{"Key": "Hint", "enUS": "Change settings in each plugin as usual. Only what you change is kept for this character.", "jaJP": "各プラグインで通常どおり設定を変更してください。変更した内容だけがこのキャラクターに保存されます。", "esES": "Cambia los ajustes en cada plugin como siempre. Solo se guarda lo que cambies para este personaje.", "esMX": "Cambia los ajustes en cada plugin como siempre. Solo se guarda lo que cambies para este personaje.", "zhCN": "照常在各插件中修改设置，仅为此角色保存你改动的部分。", "zhTW": "照常在各外掛中修改設定，僅為此角色儲存你變更的部分。"},
+	{"Key": "ResetLabel", "enUS": "Forget the changes of this character", "jaJP": "このキャラクターの変更を消去", "esES": "Olvidar los cambios de este personaje", "esMX": "Olvidar los cambios de este personaje", "zhCN": "清除此角色的改动", "zhTW": "清除此角色的變更"},
+	{"Key": "ResetButton", "enUS": "Reset", "jaJP": "リセット", "esES": "Restablecer", "esMX": "Restablecer", "zhCN": "重置", "zhTW": "重設"},
+	{"Key": "Plugins", "enUS": "Plugins", "jaJP": "プラグイン", "esES": "Plugins", "esMX": "Plugins", "zhCN": "插件", "zhTW": "外掛"},
+	{"Key": "OtherPlugins", "enUS": "Other settings files", "jaJP": "その他の設定ファイル", "esES": "Otros archivos de ajustes", "esMX": "Otros archivos de ajustes", "zhCN": "其他设置文件", "zhTW": "其他設定檔"},
+	{"Key": "OthersHint", "enUS": "These may only see a change after a restart, and then use the normal settings.", "jaJP": "これらは再起動するまで変更に気づかず、通常の設定のままになることがあります。", "esES": "Puede que solo vean los cambios al reiniciar, y entonces usan los ajustes normales.", "esMX": "Puede que solo vean los cambios al reiniciar, y entonces usan los ajustes normales.", "zhCN": "这些插件可能重启后才能识别改动，届时使用常规设置。", "zhTW": "這些外掛可能重新啟動後才會讀取變更，屆時使用一般設定。"},
+	{"Key": "Changed", "enUS": "{0} ({1} changed)", "jaJP": "{0}（{1}件変更）", "esES": "{0} ({1} cambios)", "esMX": "{0} ({1} cambios)", "zhCN": "{0}（已改 {1} 项）", "zhTW": "{0}（已改 {1} 項）"}
+]

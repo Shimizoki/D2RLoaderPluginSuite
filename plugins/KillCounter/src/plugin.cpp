@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 
+#include <d2rl_plugin/config_watch.hpp>
 #include <d2rl_ui/settings_menu.hpp>
 
 namespace {
@@ -244,6 +245,16 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	Rebuild = OnChecked;
 	if (!Gui.Usable()) return Fail(context, "widget functions.");
 	ReadSettings(context);
+	d2rl_plugin::WatchConfig(context, [](const D2RL::PluginContext* context) {
+		ReadSettings(context);
+		bool listed = false;
+		{
+			const std::scoped_lock guard(Lock);
+			listed = !Now.catalog.monsters.empty();
+		}
+		if (listed) OnChecked(context); // the monster list depends on the settings
+		Dirty = true;
+	});
 	AddFiles();
 	if (!Check.Watch(context, { lifecycle, Threads, resources }, IsInGame, OnChecked)) return Fail(context, "table listener.");
 

@@ -64,6 +64,9 @@ their number: what one type gains, the others lose.
 
 ## Settings
 
+A change that another program makes to the settings file applies without a restart. With
+[Character Profiles](../CharacterProfiles/README.md), each character can have its own settings.
+
 The panel saves them to the plugin's TOML config:
 
 ```toml

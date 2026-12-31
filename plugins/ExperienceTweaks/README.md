@@ -13,6 +13,9 @@ Changes apply from the next kill. No restart is needed.
 
 ## Settings
 
+A change that another program makes to the settings file applies without a restart. With
+[Character Profiles](../CharacterProfiles/README.md), each character can have its own settings.
+
 - **Experience:** 0x to 10.0x of the XP of each kill.
 - **Falloff by your level:** the share of XP a high level character keeps.
 

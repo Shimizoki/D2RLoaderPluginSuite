@@ -16,6 +16,9 @@ Open the panel with **J** (rebindable in D2RLoader Controls) or the console comm
 
 ## Settings
 
+A change that another program makes to the settings file applies without a restart. With
+[Character Profiles](../CharacterProfiles/README.md), each character can have its own settings.
+
 The panel writes the plugin's config file:
 
 ```toml

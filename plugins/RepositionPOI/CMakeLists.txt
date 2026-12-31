@@ -8,7 +8,7 @@ add_library(reposition_poi SHARED
 	src/poi_panel.cpp
 	src/relocate.cpp
 )
-target_link_libraries(reposition_poi PRIVATE shimizoki_build d2rl_data d2rl_ui d2rl_validate)
+target_link_libraries(reposition_poi PRIVATE shimizoki_build d2rl_data d2rl_plugin d2rl_ui d2rl_validate)
 target_compile_definitions(reposition_poi PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:POI_VERSION=\"${PROJECT_VERSION}\">")
 set_target_properties(reposition_poi PROPERTIES OUTPUT_NAME "d2rl-shimizoki-reposition-poi")
 
