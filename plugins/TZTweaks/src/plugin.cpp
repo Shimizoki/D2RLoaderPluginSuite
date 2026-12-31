@@ -12,6 +12,7 @@
 
 #include <string>
 
+#include <d2rl_plugin/config_watch.hpp>
 #include <d2rl_ui/settings_menu.hpp>
 
 namespace {
@@ -93,6 +94,11 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 
 	if (!Text.Load(context, resources, strings)) return Fail(context, "strings.");
 	if (!panels::Register(resources, strings, input, events)) return Fail(context, "panels.");
+	d2rl_plugin::WatchConfig(context, [](const D2RL::PluginContext* context) {
+		rotation::Load(context);
+		Dirty = true;
+		rotation::Wake(context);
+	});
 
 
 	const D2RL::Network::ServerCommandObserverRegistration observer {

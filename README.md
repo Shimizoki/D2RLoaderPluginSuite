@@ -10,6 +10,7 @@ Plugins for Diablo II: Resurrected, built on the D2RLoader Plugin SDK.
 | [Reposition POI](plugins/RepositionPOI/README.md) | moves town NPCs, portals and the spawn point | K | `poi` |
 | [Terror Zone Tweaks](plugins/TZTweaks/README.md) | picks the terror zone, its level cap, length and rotation | J | `tztweaks` |
 | [Fast Load](plugins/FastLoad/README.md) | no VSync wait while a loading screen shows | none | none |
+| [Character Profiles](plugins/CharacterProfiles/README.md) | own plugin settings for each character | none | `profiles` |
 | [D2RLUI](plugins/D2RLUI/README.md) | developer reference of `d2rl_ui`, not released | U | `d2rlui` |
 
 Keys can be changed in D2RLoader Controls. All are under **Shimizoki Suite**.
@@ -81,6 +82,7 @@ plugin. D2RLUI is not released.
 | `plugins/` | one folder for each plugin |
 | `common/d2rl_ui` | panels and controls that look like the game's own |
 | `common/d2rl_data` | reading of game data tables |
+| `common/d2rl_plugin` | reloading a changed settings file; [`config_watch.hpp`](common/d2rl_plugin/config_watch.hpp) is also for other authors, see [Character Profiles](plugins/CharacterProfiles/README.md#for-plugin-authors) |
 | `common/d2rl_validate` | checks for what a plugin needs from the loader and the game |
 | `common/tests` | tests of the shared code |
 

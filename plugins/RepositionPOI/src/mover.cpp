@@ -9,6 +9,8 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <d2rl_plugin/config_watch.hpp>
+
 #include <windows.h>
 
 #include <algorithm>
@@ -415,6 +417,10 @@ void Load(const D2RL::PluginContext* context) {
 
 auto Register(const D2RL::PluginContext* context) -> bool {
 	Load(context);
+	d2rl_plugin::WatchConfig(context, [](const D2RL::PluginContext* context) {
+		Load(context);
+		app::Dirty = true;
+	});
 	CanMove = relocate::Matches(context);
 	CanLoad = relocate::CanLoad(context);
 	if (!CanLoad) context->LogWarn("The code that loads a part of a town is different in this version of the game. NPCs come to their new place when a player is close to the old one.");

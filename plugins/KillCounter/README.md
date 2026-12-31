@@ -100,6 +100,9 @@ Monsters that cannot be killed again and again are in `dynamic_repeatable_exclud
 
 ## Config file
 
+A change that another program makes to the settings file applies without a restart. With
+[Character Profiles](../CharacterProfiles/README.md), each character can have its own settings.
+
 The Settings tab has all three. The panel rewrites the file when it saves, so comments of your own are not kept.
 
 ```toml

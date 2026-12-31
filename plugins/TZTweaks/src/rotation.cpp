@@ -267,19 +267,18 @@ auto ZoneName(int zone) -> std::string {
 }
 
 void Load(const D2RL::PluginContext* context) {
-	{
+	// Assigned once, so that the game thread does not see the defaults while a changed file is read.
+	const auto use = [](const auto& settings) {
 		const std::scoped_lock guard(Lock);
-		Settings = {};
-	}
-	if (!app::Check.Ok()) return;
+		Settings = settings;
+	};
+	if (!app::Check.Ok()) return use(decltype(Settings) {});
 	if (!context->EnsureConfig(tz::FormatSettings({}).c_str())) context->LogWarn("Could not create the config file.");
 	uint32_t size = 0;
 	(void)context->ReadConfig(nullptr, 0, &size);
-	if (size == 0) return;
 	std::string text(size, '\0');
-	if (!context->ReadConfig(text.data(), size)) return;
-	const std::scoped_lock guard(Lock);
-	Settings = tz::ParseSettings(text.c_str());
+	if (size == 0 || !context->ReadConfig(text.data(), size)) return use(decltype(Settings) {});
+	use(tz::ParseSettings(text.c_str()));
 }
 
 void Save(const D2RL::PluginContext* context) {

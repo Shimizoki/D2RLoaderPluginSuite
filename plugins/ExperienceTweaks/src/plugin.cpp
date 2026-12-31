@@ -7,6 +7,7 @@
 #include "kills.hpp"
 #include "panel.hpp"
 
+#include <d2rl_plugin/config_watch.hpp>
 #include <d2rl_ui/settings_menu.hpp>
 
 #include <cstddef>
@@ -109,6 +110,10 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 	if (!Check.Passed(context)) return false;
 
 	LoadSettings(context);
+	d2rl_plugin::WatchConfig(context, [](const D2RL::PluginContext* context) {
+		LoadSettings(context);
+		Dirty = true;
+	});
 
 	Gui = { context, widgets, PluginId };
 	if (!Gui.Usable()) return Fail(context, "widget functions.");

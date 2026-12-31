@@ -16,6 +16,7 @@
 
 #include <string>
 
+#include <d2rl_plugin/config_watch.hpp>
 #include <d2rl_ui/settings_menu.hpp>
 
 namespace {
@@ -181,6 +182,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
 
 	(void)report::Open(context);
 	app::LoadSettings(context);
+	d2rl_plugin::WatchConfig(context, app::LoadSettings);
 
 	Gui = { context, widgets, PluginId };
 	if (!Gui.Usable()) return Fail(context, "widget functions.");

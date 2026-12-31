@@ -9,7 +9,7 @@ add_library(tz_tweaks SHARED
 	src/rotation.cpp
 	src/settings_panel.cpp
 )
-target_link_libraries(tz_tweaks PRIVATE shimizoki_build d2rl_data d2rl_ui d2rl_validate)
+target_link_libraries(tz_tweaks PRIVATE shimizoki_build d2rl_data d2rl_plugin d2rl_ui d2rl_validate)
 target_compile_definitions(tz_tweaks PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:TZ_VERSION=\"${PROJECT_VERSION}\">")
 set_target_properties(tz_tweaks PROPERTIES OUTPUT_NAME "d2rl-shimizoki-tz-tweaks")
 

@@ -7,8 +7,8 @@
 # D2RLUI is the developer reference of d2rl_ui and is not released.
 [CmdletBinding()]
 param(
-	[ValidateSet('DropTweaks', 'ExperienceTweaks', 'FastLoad', 'KillCounter', 'RepositionPOI', 'TZTweaks')]
-	[string[]]$Plugin = @('DropTweaks', 'ExperienceTweaks', 'FastLoad', 'KillCounter', 'RepositionPOI', 'TZTweaks'),
+	[ValidateSet('CharacterProfiles', 'DropTweaks', 'ExperienceTweaks', 'FastLoad', 'KillCounter', 'RepositionPOI', 'TZTweaks')]
+	[string[]]$Plugin = @('CharacterProfiles', 'DropTweaks', 'ExperienceTweaks', 'FastLoad', 'KillCounter', 'RepositionPOI', 'TZTweaks'),
 	[switch]$Publish
 )
 $ErrorActionPreference = 'Stop'
@@ -16,6 +16,7 @@ Set-Location $PSScriptRoot
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 $info = @{
+	CharacterProfiles = @{ Id = 'shimizoki-character-profiles'; Title = 'Character Profiles' }
 	DropTweaks    = @{ Id = 'shimizoki-drop-tweaks'; Title = 'Drop Tweaks' }
 	ExperienceTweaks = @{ Id = 'shimizoki-experience-tweaks'; Title = 'Experience Tweaks' }
 	FastLoad      = @{ Id = 'shimizoki-fast-load'; Title = 'Fast Load' }
