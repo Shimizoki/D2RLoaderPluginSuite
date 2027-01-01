@@ -2,7 +2,7 @@
 #   .\install.ps1 TZTweaks
 #   .\install.ps1 RepositionPOI -Mod Test
 param(
-	[Parameter(Mandatory)][ValidateSet('CharacterProfiles', 'D2RLUI', 'DropTweaks', 'ExperienceTweaks', 'FastLoad', 'KillCounter', 'RepositionPOI', 'TZTweaks')][string]$Plugin,
+	[Parameter(Mandatory)][ValidateSet('CharacterProfiles', 'D2RLUI', 'DropTweaks', 'ExperienceTweaks', 'FastLoad', 'GamblingTweaks', 'KillCounter', 'RepositionPOI', 'TZTweaks')][string]$Plugin,
 	[string]$Mod,
 	[string]$GameDir
 )
