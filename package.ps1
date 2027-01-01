@@ -7,8 +7,8 @@
 # D2RLUI is the developer reference of d2rl_ui and is not released.
 [CmdletBinding()]
 param(
-	[ValidateSet('CharacterProfiles', 'DropTweaks', 'ExperienceTweaks', 'FastLoad', 'KillCounter', 'RepositionPOI', 'TZTweaks')]
-	[string[]]$Plugin = @('CharacterProfiles', 'DropTweaks', 'ExperienceTweaks', 'FastLoad', 'KillCounter', 'RepositionPOI', 'TZTweaks'),
+	[ValidateSet('CharacterProfiles', 'DropTweaks', 'ExperienceTweaks', 'FastLoad', 'GamblingTweaks', 'KillCounter', 'RepositionPOI', 'TZTweaks')]
+	[string[]]$Plugin = @('CharacterProfiles', 'DropTweaks', 'ExperienceTweaks', 'FastLoad', 'GamblingTweaks', 'KillCounter', 'RepositionPOI', 'TZTweaks'),
 	[switch]$Publish
 )
 $ErrorActionPreference = 'Stop'
@@ -20,6 +20,7 @@ $info = @{
 	DropTweaks    = @{ Id = 'shimizoki-drop-tweaks'; Title = 'Drop Tweaks' }
 	ExperienceTweaks = @{ Id = 'shimizoki-experience-tweaks'; Title = 'Experience Tweaks' }
 	FastLoad      = @{ Id = 'shimizoki-fast-load'; Title = 'Fast Load' }
+	GamblingTweaks = @{ Id = 'shimizoki-gambling-tweaks'; Title = 'Gambling Tweaks' }
 	KillCounter   = @{ Id = 'shimizoki-kill-counter'; Title = 'Kill Counter' }
 	RepositionPOI = @{ Id = 'shimizoki-reposition-poi'; Title = 'Reposition POI' }
 	TZTweaks      = @{ Id = 'shimizoki-tz-tweaks'; Title = 'Terror Zone Tweaks' }
