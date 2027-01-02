@@ -65,6 +65,10 @@ The mod must already have a `d2rloader\plugins` folder. Saved settings are not t
 `package.ps1` builds, tests and zips each released plugin into `dist/<Plugin>-v<version>.zip`. A zip is extracted into the
 `d2rloader` folder of a mod. The version is the one in the plugin's `CMakeLists.txt`.
 
+A plugin with settings has its default `config/<id>.toml` in the zip, written by the build from the plugin's code
+(`tools/default_config.cpp`). Extracting a newer zip over an older install offers to replace that file: keep yours to
+keep your settings.
+
 ```powershell
 .\package.ps1
 ```

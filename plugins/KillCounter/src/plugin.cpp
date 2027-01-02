@@ -3,6 +3,7 @@
 //   tracker          counts kills and deaths, saves, TCP/IP
 //   rewards          gives the items of a claim
 //   panel            the panel, built with d2rl_ui
+#include "default_config.hpp"
 #include "app.hpp"
 #include "panel.hpp"
 #include "tracker.hpp"
@@ -30,35 +31,6 @@ constexpr D2RL::PluginInfo Info {
 	// Client for the panel, server because the host counts the kills and creates the items.
 	.flags       = D2RL::PluginFlags::Client | D2RL::PluginFlags::Server,
 };
-
-constexpr const char* DefaultConfig = R"(# The panel key is set in the Controls menu of D2RLoader. It has none by default.
-[kill_counter]
-rewards_enabled = true
-# Monsters with no dynamic repeatable reward, because they cannot be killed again and again. Same names as below.
-dynamic_repeatable_exclude = ["izual", "ancientbarb1", "ancientbarb2", "ancientbarb3"]
-# Monsters that are not counted: MonStats Id, superunique name, shown name, or row number.
-excluded_monsters = [
-	"injuredbarb1", "injuredbarb2", "injuredbarb3", "worldstoneeffect",
-	"cain1", "gheed", "akara", "kashya", "rogue1", "charsi", "warriv1", "warriv2", "atma", "drognan",
-	"fara", "camel", "act2male", "act2female", "act2child", "greiz", "elzix", "geglash", "jerhyn", "lysander",
-	"act2guard1", "act2vendor1", "act2vendor2", "meshif1", "cain2", "cain3", "cain4", "tyrael1", "asheara", "hratli",
-	"alkor", "ormus", "halbu", "meshif2", "cain5", "navi", "rogue2", "rogue3", "act3male", "act3female",
-	"natalya", "act2guard2", "tyrael2", "act2guard4", "act2guard5", "jamella", "izualghost", "malachai", "larzuk", "drehya",
-	"malah", "nihlathak", "qual-kehk", "cain6", "tyrael3", "drehyaiced", "ancientstatue1", "ancientstatue2", "ancientstatue3",
-	"roguehire", "act2hire", "act3hire", "act5hire1", "act5hire2",
-	"chicken", "rat", "bird1", "bird2", "bat", "cow", "maggot", "bug", "scorpion", "larva",
-	"snake", "parrot", "fish", "minispider", "eagle", "bunny", "horse", "pig", "seagull",
-	"claygolem", "bloodgolem", "irongolem", "firegolem", "bonewall", "hydra1", "hydra2", "hydra3", "dopplezon", "valkyrie",
-	"necroskeleton", "necromage", "wakeofdestruction", "chargeboltsentry", "lightningsentry",
-	"bladecreeper", "invisopet", "infernosentry", "deathsentry", "shadowwarrior",
-	"shadowmaster", "druidhawk", "spiritwolf", "fenris", "spiritofbarbs",
-	"heartofwolverine", "oaksage", "plaguepoppy", "cycleoflife", "vinecreature",
-	"druidbear", "wolf", "bear", "wargoatman", "warbighead", "warputriddefiler",
-	"act2guard3", "act5barb1", "act5barb2", "act5pow", "act5barb3", "act5barb4",
-	"gargoyletrap", "trap-firebolt", "trap-horzmissile", "trap-vertmissile", "trap-poisoncloud",
-	"trap-lightning", "trap-melee", "trap-nova",
-]
-)";
 
 // What the file check has read. UI thread only.
 struct Read {
@@ -164,12 +136,12 @@ void OnChecked(const D2RL::PluginContext* context) {
 }
 
 void ReadSettings(const D2RL::PluginContext* context) {
-	if (!context->EnsureConfig(DefaultConfig)) context->LogWarn("Could not create the config file.");
+	if (!context->EnsureConfig(kc::DefaultConfig)) context->LogWarn("Could not create the config file.");
 	uint32_t size = 0;
 	(void)context->ReadConfig(nullptr, 0, &size);
 	std::string text(size, '\0');
 	const bool  read = size != 0 && context->ReadConfig(text.data(), size);
-	auto        settings = kc::ParseSettings(read ? text.c_str() : DefaultConfig);
+	auto        settings = kc::ParseSettings(read ? text.c_str() : kc::DefaultConfig);
 	const std::scoped_lock guard(Lock);
 	Now.settings = std::move(settings);
 }

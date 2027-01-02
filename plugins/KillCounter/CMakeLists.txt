@@ -16,3 +16,5 @@ if(BUILD_TESTING)
 	target_link_libraries(kill_counter_test PRIVATE shimizoki_build d2rl_data)
 	add_test(NAME kill-counter.model COMMAND kill_counter_test)
 endif()
+
+shimizoki_default_config(kill_counter shimizoki-kill-counter)

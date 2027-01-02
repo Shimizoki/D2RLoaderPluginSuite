@@ -15,3 +15,5 @@ if(BUILD_TESTING)
 	target_link_libraries(gambling_test PRIVATE shimizoki_build)
 	add_test(NAME gambling-tweaks.model COMMAND gambling_test)
 endif()
+
+shimizoki_default_config(gambling_tweaks shimizoki-gambling-tweaks)
