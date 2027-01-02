@@ -17,4 +17,13 @@ endif()
 
 add_subdirectory("${D2RL_SDK_DIR}" sdk)
 add_subdirectory(common)
+
+# Writes build/config/<id>.toml from tools/default_config.cpp of the plugin, for package.ps1.
+function(shimizoki_default_config plugin id)
+	add_executable(${plugin}_config tools/default_config.cpp)
+	target_link_libraries(${plugin}_config PRIVATE shimizoki_build)
+	target_include_directories(${plugin}_config PRIVATE "${ShimizokiPlugins_SOURCE_DIR}/common/config_writer" src)
+	add_custom_target(${plugin}_config_file ALL COMMAND ${plugin}_config "${ShimizokiPlugins_BINARY_DIR}/config/${id}.toml" VERBATIM)
+endfunction()
+
 add_subdirectory(plugins)

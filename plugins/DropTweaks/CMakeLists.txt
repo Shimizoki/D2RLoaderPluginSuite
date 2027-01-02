@@ -19,3 +19,5 @@ if(BUILD_TESTING)
 	target_link_libraries(drop_test PRIVATE shimizoki_build)
 	add_test(NAME drop-tweaks.model COMMAND drop_test)
 endif()
+
+shimizoki_default_config(drop_tweaks shimizoki-drop-tweaks)

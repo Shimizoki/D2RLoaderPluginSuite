@@ -17,3 +17,5 @@ if(BUILD_TESTING)
 	target_link_libraries(poi_test PRIVATE shimizoki_build)
 	add_test(NAME reposition-poi.settings COMMAND poi_test)
 endif()
+
+shimizoki_default_config(reposition_poi shimizoki-reposition-poi)

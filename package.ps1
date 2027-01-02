@@ -1,5 +1,5 @@
 # Builds, tests and zips a release of each plugin into dist\<Plugin>-v<version>.zip.
-# A zip is extracted into a d2rloader folder, so its root is plugins\ and docs\.
+# A zip is extracted into a d2rloader folder, so its root is plugins\, docs\ and config\.
 #   .\package.ps1                                  (all released plugins)
 #   .\package.ps1 -Plugin DropTweaks
 #   .\package.ps1 -Publish                         (also makes a GitHub release for each; needs gh, logged in)
@@ -17,13 +17,13 @@ Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 $info = @{
 	CharacterProfiles = @{ Id = 'shimizoki-character-profiles'; Title = 'Character Profiles' }
-	DropTweaks    = @{ Id = 'shimizoki-drop-tweaks'; Title = 'Drop Tweaks' }
-	ExperienceTweaks = @{ Id = 'shimizoki-experience-tweaks'; Title = 'Experience Tweaks' }
+	DropTweaks    = @{ Id = 'shimizoki-drop-tweaks'; Title = 'Drop Tweaks'; Config = $true }
+	ExperienceTweaks = @{ Id = 'shimizoki-experience-tweaks'; Title = 'Experience Tweaks'; Config = $true }
 	FastLoad      = @{ Id = 'shimizoki-fast-load'; Title = 'Fast Load' }
-	GamblingTweaks = @{ Id = 'shimizoki-gambling-tweaks'; Title = 'Gambling Tweaks' }
-	KillCounter   = @{ Id = 'shimizoki-kill-counter'; Title = 'Kill Counter' }
-	RepositionPOI = @{ Id = 'shimizoki-reposition-poi'; Title = 'Reposition POI' }
-	TZTweaks      = @{ Id = 'shimizoki-tz-tweaks'; Title = 'Terror Zone Tweaks' }
+	GamblingTweaks = @{ Id = 'shimizoki-gambling-tweaks'; Title = 'Gambling Tweaks'; Config = $true }
+	KillCounter   = @{ Id = 'shimizoki-kill-counter'; Title = 'Kill Counter'; Config = $true }
+	RepositionPOI = @{ Id = 'shimizoki-reposition-poi'; Title = 'Reposition POI'; Config = $true }
+	TZTweaks      = @{ Id = 'shimizoki-tz-tweaks'; Title = 'Terror Zone Tweaks'; Config = $true }
 }
 
 function Invoke-Checked([string]$Exe, [string[]]$Arguments) {
@@ -67,6 +67,10 @@ foreach ($name in $Plugin) {
 	if ($name -eq 'RepositionPOI') {
 		$files["docs/$id/THIRD_PARTY_NOTICES.md"] = Join-Path $PSScriptRoot 'THIRD_PARTY_NOTICES.md'
 	}
+	# The default settings, written by the build.
+	if ($info[$name].Config) {
+		$files["config/$id.toml"] = Join-Path $PSScriptRoot "build\config\$id.toml"
+	}
 	$data = Join-Path $source 'data'
 	if (Test-Path $data) {
 		foreach ($file in Get-ChildItem $data -Recurse -File) {
@@ -98,8 +102,11 @@ foreach ($name in $Plugin) {
 		"$title $version for D2RLoader 1.4.2 or newer and D2R 3.4.0 (build 95032)."
 		''
 		'**Install:** close the game, then extract the zip into the `d2rloader` folder of your mod (`mods\<mod>\d2rloader\`).'
-		'Settings are created by the plugin and are not in the zip.'
 	)
+	if ($info[$name].Config) {
+		$notes += ''
+		$notes += "**Updating:** the zip has the default settings in ``config\$id.toml``. To keep yours, do not replace that file."
+	}
 	if ($name -eq 'KillCounter') {
 		$notes += ''
 		$notes += '**Updating:** the zip has the default reward tables. If you edited `rewards.txt` or `rewardshc.txt`, keep your copies.'

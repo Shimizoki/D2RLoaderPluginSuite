@@ -15,3 +15,5 @@ if(BUILD_TESTING)
 	target_link_libraries(xp_test PRIVATE shimizoki_build)
 	add_test(NAME experience-tweaks.model COMMAND xp_test)
 endif()
+
+shimizoki_default_config(experience_tweaks shimizoki-experience-tweaks)

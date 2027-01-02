@@ -18,3 +18,5 @@ if(BUILD_TESTING)
 	target_link_libraries(zones_test PRIVATE shimizoki_build d2rl_data)
 	add_test(NAME tz-tweaks.zones COMMAND zones_test)
 endif()
+
+shimizoki_default_config(tz_tweaks shimizoki-tz-tweaks)
