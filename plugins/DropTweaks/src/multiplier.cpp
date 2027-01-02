@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <mutex>
 #include <random>
 #include <string>
@@ -279,6 +280,22 @@ auto RackItem(RackItemFn make, void* game, void* room, const void* position, int
 
 namespace app {
 
+namespace {
+
+// Names the file, so that a report shows where the write failed.
+void WarnConfig(const D2RL::PluginContext* context, const char* failed) {
+	std::string text = std::string("Drop Tweaks could not ") + failed + " the settings file";
+	if (context->pluginConfigPath != nullptr) {
+		const auto path = std::filesystem::path(context->pluginConfigPath).u8string();
+		text += ": " + std::string(path.begin(), path.end());
+	} else {
+		text += ": D2RLoader gave no path";
+	}
+	context->LogWarn(text.c_str());
+}
+
+}
+
 auto ReadSettings() -> settings::Values {
 	const std::scoped_lock lock(multiplier::SettingsLock);
 	return multiplier::CurrentSettings;
@@ -296,13 +313,13 @@ void WriteSettings(const settings::Values& values) {
 void SaveSettings(const D2RL::PluginContext* context) {
 	if (context == nullptr) return;
 	const auto text = settings::Format(ReadSettings());
-	(void)context->WriteConfig(text.c_str());
+	if (!context->WriteConfig(text.c_str())) WarnConfig(context, "save");
 }
 
 void LoadSettings(const D2RL::PluginContext* context) {
 	if (context == nullptr) return;
 	const auto def = settings::Format(settings::Defaults());
-	(void)context->EnsureConfig(def.c_str());
+	if (!context->EnsureConfig(def.c_str())) WarnConfig(context, "create");
 	uint32_t needed = 0;
 	(void)context->ReadConfig(nullptr, 0, &needed);
 	if (needed == 0) {
